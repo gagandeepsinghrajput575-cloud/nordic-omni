@@ -243,9 +243,9 @@ test('Pre-Signoff Security Sweep: API routes and Server Actions hardened', () =>
   assert.match(reviewTokenCode, /contact does not belong to this workspace/i);
 
   // 5. Inbound customer chat cancels pending follow-ups
-  const customerChatRoute = read('src/app/api/chat/[contactId]/route.ts');
-  assert.match(customerChatRoute, /cancelPendingFollowupsAdmin/);
-  assert.match(customerChatRoute, /customer_replied/);
+  const cancellation = read('../db/migrations/0025_contact_workflows.sql');
+  assert.match(cancellation, /AFTER INSERT ON public.messages/);
+  assert.match(cancellation, /customer_replied/);
 
   // 6. Trusted records queries enforce tenant_id
   const trustedRecordsCode = read('src/lib/db/trusted-records.ts');

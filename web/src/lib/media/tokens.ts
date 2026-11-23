@@ -8,11 +8,11 @@ export interface MediaUploadTokenPayload {
 }
 
 function getSecret(): string {
-  return process.env.SESSION_SECRET || env.SESSION_SECRET;
+  return env.SESSION_SECRET;
 }
 
 function computeSignature(data: string): string {
-  return createHmac('sha256', getSecret()).update(data).digest('hex').slice(0, 32);
+  return createHmac('sha256', getSecret()).update('media-upload:v1:').update(data).digest('hex').slice(0, 32);
 }
 
 /**
@@ -35,6 +35,7 @@ export function signMediaUploadToken(
 }
 
 export function verifyMediaUploadToken(token: string): MediaUploadTokenPayload | null {
+  if (typeof token !== 'string' || token.length > 2048) return null;
   const dot = token.lastIndexOf('.');
   if (dot <= 0) return null;
 
@@ -58,7 +59,7 @@ export function verifyMediaUploadToken(token: string): MediaUploadTokenPayload |
       return null;
     }
     const now = Math.floor(Date.now() / 1000);
-    if (payload.exp < now) {
+    if (payload.exp <= now) {
       return null;
     }
     return payload;

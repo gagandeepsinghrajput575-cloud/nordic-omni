@@ -1,7 +1,7 @@
 import { getPortalWorkspace, getWorkspaceBySlug } from '@/lib/data';
 import { isValidHttpUrl, jsonError, readJson, readString } from '@/lib/api-utils';
 import { apiRequireAgency } from '@/lib/auth/guard';
-import { assertPublicUrl } from '@/lib/ai/website';
+import { assertPublicUrl, publicFetch } from '@/lib/ai/website';
 import { describeProviderError } from '@/lib/ai/service';
 import { createOpenAICompatibleClient } from '@/lib/ai/openai-client';
 import type { TestConnectionResult } from '@/lib/types';
@@ -44,7 +44,7 @@ export async function POST(request: Request): Promise<Response> {
     return jsonError('A model identifier is required');
   }
 
-  const client = createOpenAICompatibleClient({ baseURL, apiKey, model, timeoutMs: 25_000 });
+  const client = createOpenAICompatibleClient({ baseURL, apiKey, model, timeoutMs: 25_000, fetcher: publicFetch });
 
   let result: TestConnectionResult;
   try {

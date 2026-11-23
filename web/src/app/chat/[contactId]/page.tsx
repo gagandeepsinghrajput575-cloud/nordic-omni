@@ -4,8 +4,14 @@ import { notFound } from 'next/navigation';
 import { loadChatContext, loadChatMessages } from '@/lib/db/chat';
 import { ChatClient } from './ChatClient';
 
+import { getSession } from '@/lib/auth/session';
+import { canUseCustomerLink } from '@/lib/auth/customer-links';
+
 export const dynamic = 'force-dynamic';
-const loadContext = cache(loadChatContext);
+const loadContext = cache(async (contactId: string) => {
+  const [context, viewer] = await Promise.all([loadChatContext(contactId), getSession()]);
+  return context && canUseCustomerLink(viewer, context.tenant.id) ? context : null;
+});
 
 export async function generateMetadata({ params }: { params: Promise<{ contactId: string }> }): Promise<Metadata> {
   const { contactId } = await params;

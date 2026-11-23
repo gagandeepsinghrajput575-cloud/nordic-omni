@@ -77,3 +77,43 @@ test('call state uses generation guards, cancellable waits, and actual microphon
   assert.match(abandonRoute, /status in \('ringing', 'in_progress'\)/);
   assert.doesNotMatch(abandonRoute, /status\s*=\s*'completed'/);
 });
+
+test('cancelling before or after token issuance only abandons that attempt', async (t) => {
+  const { BrowserCallAttempt } = await import('../src/lib/livekit/attempt');
+  assert.equal(typeof BrowserCallAttempt, 'function');
+  const abandoned: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    abandoned.push(JSON.parse(String(init.body)).attemptId);
+    return new Response(null);
+  });
+  const late = new BrowserCallAttempt();
+  late.close();
+  const retry = new BrowserCallAttempt();
+  retry.setId('active-retry');
+  retry.connected = true;
+  late.setId('late-response');
+  retry.close();
+  const waiting = new BrowserCallAttempt();
+  waiting.setId('waiting-cancel');
+  waiting.close();
+  waiting.close();
+  assert.deepEqual(abandoned, ['late-response', 'waiting-cancel']);
+});
+
+test('resetting a speaker routes back to the empty default sink, even after a failure', async () => {
+  const { routeAudioOutput } = await import('../src/lib/livekit/attempt');
+  assert.equal(typeof routeAudioOutput, 'function');
+  const sinks: string[] = [];
+  const element = { async setSinkId(id: string) {
+    sinks.push(id);
+    if (id === 'removed') throw new Error('unplugged');
+  } };
+  await Promise.allSettled([
+    routeAudioOutput(element, 'bridge'),
+    routeAudioOutput(element, 'removed'),
+    routeAudioOutput(element, ''),
+  ]);
+  assert.deepEqual(sinks, ['bridge', 'removed', '']);
+  await assert.rejects(routeAudioOutput({}, 'bridge'));
+  await routeAudioOutput({}, '');
+});

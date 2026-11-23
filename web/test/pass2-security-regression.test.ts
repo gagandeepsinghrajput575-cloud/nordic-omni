@@ -103,3 +103,19 @@ test('Pass 2 Token Verification: fake, tampered or expired review tokens return 
   const expiredToken = signReviewToken(tenantId, contactId, -100);
   assert.equal(verifyReviewToken(expiredToken), null);
 });
+
+test('customer link signatures are scoped to the operation at issuance', () => {
+  const tenant = '00000000-0000-4000-8000-000000000001';
+  const contact = '00000000-0000-4000-8000-000000000002';
+  const media = signMediaUploadToken(tenant, contact, 600);
+  const review = signReviewToken(tenant, contact, 600);
+  assert.ok(verifyMediaUploadToken(media));
+  assert.ok(verifyReviewToken(review));
+  assert.ok(!verifyMediaUploadToken(review));
+  assert.ok(!verifyReviewToken(media));
+});
+
+test('customer links expire at the stated expiration second', () => {
+  assert.equal(verifyMediaUploadToken(signMediaUploadToken('tenant', 'contact', 0)), null);
+  assert.equal(verifyReviewToken(signReviewToken('tenant', 'contact', 0)), null);
+});

@@ -28,7 +28,7 @@ import type {
 // Row shapes (snake_case, as Postgres returns them)
 // -----------------------------------------------------------------------------
 
-interface MessageRow {
+export interface MessageRow {
   id: string;
   tenant_id: string;
   sender_role: SenderRole;
@@ -64,7 +64,7 @@ interface ChatStateRow {
   updated_at: string;
 }
 
-function toMessage(row: MessageRow): AgencyClientMessage {
+export function toMessage(row: MessageRow): AgencyClientMessage {
   return {
     id: row.id,
     tenantId: row.tenant_id,
@@ -122,10 +122,10 @@ export async function listChatMessages(
       from agency_client_messages
       where tenant_id = ${tenantId}
         and (${contactId}::uuid is null or contact_id = ${contactId}::uuid)
-      order by created_at asc
+      order by created_at desc, id desc
       limit ${limit}
     `;
-    return (rows as unknown as MessageRow[]).map(toMessage);
+    return (rows as unknown as MessageRow[]).reverse().map(toMessage);
   });
 }
 

@@ -241,11 +241,9 @@ def build_prompt(
     _, open_verdict = open_state(tenant, now)
 
     language_rule = (
-        "Always speak Danish unless the caller clearly speaks English. If they switch "
-        "to English, switch with them and stay there."
-        if danish
-        else "Always speak English unless the caller clearly speaks Danish. If they switch "
-        "to Danish, switch with them and stay there."
+        f"Start in {'Danish' if danish else 'English'}. Follow the caller whenever they "
+        "switch between Danish and English or request either language. For a name, "
+        "number, or ambiguous reply, continue in the current conversation language."
     )
 
     business_prompt = (tenant.get("customer_system_prompt") or "").strip()
@@ -580,9 +578,10 @@ class CustomerAgent(Agent):
         Args:
             project_description: Short note about the project or scope (e.g. 'badeværelse renovering', 'køkken', 'tagarbejde').
         """
-        secret = os.getenv("SESSION_SECRET", "").strip()
-        if not secret:
-            raise RuntimeError("SESSION_SECRET must be configured to mint media upload tokens")
+        secret = os.getenv("SESSION_SECRET", "")
+        checked_secret = secret.strip().lower()
+        if len(secret.strip()) < 32 or checked_secret.startswith(("change-me", "replace-me")):
+            raise RuntimeError("Configure SESSION_SECRET to match the web signing key before minting media upload tokens")
         now_ts = int(time.time())
         exp = now_ts + 7 * 24 * 3600
         payload_data = json.dumps({
@@ -591,7 +590,8 @@ class CustomerAgent(Agent):
             "exp": exp,
         }, separators=(',', ':')).encode("utf-8")
         encoded = base64.urlsafe_b64encode(payload_data).decode("ascii").rstrip("=")
-        sig = hmac.new(secret.encode("utf-8"), encoded.encode("ascii"), hashlib.sha256).hexdigest()[:32]
+        message = f"media-upload:v1:{encoded}".encode("ascii")
+        sig = hmac.new(secret.encode("utf-8"), message, hashlib.sha256).hexdigest()[:32]
         token = f"{encoded}.{sig}"
 
         app_url = os.getenv("NEXT_PUBLIC_APP_URL") or "http://localhost:3000"

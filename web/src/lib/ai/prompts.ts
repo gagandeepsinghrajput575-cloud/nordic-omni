@@ -66,13 +66,14 @@ export const RECEPTIONIST_TOOLS: FunctionToolSchema[] = [
   },
 ];
 
-export function formatHours(hours: OperatingHour[]): string {
+export function formatHours(hours: OperatingHour[], language: Language = "en"): string {
   const ordered = [...hours].sort((a, b) => ((a.dayOfWeek + 6) % 7) - ((b.dayOfWeek + 6) % 7));
   return ordered
     .map((row) => {
-      const day = DAY_NAMES[row.dayOfWeek] ?? `Day ${row.dayOfWeek}`;
+      const days = language === "da" ? ["Søndag", "Mandag", "Tirsdag", "Onsdag", "Torsdag", "Fredag", "Lørdag"] : DAY_NAMES;
+      const day = days[row.dayOfWeek] ?? `Day ${row.dayOfWeek}`;
       if (row.closed) {
-        return `${day}: closed`;
+        return `${day}: ${language === "da" ? "lukket" : "closed"}`;
       }
       const lunch = row.lunchStart && row.lunchEnd ? ` (lunch ${row.lunchStart}–${row.lunchEnd})` : "";
       return `${day}: ${row.openTime}–${row.closeTime}${lunch}`;

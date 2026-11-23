@@ -1,4 +1,6 @@
 import 'server-only';
+import { zonedParts } from './calendar/time';
+import { normalizeLocale } from './i18n/locale';
 
 import {
   getAgencyTenantRecord,
@@ -30,14 +32,14 @@ function mapTenantToWorkspace(row: Record<string, unknown>): Workspace {
     industry: 'Byggeri & Håndværk',
     city: 'København',
     timezone: 'Europe/Copenhagen',
-    defaultLanguage: String(row.default_language || 'da'),
+    defaultLanguage: normalizeLocale(String(row.default_language ?? ''), 'da'),
     agentName: 'Freja',
     voiceModel: 'azure:da-DK-ChristelNeural',
     greetingDa: 'Goddag, du taler med Freja hos ' + String(row.name) + '. Hvad kan jeg hjælpe dig med?',
     greetingEn: 'Hello, you have reached ' + String(row.name) + '. How can I help you today?',
     escalationPhone: String(row.owner_phone || '+45 33 12 00 00'),
     providerLabel: 'OpenAI · gpt-4o-mini',
-    providerBaseUrl: process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1',
+    providerBaseUrl: process.env.OPENAI_BASE_URL || (process.env.OPENAI_API_KEY ? 'https://api.openai.com/v1' : ''),
     providerApiKey: process.env.OPENAI_API_KEY || '',
     providerModel: process.env.OPENAI_MODEL || 'gpt-4o-mini',
     digestEmail: String(row.owner_email || ''),
@@ -95,7 +97,7 @@ export async function getHours(workspaceId: string): Promise<OperatingHour[]> {
 
   const days = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
   return days.map((day, idx) => {
-    const config = rawHours?.[day];
+    const config = rawHours?.[day.slice(0, 3)] ?? rawHours?.[day];
     return {
       id: `h_${workspaceId}_${idx}`,
       workspaceId,
@@ -103,8 +105,6 @@ export async function getHours(workspaceId: string): Promise<OperatingHour[]> {
       openTime: config?.open ?? '08:00',
       closeTime: config?.close ?? '16:00',
       closed: config?.closed ?? (idx === 0 || idx === 6),
-      lunchStart: '12:00',
-      lunchEnd: '12:30',
     };
   });
 }
@@ -128,12 +128,15 @@ export async function getKnowledge(workspaceId: string): Promise<KnowledgeItem[]
 
   if (Array.isArray(data.pricing_catalog)) {
     for (const c of data.pricing_catalog) {
+      const title = c.service || c.name;
+      const price = c.price_dkk ?? c.unit_dkk;
+      if (!title || typeof price !== 'number') continue;
       items.push({
         id: `k_cat_${c.id}`,
         workspaceId,
         kind: 'fact',
-        title: c.name,
-        content: `${c.name}: Standardpris ${c.unit_dkk} DKK. ${c.description || ''}`,
+        title,
+        content: `${title}: ${price} DKK. ${c.unit || c.description || ''}`,
         enabled: true,
         tokenCount: 30,
         createdAt: new Date(),
@@ -141,37 +144,12 @@ export async function getKnowledge(workspaceId: string): Promise<KnowledgeItem[]
     }
   }
 
-  // Ensure baseline knowledge if catalog is empty
-  if (items.length === 0) {
-    items.push({
-      id: `k_base_${workspaceId}`,
-      workspaceId,
-      kind: 'fact',
-      title: 'Generel Information',
-      content: 'Vi yder autoriseret håndværk og rådgivning i hele Storkøbenhavn. Akutte henvendelser besvares døgnet rundt.',
-      enabled: true,
-      tokenCount: 35,
-      createdAt: new Date(),
-    });
-  }
-
   return items;
 }
 
 export function getOpenState(hours: OperatingHour[], timezone: string): OpenState {
   try {
-    const now = new Date();
-    const formatter = new Intl.DateTimeFormat('en-US', {
-      timeZone: timezone || 'Europe/Copenhagen',
-      hour: '2-digit',
-      minute: '2-digit',
-      weekday: 'narrow',
-      hour12: false,
-    });
-    const parts = formatter.formatToParts(now);
-    const hour = parseInt(parts.find((p) => p.type === 'hour')?.value ?? '12', 10);
-    const minute = parseInt(parts.find((p) => p.type === 'minute')?.value ?? '0', 10);
-    const dayOfWeek = now.getDay();
+    const { hour, minute, weekday: dayOfWeek } = zonedParts(new Date(), timezone || 'Europe/Copenhagen');
 
     const todayHour = hours.find((h) => h.dayOfWeek === dayOfWeek);
     const timeStr = `${hour.toString().padStart(2, '0')}:${minute.toString().padStart(2, '0')}`;
@@ -191,7 +169,7 @@ export function getOpenState(hours: OperatingHour[], timezone: string): OpenStat
       headline: open ? 'Åbent nu' : 'Lukket nu',
       detail: open
         ? `Åbent til kl. ${todayHour.closeTime}`
-        : `Åbner igen i morgen kl. ${todayHour.openTime}`,
+        : `Dagens åbningstid: ${todayHour.openTime}–${todayHour.closeTime}`,
       localTime: timeStr,
     };
   } catch {

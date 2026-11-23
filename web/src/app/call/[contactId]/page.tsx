@@ -4,8 +4,14 @@ import { notFound } from 'next/navigation';
 import { getPublicCallContext } from '@/lib/db/queries';
 import { CallClientView } from './CallClientView';
 
+import { getSession } from '@/lib/auth/session';
+import { canUseCustomerLink } from '@/lib/auth/customer-links';
+
 export const dynamic = 'force-dynamic';
-const loadCallContext = cache(getPublicCallContext);
+const loadCallContext = cache(async (contactId: string) => {
+  const [context, viewer] = await Promise.all([getPublicCallContext(contactId), getSession()]);
+  return context && canUseCustomerLink(viewer, context.tenant.id) ? context : null;
+});
 
 export async function generateMetadata({ params }: { params: Promise<{ contactId: string }> }): Promise<Metadata> {
   const { contactId } = await params;

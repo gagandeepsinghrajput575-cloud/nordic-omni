@@ -1,13 +1,20 @@
 from __future__ import annotations
 
+import asyncio
 import pathlib
 import sys
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
+from xml.etree import ElementTree
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from agents.azure_tts import escape_ssml_text, detect_utterance_language  # noqa: E402
+from livekit.agents import UserInputTranscribedEvent
+from livekit.plugins.azure.tts import ChunkedStream
+from main import build_session
 
 
 class AzureTtsTests(unittest.TestCase):
@@ -32,6 +39,57 @@ class AzureTtsTests(unittest.TestCase):
 
         # Fallback to default
         self.assertEqual(detect_utterance_language("", "da-DK"), "da-DK")
+
+    def test_short_replies_and_local_names(self):
+        for text, language in [
+            ("Hi!", "en-US"), ("Thanks!", "en-US"), ("Yes.", "en-US"), ("Sure.", "en-US"),
+            ("Good morning.", "en-US"), ("Tak!", "da-DK"), ("Ja.", "da-DK"), ("Nej.", "da-DK"),
+            ("Hello, is this Søren at København VVS?", "en-US"),
+            ("Thanks, Søren.", "en-US"), ("Kan jeg booke en inspection?", "da-DK"),
+        ]:
+            with self.subTest(text=text):
+                opposite = "da-DK" if language == "en-US" else "en-US"
+                self.assertEqual(detect_utterance_language(text, opposite), language)
+
+
+class VoiceSessionTests(unittest.IsolatedAsyncioTestCase):
+    async def test_overlapping_requests_keep_voice_text_and_latest_final_caller_language(self):
+        config = SimpleNamespace(
+            tts_voice="", tts_model="azure", stt_model="azure", llm_model="test",
+            azure_speech_region="westeurope", azure_speech_key="test",
+        )
+        with patch("main.inference.LLM", return_value=None):
+            session = build_session(config, "da", SimpleNamespace(userdata={"vad": None}),
+                                    voice_override="azure:da-DK-JeppeNeural")
+        async def hold_request(*_):
+            await asyncio.Event().wait()
+
+        with patch.object(ChunkedStream, "_run", hold_request):
+            try:
+                danish = session.tts.synthesize("Ja, det er Søren & Søn.")
+                session.emit("user_input_transcribed", UserInputTranscribedEvent(
+                    transcript="Good morning", language="en-US", is_final=True,
+                ))
+                session.emit("user_input_transcribed", UserInputTranscribedEvent(
+                    transcript="...", language="da-DK", is_final=False,
+                ))
+                english = session.tts.synthesize("1234.")
+                session.emit("user_input_transcribed", UserInputTranscribedEvent(
+                    transcript="Tak", language="da-DK", is_final=True,
+                ))
+                switched_back = session.tts.synthesize("5678.")
+                expected = [
+                    (danish, "da-DK", "da-DK-JeppeNeural", "Ja, det er Søren & Søn."),
+                    (english, "en-US", "en-US-JennyNeural", "1234."),
+                    (switched_back, "da-DK", "da-DK-JeppeNeural", "5678."),
+                ]
+                for stream, locale, name, text in expected:
+                    with self.subTest(text=text):
+                        xml = ElementTree.fromstring(stream._build_ssml())
+                        self.assertEqual(xml.get("{http://www.w3.org/XML/1998/namespace}lang"), locale)
+                        self.assertEqual((xml[0].get("name"), xml[0].text), (name, text))
+            finally:
+                await session.tts.aclose()
 
 
 if __name__ == "__main__":

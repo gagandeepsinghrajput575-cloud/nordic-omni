@@ -1,3 +1,5 @@
+import { getContactTenantIdRecord, recordPortalCopilotReply } from '@/lib/db/trusted-records';
+import { z } from 'zod';
 import { apiRequireTenant } from '@/lib/auth/guard';
 import { jsonError, readJson } from '@/lib/api-utils';
 import { PostChatMessageSchema } from '@/contracts/schemas';
@@ -78,6 +80,10 @@ export async function POST(request: Request): Promise<Response> {
 
   const contactId = typeof body.contactId === 'string' ? body.contactId : null;
 
+  if (contactId && (!z.string().uuid().safeParse(contactId).success || await getContactTenantIdRecord(contactId) !== tenantId)) {
+    return jsonError('Kontakt ikke fundet', 404);
+  }
+
   // 1. Persist the client's own message first with attachments
   const clientMessage = await appendChatMessage(session.userId, {
     tenantId,
@@ -123,7 +129,7 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   // Build co-pilot attachments (signed photo links / project documents)
-  const aiAttachments: Array<Record<string, unknown>> = [];
+  const aiAttachments: Array<{ type: string; id: string; name: string; description: string; url: string }> = [];
   if (contactId) {
     try {
       const contactMedia = await listContactMedia(session.userId, contactId);
@@ -133,7 +139,7 @@ export async function POST(request: Request): Promise<Response> {
           type: 'photo',
           id: media.id,
           name: media.file_name,
-          description: media.description,
+          description: media.description ?? '',
           url: `/api/media/file/${media.id}?token=${signedToken}`,
         });
       }
@@ -141,21 +147,14 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const reply = respondToClient(copilot, parsed.data.body);
-  const aiMessage = await appendChatMessage(session.userId, {
-    tenantId,
-    contactId,
-    senderRole: 'ai_copilot',
-    senderRef: null,
-    channel: 'web_chat',
-    kind: 'message',
-    body: reply.body,
-    attachments: aiAttachments,
-    metadata: {
-      intent: reply.intent,
-      needsAgencyInput: reply.needsAgencyInput,
-      ...(reply.mutation ? { stagedMutation: reply.mutation } : {}),
-    },
+  const aiMessage = await recordPortalCopilotReply(clientMessage.id, session.userId, reply.body, aiAttachments, {
+    intent: reply.intent,
+    needsAgencyInput: reply.needsAgencyInput,
+    ...(reply.mutation ? { stagedMutation: reply.mutation } : {}),
   });
+  if (!aiMessage) {
+    return Response.json({ ok: true, message: clientMessage, replied: false, state: await getChatState(session.userId, tenantId) });
+  }
 
   return Response.json({
     ok: true,

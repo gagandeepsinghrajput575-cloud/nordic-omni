@@ -8,12 +8,14 @@ import {
   updateChatContactState,
 } from '@/lib/db/chat';
 import { recordChatEstimate, requestChatInspection } from '@/lib/db/trusted-records';
-import { cancelPendingFollowupsAdmin } from '@/lib/followup/sequences';
 import { dispatchWebhookEvent } from '@/lib/webhooks';
 import { generateChatTurn } from '@/lib/ai/customer-chat';
 import { recordEscalation, type EscalationReason } from '@/lib/ai/escalation';
 import { calculateEstimate } from '@/lib/estimation';
 import { FixedWindowRateLimiter } from '@/lib/livekit/policy';
+
+import { getSession } from '@/lib/auth/session';
+import { canUseCustomerLink } from '@/lib/auth/customer-links';
 
 export const dynamic = 'force-dynamic';
 
@@ -75,8 +77,8 @@ export async function POST(
   }
   const text = parsed.data.message;
 
-  const context = await loadChatContext(contactId);
-  if (!context || context.tenant.status !== 'active') {
+  const [context, viewer] = await Promise.all([loadChatContext(contactId), getSession()]);
+  if (!context || context.tenant.status !== 'active' || !canUseCustomerLink(viewer, context.tenant.id)) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 });
   }
 
@@ -89,9 +91,6 @@ export async function POST(
     content: text,
     metadata: { source: 'public_chat' },
   });
-
-  // Auto-cancel any pending timed follow-ups as soon as the customer replies.
-  void cancelPendingFollowupsAdmin(context.tenant.id, contactId, 'customer_replied').catch(() => undefined);
 
   if (context.tenant.reception_mode === 'human_forward') {
     return NextResponse.json({ ok: true, handedOver: true, reply: null,

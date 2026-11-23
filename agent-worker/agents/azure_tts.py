@@ -15,11 +15,11 @@ from livekit.plugins import azure
 
 _DANISH_CHARS = re.compile(r"[æøåÆØÅ]")
 _DANISH_WORDS = re.compile(
-    r"\b(hej|goddag|tak|gerne|ikke|også|hvordan|hvad|kan|jeg|vi|du|jer|jeres|det|den|er|har|vil|skal|på|med|til|fra|eller|moms|overslag|besigtigelse|opkald|optaget|kroner)\b",
+    r"\b(hej|hejsa|goddag|godmorgen|ja|nej|tak|selvfølgelig|gerne|ikke|også|hvordan|hvad|kan|jeg|vi|du|jer|jeres|det|den|er|har|vil|skal|på|med|til|fra|eller|moms|overslag|besigtigelse|opkald|optaget|kroner)\b",
     re.IGNORECASE,
 )
 _ENGLISH_WORDS = re.compile(
-    r"\b(hello|hi|thanks|thank|please|how|what|can|would|should|could|the|and|with|from|your|our|you|we|this|that|estimate|inspection|recorded|call|help|price|quote|hours|open|closed|english)\b",
+    r"\b(hello|hi|yes|no|sure|absolutely|goodbye|morning|afternoon|evening|thanks|thank|please|how|what|can|would|should|could|the|and|with|from|your|our|you|we|this|that|estimate|inspection|recorded|call|help|price|quote|hours|open|closed|english)\b",
     re.IGNORECASE,
 )
 
@@ -36,13 +36,13 @@ def detect_utterance_language(text: str, default_language: str = "da-DK") -> str
     """Detect whether an outbound utterance is Danish or English for native voice switching."""
     if not text or not text.strip():
         return default_language
-    if _DANISH_CHARS.search(text):
-        return "da-DK"
     da_hits = len(_DANISH_WORDS.findall(text))
     en_hits = len(_ENGLISH_WORDS.findall(text))
-    if en_hits > da_hits and en_hits >= 2:
+    if en_hits > da_hits:
         return "en-US"
     if da_hits > en_hits:
+        return "da-DK"
+    if not en_hits and _DANISH_CHARS.search(text):
         return "da-DK"
     return default_language
 
@@ -63,21 +63,19 @@ class SafeAzureTTS(azure.TTS):
         **kwargs: Any,
     ) -> None:
         super().__init__(*args, **kwargs)
-        self._danish_voice = danish_voice
-        self._english_voice = english_voice
         self._default_language = str(kwargs.get("language") or "da-DK")
+        voice = kwargs.get("voice") or ""
+        self._danish_voice = voice if voice.startswith("da-") else danish_voice
+        self._english_voice = voice if voice.startswith("en-") else english_voice
         self._owns_session = False
         self._closed = False
         self._close_lock = asyncio.Lock()
         self._live_streams: weakref.WeakSet[tts.ChunkedStream] = weakref.WeakSet()
 
-    def _apply_voice_for_text(self, text: str) -> None:
-        detected = detect_utterance_language(text, self._default_language)
-        target_voice = self._danish_voice if detected.startswith("da") else self._english_voice
-        target_lang = "da-DK" if detected.startswith("da") else "en-US"
-        if hasattr(self, "_opts"):
-            self._opts.voice = target_voice
-            self._opts.language = target_lang
+    def set_caller_language(self, language: str) -> None:
+        base = language.lower().split("-")[0]
+        if base in ("da", "en"):
+            self._default_language = "da-DK" if base == "da" else "en-US"
 
     def synthesize(
         self,
@@ -87,7 +85,10 @@ class SafeAzureTTS(azure.TTS):
     ) -> tts.ChunkedStream:
         if self._closed:
             raise RuntimeError("Azure TTS is closed")
-        self._apply_voice_for_text(text)
+        language = detect_utterance_language(text, self._default_language)
+        voice = self._danish_voice if language.startswith("da") else self._english_voice
+        # Azure snapshots the selected options synchronously in each ChunkedStream.
+        self.update_options(voice=voice, language=language)
         stream = super().synthesize(escape_ssml_text(text), conn_options=conn_options)
         self._live_streams.add(stream)
         return stream

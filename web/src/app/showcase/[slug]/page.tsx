@@ -35,8 +35,6 @@ export default async function ShowcasePage({ params }: ShowcasePageProps) {
   const openState = getOpenState(hours, workspace.timezone);
   const activeKnowledge = knowledge.filter((item) => item.enabled).length;
   const initialLanguage: Language = showcase.language === "en" ? "en" : "da";
-  const allowDanish = showcase.language !== "en";
-  const allowEnglish = showcase.language !== "da";
 
   if (!showcase.enabled) {
     return (
@@ -90,8 +88,8 @@ export default async function ShowcasePage({ params }: ShowcasePageProps) {
             <span className={openState.isOpen ? "dot-live" : "dot-thinking"} />
             {openState.headline}
           </Pill>
-          <Link href="/agency" className="btn btn-ghost btn-sm">
-            Agency console
+          <Link href="/login" className="btn btn-ghost btn-sm">
+            Client portal
             <Icon name="external" className="h-3 w-3" />
           </Link>
         </div>
@@ -124,8 +122,8 @@ export default async function ShowcasePage({ params }: ShowcasePageProps) {
           greetingDa={workspace.greetingDa}
           greetingEn={workspace.greetingEn}
           initialLanguage={initialLanguage}
-          allowDanish={allowDanish}
-          allowEnglish={allowEnglish}
+          allowDanish
+          allowEnglish
           openState={openState}
           escalationPhone={workspace.escalationPhone}
           knowledgeCount={activeKnowledge}
@@ -150,10 +148,6 @@ export default async function ShowcasePage({ params }: ShowcasePageProps) {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Link href="/agency" className="btn btn-primary btn-sm">
-              Build your own showcase
-              <Icon name="spark" className="h-3.5 w-3.5" />
-            </Link>
             <Link href={`/showcase/${showcase.slug}`} className="btn btn-ghost btn-sm">
               Reload room
               <Icon name="refresh" className="h-3.5 w-3.5" />

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   AlertTriangle,
@@ -13,6 +13,7 @@ import {
   MicOff,
   Phone,
   PhoneOff,
+  Radio,
   ShieldCheck,
   SlidersHorizontal,
 } from 'lucide-react';
@@ -52,6 +53,13 @@ type SinkableAudioElement = HTMLAudioElement & {
 
 type CallStage = 'idle' | 'connecting' | 'waiting_for_agent' | 'active' | 'ended' | 'error';
 const AGENT_TIMEOUT_MS = 30_000;
+const STORAGE_MIC_KEY = 'nordic_omni_bridge_mic_id';
+const STORAGE_SPK_KEY = 'nordic_omni_bridge_spk_id';
+const VIRTUAL_AUDIO_PATTERN = /blackhole|loopback|vb-cable|cable output|cable input|soundflower|virtual/i;
+
+function isVirtualDeviceLabel(label: string | undefined): boolean {
+  return Boolean(label && VIRTUAL_AUDIO_PATTERN.test(label));
+}
 
 export function CallClientView({ contact, tenant, compact = false }: CallClientViewProps) {
   const [stage, setStage] = useState<CallStage>('idle');
@@ -67,6 +75,9 @@ export function CallClientView({ contact, tenant, compact = false }: CallClientV
   const [selectedMicId, setSelectedMicId] = useState('');
   const [selectedSpeakerId, setSelectedSpeakerId] = useState('');
   const [sinkSupported, setSinkSupported] = useState(true);
+  const [cleanBridgeAudio, setCleanBridgeAudio] = useState(true);
+  const [bridgeNotice, setBridgeNotice] = useState('');
+  const [micLevel, setMicLevel] = useState(0);
 
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const roomRef = useRef<Room | null>(null);
@@ -81,23 +92,116 @@ export function CallClientView({ contact, tenant, compact = false }: CallClientV
   const cancelAgentWaitRef = useRef<(() => void) | null>(null);
   const muteInFlightRef = useRef(false);
   const selectedSpeakerRef = useRef('');
+  const selectedMicRef = useRef('');
+  const meterTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const meterContextRef = useRef<AudioContext | null>(null);
 
   const { locale } = useLocale();
   const isDanish = locale === 'da';
   const t = (da: string, en: string) => (isDanish ? da : en);
 
+  const selectedMicLabel = useMemo(
+    () => mics.find((d) => d.deviceId === selectedMicId)?.label ?? '',
+    [mics, selectedMicId],
+  );
+  const selectedSpeakerLabel = useMemo(
+    () => speakers.find((d) => d.deviceId === selectedSpeakerId)?.label ?? '',
+    [speakers, selectedSpeakerId],
+  );
+  const usingVirtualMic = isVirtualDeviceLabel(selectedMicLabel);
+  const hasFeedbackLoopRisk = useMemo(() => {
+    if (!selectedMicLabel || !selectedSpeakerLabel) return false;
+    const normMic = selectedMicLabel.toLowerCase().replace(/\s*\(virtual\)\s*/g, '').trim();
+    const normSpk = selectedSpeakerLabel.toLowerCase().replace(/\s*\(virtual\)\s*/g, '').trim();
+    return Boolean(normMic && normMic === normSpk && VIRTUAL_AUDIO_PATTERN.test(normMic));
+  }, [selectedMicLabel, selectedSpeakerLabel]);
+  const labelsUnlocked = useMemo(
+    () => mics.some((d) => Boolean(d.label)) || speakers.some((d) => Boolean(d.label)),
+    [mics, speakers],
+  );
+
   useEffect(() => {
     selectedSpeakerRef.current = selectedSpeakerId;
+    try {
+      if (selectedSpeakerId) sessionStorage.setItem(STORAGE_SPK_KEY, selectedSpeakerId);
+      else sessionStorage.removeItem(STORAGE_SPK_KEY);
+    } catch {
+      // Storage unavailable.
+    }
   }, [selectedSpeakerId]);
+
+  useEffect(() => {
+    selectedMicRef.current = selectedMicId;
+    try {
+      if (selectedMicId) sessionStorage.setItem(STORAGE_MIC_KEY, selectedMicId);
+      else sessionStorage.removeItem(STORAGE_MIC_KEY);
+    } catch {
+      // Storage unavailable.
+    }
+  }, [selectedMicId]);
+
+  const stopMicMeter = useCallback(() => {
+    if (meterTimerRef.current) clearInterval(meterTimerRef.current);
+    meterTimerRef.current = null;
+    const ctx = meterContextRef.current;
+    meterContextRef.current = null;
+    if (ctx) void ctx.close().catch(() => undefined);
+    setMicLevel(0);
+  }, []);
+
+  const startMicMeter = useCallback(
+    (track: MediaStreamTrack | undefined) => {
+      stopMicMeter();
+      if (!track || typeof window === 'undefined') return;
+      const AudioCtx = window.AudioContext;
+      if (!AudioCtx) return;
+      try {
+        const ctx = new AudioCtx();
+        const source = ctx.createMediaStreamSource(new MediaStream([track]));
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 256;
+        source.connect(analyser);
+        const data = new Uint8Array(analyser.frequencyBinCount);
+        meterContextRef.current = ctx;
+        meterTimerRef.current = setInterval(() => {
+          analyser.getByteTimeDomainData(data);
+          let peak = 0;
+          for (let i = 0; i < data.length; i += 1) {
+            const delta = Math.abs(data[i] - 128) / 128;
+            if (delta > peak) peak = delta;
+          }
+          setMicLevel(Math.min(100, Math.round(peak * 220)));
+        }, 120);
+      } catch {
+        // Ignore meter initialization failures on restricted browsers.
+      }
+    },
+    [stopMicMeter],
+  );
 
   const refreshDevices = useCallback(async () => {
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.enumerateDevices) return;
     try {
       const list = await navigator.mediaDevices.enumerateDevices();
-      setMics(list.filter((d) => d.kind === 'audioinput'));
-      setSpeakers(list.filter((d) => d.kind === 'audiooutput'));
+      const inputDevices = list.filter((d) => d.kind === 'audioinput');
+      const outputDevices = list.filter((d) => d.kind === 'audiooutput');
+      setMics(inputDevices);
+      setSpeakers(outputDevices);
       const probe = document.createElement('audio') as SinkableAudioElement;
       setSinkSupported(typeof probe.setSinkId === 'function');
+
+      try {
+        const savedMic = sessionStorage.getItem(STORAGE_MIC_KEY);
+        const savedSpk = sessionStorage.getItem(STORAGE_SPK_KEY);
+        if (savedMic && !selectedMicRef.current && inputDevices.some((d) => d.deviceId === savedMic)) {
+          setSelectedMicId(savedMic);
+        }
+        if (savedSpk && !selectedSpeakerRef.current && outputDevices.some((d) => d.deviceId === savedSpk)) {
+          setSelectedSpeakerId(savedSpk);
+        }
+      } catch {
+        // Storage unavailable.
+      }
     } catch {
       // Device enumeration unavailable before mic permission.
     }
@@ -124,12 +228,33 @@ export function CallClientView({ contact, tenant, compact = false }: CallClientV
     }
   }, []);
 
+  const unlockDeviceLabels = async () => {
+    if (typeof navigator === 'undefined') return;
+    setBridgeNotice('');
+    try {
+      const { createLocalAudioTrack } = await import('livekit-client');
+      const track = await createLocalAudioTrack();
+      track.stop();
+      await refreshDevices();
+    } catch {
+      setBridgeNotice(
+        t(
+          'Giv browseren adgang til mikrofonen for at se BlackHole-enheder.',
+          'Allow microphone access in your browser to reveal BlackHole devices.',
+        ),
+      );
+    }
+  };
+
   const handleMicChange = async (deviceId: string) => {
     setSelectedMicId(deviceId);
+    selectedMicRef.current = deviceId;
     const room = roomRef.current;
     if (room && deviceId) {
       try {
         await room.switchActiveDevice('audioinput', deviceId);
+        const pub = room.localParticipant.getTrackPublication(Track.Source.Microphone);
+        startMicMeter(pub?.track?.mediaStreamTrack);
       } catch {
         // Fallback to applying on next call start.
       }
@@ -141,6 +266,53 @@ export function CallClientView({ contact, tenant, compact = false }: CallClientV
     selectedSpeakerRef.current = deviceId;
     const elements = Array.from(audioTracksRef.current.values());
     await Promise.all(elements.map((el) => applySinkToElement(el, deviceId)));
+  };
+
+  const autoMapBlackHole = async () => {
+    setBridgeNotice('');
+    if (!labelsUnlocked) {
+      await unlockDeviceLabels();
+    }
+    const list = await navigator.mediaDevices?.enumerateDevices().catch(() => []);
+    const inputList = list.filter((d) => d.kind === 'audioinput');
+    const outputList = list.filter((d) => d.kind === 'audiooutput');
+    setMics(inputList);
+    setSpeakers(outputList);
+
+    const bh2In = inputList.find((d) => /blackhole\s*2ch/i.test(d.label));
+    const bh16Out = outputList.find((d) => /blackhole\s*16ch/i.test(d.label));
+    const anyBhIn = bh2In ?? inputList.find((d) => /blackhole/i.test(d.label));
+    const anyBhOut =
+      bh16Out ??
+      outputList.find((d) => /blackhole/i.test(d.label) && d.label !== anyBhIn?.label);
+
+    if (!anyBhIn) {
+      setBridgeNotice(
+        t(
+          'Ingen BlackHole-enhed fundet. Installér BlackHole 2ch + 16ch og klik Opdater.',
+          'No BlackHole device detected. Install BlackHole 2ch + 16ch and click Refresh.',
+        ),
+      );
+      return;
+    }
+
+    await handleMicChange(anyBhIn.deviceId);
+    if (anyBhOut && sinkSupported) {
+      await handleSpeakerChange(anyBhOut.deviceId);
+      setBridgeNotice(
+        t(
+          `Klar til Google Meet: Ind=${anyBhIn.label}, Ud=${anyBhOut.label}.`,
+          `Ready for Google Meet: In=${anyBhIn.label}, Out=${anyBhOut.label}.`,
+        ),
+      );
+    } else {
+      setBridgeNotice(
+        t(
+          `Fandt kun ${anyBhIn.label}. Installér BlackHole 16ch til udgående lyd for at undgå ekko.`,
+          `Only ${anyBhIn.label} found. Install BlackHole 16ch for speaker output to prevent an echo loop.`,
+        ),
+      );
+    }
   };
 
   const copyMeetLink = async () => {
@@ -170,6 +342,7 @@ export function CallClientView({ contact, tenant, compact = false }: CallClientV
     cancelAgentWaitRef.current = null;
     if (agentTimeoutRef.current) clearTimeout(agentTimeoutRef.current);
     agentTimeoutRef.current = null;
+    stopMicMeter();
 
     const room = roomRef.current;
     roomRef.current = null;
@@ -181,11 +354,12 @@ export function CallClientView({ contact, tenant, compact = false }: CallClientV
     audioTracksRef.current.clear();
     setAgentStream(null);
     setIsMuted(false);
-  }, []);
+  }, [stopMicMeter]);
 
   const recoverCurrentAttempt = useCallback(() => {
     const attemptId = attemptIdRef.current;
     attemptIdRef.current = null;
+    // Release unreached attempts via /api/livekit/abandon
     abandonCallAttempt(attemptId, reachedAgentRef.current);
   }, []);
 
@@ -309,12 +483,17 @@ export function CallClientView({ contact, tenant, compact = false }: CallClientV
       if (!isCurrent()) throw new Error('Call attempt superseded');
       await room.startAudio();
       if (!isCurrent()) throw new Error('Call attempt superseded');
+
+      const bypassBrowserDsp = usingVirtualMic && cleanBridgeAudio;
+      const micDeviceId = selectedMicRef.current;
       await room.localParticipant.setMicrophoneEnabled(true, {
-        ...(selectedMicId ? { deviceId: { exact: selectedMicId } } : {}),
-        echoCancellation: true,
-        noiseSuppression: true,
-        autoGainControl: true,
+        ...(micDeviceId ? { deviceId: { exact: micDeviceId } } : {}),
+        echoCancellation: !bypassBrowserDsp,
+        noiseSuppression: !bypassBrowserDsp,
+        autoGainControl: !bypassBrowserDsp,
       });
+      const micPub = room.localParticipant.getTrackPublication(Track.Source.Microphone);
+      startMicMeter(micPub?.track?.mediaStreamTrack);
       void refreshDevices();
       if (!isCurrent()) throw new Error('Call attempt superseded');
 
@@ -389,7 +568,24 @@ export function CallClientView({ contact, tenant, compact = false }: CallClientV
     muteInFlightRef.current = true;
     const participant = room.localParticipant;
     try {
-      await participant.setMicrophoneEnabled(!participant.isMicrophoneEnabled);
+      const micPub = participant.getTrackPublication(Track.Source.Microphone);
+      if (micPub?.track) {
+        // Mute/unmute the existing track directly so BlackHole device binding never resets.
+        if (micPub.isMuted) {
+          await micPub.unmute();
+        } else {
+          await micPub.mute();
+        }
+      } else {
+        const bypassBrowserDsp = usingVirtualMic && cleanBridgeAudio;
+        const micDeviceId = selectedMicRef.current;
+        await participant.setMicrophoneEnabled(!participant.isMicrophoneEnabled, {
+          ...(micDeviceId ? { deviceId: { exact: micDeviceId } } : {}),
+          echoCancellation: !bypassBrowserDsp,
+          noiseSuppression: !bypassBrowserDsp,
+          autoGainControl: !bypassBrowserDsp,
+        });
+      }
     } catch {
       if (roomRef.current === room) {
         setErrorMessage(
@@ -450,15 +646,26 @@ export function CallClientView({ contact, tenant, compact = false }: CallClientV
 
       {showAudioRouter ? (
         <div className="space-y-3 border-b border-[var(--line)] bg-[var(--surface-raised)] px-5 py-3.5 text-[12px]">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 font-medium text-[var(--text)]">
               <Headphones size={13} aria-hidden />
               {t('Google Meet / BlackHole lydrouting', 'Google Meet / BlackHole audio routing')}
             </span>
-            <button type="button" onClick={() => void refreshDevices()} className="text-[11px] text-[var(--muted)] underline">
-              {t('Opdater', 'Refresh')}
-            </button>
+            <div className="flex items-center gap-2">
+              {!labelsUnlocked ? (
+                <button type="button" onClick={() => void unlockDeviceLabels()} className="text-[11px] font-medium text-[var(--text)] underline">
+                  {t('Lås enheder op', 'Unlock devices')}
+                </button>
+              ) : null}
+              <button type="button" onClick={() => void autoMapBlackHole()} className="text-[11px] font-medium text-[var(--text)] underline">
+                {t('Auto-tilslut BlackHole', 'Auto-map BlackHole')}
+              </button>
+              <button type="button" onClick={() => void refreshDevices()} className="text-[11px] text-[var(--muted)] underline">
+                {t('Opdater', 'Refresh')}
+              </button>
+            </div>
           </div>
+
           <label className="block space-y-1">
             <span className="text-[11px] text-[var(--muted)]">{t('Mikrofon-input (f.eks. BlackHole 2ch)', 'Mic input (e.g. BlackHole 2ch)')}</span>
             <select
@@ -474,6 +681,7 @@ export function CallClientView({ contact, tenant, compact = false }: CallClientV
               ))}
             </select>
           </label>
+
           <label className="block space-y-1">
             <span className="text-[11px] text-[var(--muted)]">{t('Højttaler-output (f.eks. BlackHole 16ch)', 'Speaker output (e.g. BlackHole 16ch)')}</span>
             <select
@@ -490,6 +698,53 @@ export function CallClientView({ contact, tenant, compact = false }: CallClientV
               ))}
             </select>
           </label>
+
+          <label className="flex items-center gap-2 text-[11px] text-[var(--text-secondary)]">
+            <input
+              type="checkbox"
+              checked={cleanBridgeAudio}
+              onChange={(e) => setCleanBridgeAudio(e.target.checked)}
+              className="h-3.5 w-3.5 accent-[var(--text)]"
+            />
+            <span>
+              {t(
+                'Ren bro-lyd (slå browser støjfilter fra for BlackHole)',
+                'Clean bridge mode (bypass browser AEC/NS on BlackHole)',
+              )}
+            </span>
+          </label>
+
+          {stage === 'active' ? (
+            <div className="space-y-1">
+              <div className="flex items-center justify-between text-[11px] text-[var(--muted)]">
+                <span className="inline-flex items-center gap-1">
+                  <Radio size={11} aria-hidden />
+                  {t('Indgående signal til AI', 'Inbound signal to AI')}
+                </span>
+                <span className="tabular-nums">{isMuted ? t('Slået fra', 'Muted') : `${micLevel}%`}</span>
+              </div>
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--line)]">
+                <div
+                  className="h-full bg-[var(--text)]"
+                  style={{ width: `${isMuted ? 0 : micLevel}%` }}
+                />
+              </div>
+            </div>
+          ) : null}
+
+          {hasFeedbackLoopRisk ? (
+            <p className="rounded-lg border border-[var(--danger-line)] bg-[var(--danger-soft)] px-2.5 py-2 text-[11px] text-[var(--danger)]" role="alert">
+              {t(
+                'Advarsel: Samme virtuelle kabel er valgt til både ind og ud. Brug BlackHole 2ch ind og BlackHole 16ch ud for at undgå ekko.',
+                'Warning: Same virtual cable selected for both mic and speaker. Use BlackHole 2ch in and BlackHole 16ch out to prevent an echo loop.',
+              )}
+            </p>
+          ) : null}
+
+          {bridgeNotice ? (
+            <p className="text-[11px] text-[var(--text-secondary)]">{bridgeNotice}</p>
+          ) : null}
+
           {!sinkSupported ? (
             <p className="text-[11px] text-[var(--muted)]">
               {t('Brug Chrome på Mac for at vælge virtuel højttaler (setSinkId).', 'Use Chrome on Mac to route speaker output to BlackHole (setSinkId).')}
@@ -523,7 +778,11 @@ export function CallClientView({ contact, tenant, compact = false }: CallClientV
           <>
             <OrbVisualizer isActive state={isMuted ? 'idle' : 'speaking'} audioStream={agentStream} size={150} />
             <p className="mt-3 text-[30px] font-medium tabular-nums tracking-[-0.04em]">{formatTimer(duration)}</p>
-            <Badge tone="success" dot>{t('Forbundet med receptionisten', 'Connected to the receptionist')}</Badge>
+            <Badge tone={isMuted ? 'warning' : 'success'} dot>
+              {isMuted
+                ? t('AI på pause (mikrofon slået fra)', 'AI paused (mic muted)')
+                : t('Forbundet med receptionisten', 'Connected to the receptionist')}
+            </Badge>
           </>
         ) : null}
         {stage === 'error' ? (

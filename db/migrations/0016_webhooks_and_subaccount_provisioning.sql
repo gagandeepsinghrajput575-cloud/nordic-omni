@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS public.webhooks (
 CREATE INDEX IF NOT EXISTS webhooks_tenant_idx
   ON public.webhooks (tenant_id, created_at DESC);
 
-CREATE TABLE IF NOT EXISTS public.webhook_deliveries (
+CREATE TABLE IF NOT EXISTS public.scoped_webhook_deliveries (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   webhook_id UUID NOT NULL REFERENCES public.webhooks(id) ON DELETE CASCADE,
   tenant_id UUID REFERENCES public.tenants(id) ON DELETE CASCADE,
@@ -31,13 +31,13 @@ CREATE TABLE IF NOT EXISTS public.webhook_deliveries (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
-CREATE INDEX IF NOT EXISTS webhook_deliveries_webhook_idx
-  ON public.webhook_deliveries (webhook_id, created_at DESC);
-CREATE INDEX IF NOT EXISTS webhook_deliveries_tenant_idx
-  ON public.webhook_deliveries (tenant_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS scoped_webhook_deliveries_webhook_idx
+  ON public.scoped_webhook_deliveries (webhook_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS scoped_webhook_deliveries_tenant_idx
+  ON public.scoped_webhook_deliveries (tenant_id, created_at DESC);
 
 ALTER TABLE public.webhooks ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.webhook_deliveries ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.scoped_webhook_deliveries ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS webhooks_manage ON public.webhooks;
 CREATE POLICY webhooks_manage ON public.webhooks
@@ -52,8 +52,8 @@ CREATE POLICY webhooks_manage ON public.webhooks
     AND (public.is_agency() OR (tenant_id IS NOT NULL AND public.is_tenant_owner(tenant_id)))
   );
 
-DROP POLICY IF EXISTS webhook_deliveries_read ON public.webhook_deliveries;
-CREATE POLICY webhook_deliveries_read ON public.webhook_deliveries
+DROP POLICY IF EXISTS scoped_webhook_deliveries_read ON public.scoped_webhook_deliveries;
+CREATE POLICY scoped_webhook_deliveries_read ON public.scoped_webhook_deliveries
   FOR SELECT
   TO omni_app
   USING (
@@ -61,13 +61,13 @@ CREATE POLICY webhook_deliveries_read ON public.webhook_deliveries
     AND (public.is_agency() OR (tenant_id IS NOT NULL AND public.is_tenant_owner(tenant_id)))
     AND EXISTS (
       SELECT 1 FROM public.webhooks w
-      WHERE w.id = webhook_deliveries.webhook_id
-        AND w.tenant_id IS NOT DISTINCT FROM webhook_deliveries.tenant_id
+      WHERE w.id = scoped_webhook_deliveries.webhook_id
+        AND w.tenant_id IS NOT DISTINCT FROM scoped_webhook_deliveries.tenant_id
     )
   );
 
-DROP POLICY IF EXISTS webhook_deliveries_append ON public.webhook_deliveries;
-CREATE POLICY webhook_deliveries_append ON public.webhook_deliveries
+DROP POLICY IF EXISTS scoped_webhook_deliveries_append ON public.scoped_webhook_deliveries;
+CREATE POLICY scoped_webhook_deliveries_append ON public.scoped_webhook_deliveries
   FOR INSERT
   TO omni_app
   WITH CHECK (
@@ -75,8 +75,8 @@ CREATE POLICY webhook_deliveries_append ON public.webhook_deliveries
     AND (public.is_agency() OR (tenant_id IS NOT NULL AND public.is_tenant_owner(tenant_id)))
     AND EXISTS (
       SELECT 1 FROM public.webhooks w
-      WHERE w.id = webhook_deliveries.webhook_id
-        AND w.tenant_id IS NOT DISTINCT FROM webhook_deliveries.tenant_id
+      WHERE w.id = scoped_webhook_deliveries.webhook_id
+        AND w.tenant_id IS NOT DISTINCT FROM scoped_webhook_deliveries.tenant_id
     )
   );
 
@@ -127,17 +127,17 @@ BEGIN
 END;
 $$;
 
-DROP TRIGGER IF EXISTS guard_webhook_delivery_scope ON public.webhook_deliveries;
+DROP TRIGGER IF EXISTS guard_webhook_delivery_scope ON public.scoped_webhook_deliveries;
 CREATE TRIGGER guard_webhook_delivery_scope
-  BEFORE INSERT OR UPDATE ON public.webhook_deliveries
+  BEFORE INSERT OR UPDATE ON public.scoped_webhook_deliveries
   FOR EACH ROW
   EXECUTE FUNCTION public.guard_webhook_delivery_scope();
 
-REVOKE ALL ON public.webhooks, public.webhook_deliveries FROM PUBLIC, omni_app;
+REVOKE ALL ON public.webhooks, public.scoped_webhook_deliveries FROM PUBLIC, omni_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.webhooks TO omni_app;
-GRANT SELECT ON public.webhook_deliveries TO omni_app;
+GRANT SELECT ON public.scoped_webhook_deliveries TO omni_app;
 GRANT INSERT (webhook_id, tenant_id, event_type, status_code, success, error, payload)
-  ON public.webhook_deliveries TO omni_app;
+  ON public.scoped_webhook_deliveries TO omni_app;
 
 REVOKE ALL ON FUNCTION public.guard_webhook_identity() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.guard_webhook_delivery_scope() FROM PUBLIC;

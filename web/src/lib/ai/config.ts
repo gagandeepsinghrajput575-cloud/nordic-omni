@@ -63,8 +63,7 @@ export function resolveProvider(workspace: Workspace): ResolvedProvider {
   const workspaceModel = workspace.providerModel?.trim() ?? "";
 
   if (workspaceBase && workspaceModel) {
-    const envFallback = envCandidates().find((candidate) => Boolean(process.env[candidate.key]));
-    const apiKey = workspaceKey || (envFallback ? process.env[envFallback.key] ?? "" : "");
+    const apiKey = workspaceKey;
     return {
       configured: true,
       label: workspace.providerLabel?.trim() || "Custom provider",

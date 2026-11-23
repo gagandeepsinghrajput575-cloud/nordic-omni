@@ -4,7 +4,8 @@ import { AccessToken } from 'livekit-server-sdk';
 import { z } from 'zod';
 import { RoomAgentDispatch, RoomConfiguration } from '@livekit/protocol';
 import { env } from '@/lib/env';
-import { apiSession } from '@/lib/auth/guard';
+import { getSession } from '@/lib/auth/session';
+import { canUseCustomerLink } from '@/lib/auth/customer-links';
 import { adminSql } from '@/lib/db/client';
 import {
   LIVEKIT_AGENT_NAME,
@@ -32,7 +33,10 @@ export async function POST(req: NextRequest) {
   }
 
   const { tenantId, role: requestedRole, contactId } = parsed.data;
-  const session = await apiSession();
+  const session = await getSession();
+  if (!canUseCustomerLink(session, tenantId)) {
+    return NextResponse.json({ error: 'Workspace access required' }, { status: 403 });
+  }
   const rateKey = session?.userId ?? `${tenantId}:${contactId ?? 'owner'}`;
   if (!limiter.allow(rateKey)) {
     return NextResponse.json({ error: 'Too many call attempts. Try again shortly.' }, { status: 429 });

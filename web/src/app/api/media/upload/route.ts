@@ -6,6 +6,9 @@ import { verifyMediaUploadToken } from '@/lib/media/tokens';
 import { recordContactMediaFile } from '@/lib/db/trusted-records';
 import { jsonError } from '@/lib/api-utils';
 
+import { getSession } from '@/lib/auth/session';
+import { canUseCustomerLink } from '@/lib/auth/customer-links';
+
 export const dynamic = 'force-dynamic';
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
@@ -77,6 +80,7 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const { tenantId, contactId } = payload;
+  if (!canUseCustomerLink(await getSession(), tenantId)) return jsonError('Forbidden', 403);
 
   if (!formData) {
     return jsonError('Form data required', 400);
@@ -111,9 +115,10 @@ export async function POST(request: Request): Promise<Response> {
   await fs.mkdir(uploadDir, { recursive: true });
   const filePath = path.join(uploadDir, fileName);
 
-  await fs.writeFile(filePath, buffer);
+  await fs.writeFile(filePath, buffer, { flag: 'wx' });
 
-  const description = (formData.get('description') as string) || sanitizedOriginalName;
+  const caption = formData.get('description');
+  const description = typeof caption === 'string' && caption ? caption.slice(0, 2000) : sanitizedOriginalName;
 
   // Persist record to PostgreSQL
   const record = await recordContactMediaFile({
@@ -125,6 +130,9 @@ export async function POST(request: Request): Promise<Response> {
     mimeType: validation.mime,
     fileSizeBytes: buffer.length,
     description,
+  }).catch(async (error: unknown) => {
+    await fs.unlink(filePath);
+    throw error;
   });
 
   return NextResponse.json(

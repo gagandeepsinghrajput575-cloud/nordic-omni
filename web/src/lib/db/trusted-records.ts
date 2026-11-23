@@ -1,3 +1,5 @@
+import type postgres from 'postgres';
+import { toMessage, type MessageRow } from './client-chat';
 import { adminSql, jsonb } from '@/lib/db/client';
 
 /**
@@ -150,7 +152,7 @@ export async function recordWebhookDeliverySystem({
   payload: unknown;
 }): Promise<void> {
   await adminSql`
-    insert into public.webhook_deliveries (
+    insert into public.scoped_webhook_deliveries (
       webhook_id, tenant_id, event_type, status_code, success, error, payload
     ) values (
       ${webhookId}::uuid,
@@ -180,7 +182,7 @@ export async function getTenantBySlugRecord(slug: string): Promise<Record<string
     select id, name, slug, owner_name, owner_phone, owner_email,
            default_language::text as default_language, status
     from tenants
-    where slug = ${slug} and status <> 'archived'
+    where slug = ${slug} and status = 'active'
     limit 1
   `;
   return rows[0] ?? null;
@@ -205,16 +207,26 @@ export async function getTenantHoursRecord(workspaceId: string): Promise<Record<
   return (rows[0]?.business_hours as Record<string, { open: string; close: string; closed: boolean }>) ?? null;
 }
 
+interface CatalogFact {
+  id: string;
+  service?: string;
+  price_dkk?: number;
+  unit?: string;
+  name?: string;
+  unit_dkk?: number;
+  description?: string;
+}
+
 export async function getTenantKnowledgeRecord(workspaceId: string): Promise<{
   active_broadcast_message: string | null;
-  pricing_catalog: Array<{ id: string; name: string; unit_dkk: number; description?: string }> | null;
+  pricing_catalog: CatalogFact[] | null;
 }> {
   const rows = await adminSql`
     select pricing_catalog, active_broadcast_message from tenants where id = ${workspaceId}::uuid limit 1
   `;
   return {
     active_broadcast_message: (rows[0]?.active_broadcast_message as string) ?? null,
-    pricing_catalog: (rows[0]?.pricing_catalog as Array<{ id: string; name: string; unit_dkk: number; description?: string }>) ?? null,
+    pricing_catalog: (rows[0]?.pricing_catalog as CatalogFact[]) ?? null,
   };
 }
 
@@ -456,4 +468,31 @@ export async function recordSweepPendingFollowups(limit = 50) {
     returning f.id, f.tenant_id, f.contact_id, f.step, f.channel, f.scheduled_at, f.status, f.payload, f.created_at, f.updated_at
   `;
   return rows;
+}
+
+/** Only reply to the authenticated user's persisted message. Derive its scope in SQL. */
+export async function recordPortalCopilotReply(
+  messageId: string, userId: string, body: string,
+  attachments: postgres.JSONValue[], metadata: postgres.JSONValue,
+) {
+  const [row] = await adminSql`
+    with reply as (
+      insert into public.agency_client_messages
+        (tenant_id, contact_id, sender_role, sender_ref, channel, kind, body, attachments, metadata)
+      select m.tenant_id, m.contact_id, 'ai_copilot', null, 'web_chat', 'message',
+             ${body}, ${jsonb(attachments)}, ${jsonb(metadata)}
+        from public.agency_client_messages m
+        left join public.agency_client_chat_state s on s.tenant_id = m.tenant_id
+       where m.id = ${messageId} and m.sender_role = 'client' and m.sender_ref = ${userId}
+         and coalesce(s.ai_enabled, true)
+      returning *
+    ), mirror as (
+      insert into public.client_chat_messages
+        (id, tenant_id, contact_id, sender_role, channel, kind, body, attachments, metadata, created_at)
+      select id, tenant_id, contact_id, sender_role::text, channel, kind::text, body, attachments, metadata, created_at
+        from reply
+    )
+    select * from reply
+  `;
+  return row ? toMessage(row as unknown as MessageRow) : null;
 }

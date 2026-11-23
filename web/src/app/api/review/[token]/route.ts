@@ -4,6 +4,9 @@ import { getTenantReviewInfoRecord, recordGoogleReviewSubmission } from '@/lib/d
 import { jsonError, readJson } from '@/lib/api-utils';
 import { z } from 'zod';
 
+import { getSession } from '@/lib/auth/session';
+import { canUseCustomerLink } from '@/lib/auth/customer-links';
+
 export const dynamic = 'force-dynamic';
 
 const ReviewSubmissionSchema = z.object({
@@ -23,13 +26,14 @@ export async function GET(
   }
 
   const { tenantId, contactId } = verified;
+  if (!canUseCustomerLink(await getSession(), tenantId)) return jsonError('Forbidden', 403);
 
   const { tenant, contact } = (await getTenantReviewInfoRecord(tenantId, contactId)) as unknown as {
     tenant: { name: string; owner_name: string; google_review_url: string | null } | null;
     contact: { full_name: string | null } | null;
   };
 
-  if (!tenant) {
+  if (!tenant || !contact) {
     return jsonError('Tenant not found', 404);
   }
 
@@ -53,6 +57,7 @@ export async function POST(
   }
 
   const { tenantId, contactId } = verified;
+  if (!canUseCustomerLink(await getSession(), tenantId)) return jsonError('Forbidden', 403);
 
   const parsed = ReviewSubmissionSchema.safeParse(await readJson(request));
   if (!parsed.success) {
@@ -61,11 +66,12 @@ export async function POST(
 
   const { rating, feedbackText, platform } = parsed.data;
 
-  const { tenant } = (await getTenantReviewInfoRecord(tenantId, contactId)) as unknown as {
+  const { tenant, contact } = (await getTenantReviewInfoRecord(tenantId, contactId)) as unknown as {
     tenant: { name: string; owner_name: string; google_review_url: string | null } | null;
+    contact: { full_name: string | null } | null;
   };
 
-  if (!tenant) {
+  if (!tenant || !contact) {
     return jsonError('Tenant not found', 404);
   }
 

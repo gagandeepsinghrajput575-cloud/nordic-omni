@@ -23,7 +23,10 @@ const EnvSchema = z.object({
   DATABASE_ADMIN_URL: z.string().min(1),
 
   // 32+ chars. Signs the session cookie.
-  SESSION_SECRET: z.string().min(32, 'SESSION_SECRET must be at least 32 characters'),
+  SESSION_SECRET: z.string().refine(
+    (value) => value.trim().length >= 32 && !/^(?:change-me|replace-me)/i.test(value.trim()),
+    'Set a unique SESSION_SECRET of at least 32 characters',
+  ),
 
   // --- LiveKit -----------------------------------------------------------------
   NEXT_PUBLIC_LIVEKIT_URL: z.string().min(1).default('ws://localhost:7880'),

@@ -28,6 +28,7 @@ from livekit.agents import (
     JobContext,
     JobProcess,
     JobRequest,
+    UserInputTranscribedEvent,
     WorkerOptions,
     cli,
     inference,
@@ -194,7 +195,7 @@ def build_session(
     else:
         stt_instance = inference.STT(model=cfg.stt_model, language=language)
 
-    return AgentSession(
+    session = AgentSession(
         vad=proc.userdata[VAD_KEY],
         stt=stt_instance,
         llm=inference.LLM(model=cfg.llm_model),
@@ -210,6 +211,12 @@ def build_session(
             },
         },
     )
+    if isinstance(tts_instance, SafeAzureTTS):
+        @session.on("user_input_transcribed")
+        def _on_transcript(event: UserInputTranscribedEvent) -> None:
+            if event.is_final and event.language and event.transcript.strip():
+                tts_instance.set_caller_language(event.language)
+    return session
 
 
 async def read_metadata(ctx: JobContext) -> dict[str, Any]:

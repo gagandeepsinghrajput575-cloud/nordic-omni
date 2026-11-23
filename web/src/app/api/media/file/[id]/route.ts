@@ -67,6 +67,7 @@ export async function GET(
         'Cache-Control': 'private, max-age=86400',
         'Content-Disposition': `inline; filename="${row.file_name.replace(/["\r\n]/g, '')}"`,
         'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy': "default-src 'none'; sandbox",
       },
     });
   } catch {

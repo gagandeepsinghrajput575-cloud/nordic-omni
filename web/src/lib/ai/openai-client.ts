@@ -68,6 +68,7 @@ export interface OpenAICompatibleConfig {
   apiKey: string;
   model: string;
   timeoutMs?: number;
+  fetcher?: (url: string, init: RequestInit) => Promise<Response>;
   headers?: Record<string, string>;
 }
 
@@ -217,6 +218,7 @@ function accumulateToolDelta(
 export function createOpenAICompatibleClient(config: OpenAICompatibleConfig): OpenAICompatibleClient {
   const baseURL = config.baseURL.trim();
   const model = config.model.trim();
+  const fetcher = config.fetcher ?? fetch;
   const timeoutMs = config.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
   const authHeaders = (): Record<string, string> => {
@@ -236,12 +238,13 @@ export function createOpenAICompatibleClient(config: OpenAICompatibleConfig): Op
     body: Record<string, unknown>,
     signal?: AbortSignal,
   ): Promise<Response> => {
-    const response = await fetch(resolveEndpoint(baseURL, path), {
+    const response = await fetcher(resolveEndpoint(baseURL, path), {
       method: "POST",
       headers: authHeaders(),
       body: JSON.stringify(body),
       signal,
       cache: "no-store",
+      redirect: "error",
     });
     if (!response.ok) {
       const text = await response.text().catch(() => "");
@@ -340,7 +343,7 @@ export function createOpenAICompatibleClient(config: OpenAICompatibleConfig): Op
           const { done, value } = await reader.read();
           if (done) break;
           buffer += decoder.decode(value, { stream: true });
-          const frames = buffer.split("\n\n");
+          const frames = buffer.split(/\r?\n\r?\n/);
           buffer = frames.pop() ?? "";
 
           for (const frame of frames) {
@@ -412,7 +415,7 @@ export function createOpenAICompatibleClient(config: OpenAICompatibleConfig): Op
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 12_000);
       try {
-        const response = await fetch(resolveEndpoint(baseURL, "models"), {
+        const response = await fetcher(resolveEndpoint(baseURL, "models"), {
           headers: authHeaders(),
           signal: controller.signal,
           cache: "no-store",

@@ -54,17 +54,19 @@ export async function resolveTenant(
 // --- Route-handler variants (no redirects; return null so callers can 401) -----
 
 export async function apiSession(): Promise<SessionUser | null> {
-  return getSession();
+  const session = await getSession();
+  if (!session || session.mustChangePassword) return null;
+  return session;
 }
 
 export async function apiRequireAgency(): Promise<SessionUser | null> {
-  const session = await getSession();
+  const session = await apiSession();
   if (!session || !session.isAgency) return null;
   return session;
 }
 
 export async function apiRequireTenant(tenantId: string): Promise<SessionUser | null> {
-  const session = await getSession();
+  const session = await apiSession();
   if (!session) return null;
   if (session.isAgency) return session;
   return session.tenantIds.includes(tenantId) ? session : null;

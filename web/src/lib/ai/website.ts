@@ -1,5 +1,6 @@
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
+import { Agent } from 'undici';
 
 const MAX_BYTES = 450_000;
 const MAX_PAGES = 8;
@@ -68,7 +69,7 @@ export function isPrivateAddress(address: string): boolean {
   return true;
 }
 
-export async function assertPublicUrl(input: string): Promise<URL> {
+function validateUrl(input: string): URL {
   const url = new URL(input);
   if (!['http:', 'https:'].includes(url.protocol)) {
     throw new Error('Only http and https websites can be imported.');
@@ -77,19 +78,48 @@ export async function assertPublicUrl(input: string): Promise<URL> {
   if (url.hostname === 'localhost' || url.hostname.endsWith('.local')) {
     throw new Error('Local and private addresses are not allowed.');
   }
-  const addresses = await lookup(url.hostname, { all: true, verbatim: true });
-  if (addresses.length === 0) throw new Error('The website hostname did not resolve.');
-  if (addresses.some((entry) => isPrivateAddress(entry.address))) {
+  return url;
+}
+
+async function resolvePublicAddresses(hostname: string) {
+  const host = hostname.replace(/^\[|\]$/g, '');
+  const addresses = await lookup(host, { all: true, verbatim: true });
+  if (!addresses.length || addresses.some(({ address }) => isPrivateAddress(address))) {
     throw new Error('Local and private addresses are not allowed.');
   }
+  return addresses;
+}
+
+export async function assertPublicUrl(input: string): Promise<URL> {
+  const url = validateUrl(input);
+  await resolvePublicAddresses(url.hostname);
   return url;
+}
+
+// Check the address actually used to open each connection, including reconnects.
+const publicDispatcher = new Agent({ connect: {
+  lookup(host, options, callback) {
+    resolvePublicAddresses(host).then((addresses) => {
+      const matching = addresses.filter(({ family }) => !options.family || family === options.family);
+      if (!matching.length) throw new Error('No public address available.');
+      if (options.all) callback(null, matching);
+      else callback(null, matching[0].address, matching[0].family);
+    }).catch((error: Error) => callback(error, '', 0));
+  },
+} });
+
+export async function publicFetch(input: string, init: RequestInit) {
+  const url = validateUrl(input);
+  const host = url.hostname.replace(/^\[|\]$/g, '');
+  if (isIP(host) && isPrivateAddress(host)) throw new Error('Private address is not allowed.');
+  const options = { ...init, dispatcher: publicDispatcher, redirect: 'manual' as const };
+  return fetch(url, options);
 }
 
 async function safeFetch(url: URL): Promise<Response> {
   let current = url;
   for (let redirect = 0; redirect <= MAX_REDIRECTS; redirect += 1) {
-    await assertPublicUrl(current.toString());
-    const response = await fetch(current, {
+    const response = await publicFetch(current.toString(), {
       redirect: 'manual',
       headers: {
         'User-Agent': 'NORDIC-OMNI-KnowledgeBot/1.0 (+business knowledge import)',
@@ -100,6 +130,7 @@ async function safeFetch(url: URL): Promise<Response> {
     });
 
     if (response.status >= 300 && response.status < 400) {
+      await response.body?.cancel();
       const location = response.headers.get('location');
       if (!location) throw new Error('The website returned an invalid redirect.');
       current = new URL(location, current);

@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import base64
+import json
+import os
 import pathlib
 import sys
 import unittest
 from unittest.mock import AsyncMock, patch
+from urllib.parse import parse_qs, urlparse
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -78,6 +82,26 @@ class CustomerToolTests(unittest.IsolatedAsyncioTestCase):
             room_name="dansk-byg_call_contact_attempt",
             knowledge="",
         )
+
+    async def test_media_link_matches_node_hmac_vector(self):
+        with patch.dict(os.environ, {"SESSION_SECRET": "  " + "test" * 10 + "  "}), patch(
+            "agents.customer_agent.time.time", return_value=2_000_000_000
+        ):
+            await self.agent.send_photo_upload_link(None)
+        url = self.db.events[0][2]["uploadUrl"]
+        encoded, signature = parse_qs(urlparse(url).query)["token"][0].split(".")
+        payload = json.loads(base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4)))
+        self.assertEqual(payload, {
+            "tenantId": TENANT["id"], "contactId": CONTACT["id"], "exp": 2_000_604_800,
+        })
+        self.assertEqual(signature, "a55979d744893c9604af261c6a73f5d5")
+
+    async def test_media_link_requires_configured_signing_secret(self):
+        for secret in ("", "too-short", "  CHANGE-ME-" + "x" * 32, "replace-me" + "x" * 32):
+            with self.subTest(secret_length=len(secret)), patch.dict(os.environ, {"SESSION_SECRET": secret}):
+                with self.assertRaisesRegex(RuntimeError, "SESSION_SECRET"):
+                    await self.agent.send_photo_upload_link(None)
+        self.assertEqual(self.db.events, [])
 
     async def test_estimate_is_calculated_and_saved_as_a_structured_range(self):
         result = await self.agent.record_project_estimate(

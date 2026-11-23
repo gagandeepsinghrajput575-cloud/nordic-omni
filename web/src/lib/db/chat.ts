@@ -53,7 +53,7 @@ export async function loadChatContext(contactId: string): Promise<ChatContactCon
         c.preferred_language, c.pipeline_stage::text as pipeline_stage,
         c.lead_score, c.estimated_value_dkk::float as estimated_value_dkk,
         c.ai_auto_reply_enabled, c.shared_memory_summary,
-        t.name, t.slug, t.status, t.default_language::text as default_language,
+        t.name, t.slug, t.status, t.reception_mode, t.default_language::text as default_language,
         t.owner_name, t.owner_phone, t.owner_email, t.business_hours,
         t.pricing_catalog, t.active_broadcast_message,
         coalesce(cfg.customer_system_prompt, '') as customer_system_prompt,

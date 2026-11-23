@@ -209,7 +209,7 @@ export async function listWebhookDeliveries(
         ? await tx`
             select d.id, d.webhook_id, w.name as webhook_name, d.tenant_id,
                    d.event_type, d.status_code, d.success, d.error, d.created_at
-            from public.webhook_deliveries d
+            from public.scoped_webhook_deliveries d
             join public.webhooks w on w.id = d.webhook_id
             where d.tenant_id is null
             order by d.created_at desc
@@ -218,7 +218,7 @@ export async function listWebhookDeliveries(
         : await tx`
             select d.id, d.webhook_id, w.name as webhook_name, d.tenant_id,
                    d.event_type, d.status_code, d.success, d.error, d.created_at
-            from public.webhook_deliveries d
+            from public.scoped_webhook_deliveries d
             join public.webhooks w on w.id = d.webhook_id
             where d.tenant_id = ${tenantId}::uuid
             order by d.created_at desc
@@ -352,7 +352,7 @@ export async function sendTestWebhook(
 
   await withUser(actingUserId, async (tx) => {
     await tx`
-      insert into public.webhook_deliveries (
+      insert into public.scoped_webhook_deliveries (
         webhook_id, tenant_id, event_type, status_code, success, error, payload
       ) values (
         ${hook.id}::uuid,

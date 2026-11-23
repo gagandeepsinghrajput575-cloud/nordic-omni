@@ -1,4 +1,5 @@
 import type { KnowledgeItem, OperatingHour, Workspace } from '@/db/schema';
+import { formatHours } from './prompts';
 import type { ChatTurn, Language } from '@/lib/types';
 
 export interface LeadDraft {
@@ -63,9 +64,9 @@ export function localReceptionistReply(message: string, context: LocalContext): 
 
   // Hours query
   if (lower.includes('åben') || lower.includes('luk') || lower.includes('hours') || lower.includes('open') || lower.includes('tid')) {
-    const text = lang === 'da'
-      ? `Vi har normalt åbent mandag til fredag fra kl. 08:00 til 16:00. Vores AI receptionist besvarer henvendelser døgnet rundt.`
-      : `Our standard business hours are Monday through Friday, 08:00 to 16:00. Our AI receptionist answers inquiries 24/7.`;
+    const text = context.hours.length
+      ? formatHours(context.hours, lang)
+      : lang === 'da' ? 'Kontoret skal bekræfte åbningstiderne.' : 'Please contact the office to confirm its hours.';
     return {
       text,
       detectedLanguage: lang,
