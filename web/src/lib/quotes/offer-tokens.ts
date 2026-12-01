@@ -1,0 +1,84 @@
+import { createHmac, timingSafeEqual } from 'node:crypto';
+import { env } from '@/lib/env';
+
+export interface FormalOfferTokenPayload {
+  tenantId: string;
+  contactId: string;
+  quoteId: string;
+  versionNumber: number;
+  exp: number;
+}
+
+function computeSignature(encoded: string): string {
+  return createHmac('sha256', env.SESSION_SECRET)
+    .update('formal-offer:v1:')
+    .update(encoded)
+    .digest('hex')
+    .slice(0, 32);
+}
+
+/**
+ * Mint an HMAC-SHA256 signed token bound to tenant, contact, quote, and version.
+ * Default expiry: 30 days.
+ */
+export function signFormalOfferToken(
+  input: {
+    tenantId: string;
+    contactId: string;
+    quoteId: string;
+    versionNumber: number;
+  },
+  ttlSeconds: number = 30 * 24 * 3600,
+): string {
+  const payload: FormalOfferTokenPayload = {
+    tenantId: input.tenantId,
+    contactId: input.contactId,
+    quoteId: input.quoteId,
+    versionNumber: input.versionNumber,
+    exp: Math.floor(Date.now() / 1000) + ttlSeconds,
+  };
+  const encoded = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  const sig = computeSignature(encoded);
+  return `${encoded}.${sig}`;
+}
+
+export function verifyFormalOfferToken(token: string): FormalOfferTokenPayload | null {
+  if (typeof token !== 'string' || token.length > 2048) return null;
+  const dot = token.lastIndexOf('.');
+  if (dot <= 0) return null;
+
+  const encoded = token.slice(0, dot);
+  const providedSig = token.slice(dot + 1);
+
+  if (!/^[a-zA-Z0-9_-]+$/.test(encoded)) return null;
+  if (!/^[0-9a-f]{32}$/.test(providedSig)) return null;
+
+  const expectedSig = computeSignature(encoded);
+  const expectedBuf = Buffer.from(expectedSig, 'utf8');
+  const providedBuf = Buffer.from(providedSig, 'utf8');
+
+  if (expectedBuf.length !== providedBuf.length || !timingSafeEqual(expectedBuf, providedBuf)) {
+    return null;
+  }
+
+  try {
+    const parsed = JSON.parse(
+      Buffer.from(encoded, 'base64url').toString('utf8'),
+    ) as FormalOfferTokenPayload;
+    if (
+      !parsed.tenantId ||
+      !parsed.contactId ||
+      !parsed.quoteId ||
+      typeof parsed.versionNumber !== 'number' ||
+      typeof parsed.exp !== 'number'
+    ) {
+      return null;
+    }
+    if (parsed.exp <= Math.floor(Date.now() / 1000)) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}

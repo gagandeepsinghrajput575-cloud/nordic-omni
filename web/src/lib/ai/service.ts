@@ -3,7 +3,7 @@ import 'server-only';
 import type { KnowledgeItem, OperatingHour, Workspace } from '@/db/schema';
 import { maskingSafe } from '@/lib/ai/utils';
 import { chunkForStream, localReceptionistReply } from '@/lib/ai/fallback';
-import { providerClient, resolveProvider } from '@/lib/ai/config';
+import { providerClient, resolveProviderAsync } from '@/lib/ai/config';
 import {
   OpenAICompatibleError,
   type OpenAIChatMessage,
@@ -176,7 +176,7 @@ async function* localReplyStream(
 
   for (const chunk of chunkForStream(reply.text)) {
     yield { type: 'delta', text: chunk };
-    await new Promise((resolve) => setTimeout(resolve, 16));
+    await new Promise((resolve) => setTimeout(resolve, 4));
   }
 
   yield {
@@ -192,7 +192,7 @@ export async function* streamReceptionistReply(
   context: ReceptionistContext
 ): AsyncGenerator<ReceptionistEvent> {
   const startedAt = Date.now();
-  const provider = resolveProvider(context.workspace);
+  const provider = await resolveProviderAsync(context.workspace);
   const mode: 'live' | 'local' = provider.configured ? 'live' : 'local';
 
   yield {

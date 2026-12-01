@@ -14,9 +14,11 @@ needs no separate Deepgram/Azure/OpenAI keys.
 from __future__ import annotations
 
 import asyncio
+from datetime import datetime, timezone
 import json
 import logging
 import os
+from pathlib import Path
 import threading
 import time
 from typing import Any, Optional
@@ -43,7 +45,14 @@ from config import Config, load as load_config
 from services.call_slots import CallSlotRegistry
 from services.db import Database
 from services.phone import forward_sip_call
-from services.recordings import duration_seconds, history_to_turns, preserve
+from services.recordings import (
+    RecordingConsentController,
+    discard_unconsented_session_audio,
+    duration_seconds,
+    history_to_turns,
+    preserve,
+    validate_no_emotion_recognition,
+)
 
 load_dotenv()
 logging.basicConfig(level=logging.INFO)
@@ -124,14 +133,23 @@ def get_room_input_options() -> room_io.RoomInputOptions:
     return room_io.RoomInputOptions(noise_cancellation=nc_option)
 
 
+def get_voice_privacy_config(sound_profile: Optional[dict[str, Any]] = None) -> dict[str, Any]:
+    """Ensure voice provider and session options strictly exclude emotion/sentiment recognition."""
+    profile = sound_profile if isinstance(sound_profile, dict) else {}
+    return validate_no_emotion_recognition(profile)
+
+
 def build_session(
     cfg: Config,
     language: str,
     proc: JobProcess,
     *,
     voice_override: Optional[str] = None,
+    sound_profile: Optional[dict[str, Any]] = None,
 ) -> AgentSession:
     """STT/LLM/TTS come from LiveKit Inference or Microsoft Azure; language drives accent + accuracy."""
+    profile = sound_profile if isinstance(sound_profile, dict) else {}
+    privacy_policy = get_voice_privacy_config(profile)
     chosen_voice = (voice_override or cfg.tts_voice or "").strip()
     is_cartesia = cfg.tts_model.lower().startswith("cartesia") or chosen_voice.startswith("cartesia")
     is_azure = not is_cartesia and (
@@ -195,22 +213,36 @@ def build_session(
     else:
         stt_instance = inference.STT(model=cfg.stt_model, language=language)
 
+    try:
+        vad_threshold = max(10, min(90, int(profile.get("vadThreshold", 65))))
+    except (TypeError, ValueError):
+        vad_threshold = 65
+    try:
+        barge_sensitivity = max(0, min(100, int(profile.get("bargeInSensitivity", 85))))
+    except (TypeError, ValueError):
+        barge_sensitivity = 85
+
+    endpoint_min_delay = round(0.20 + (vad_threshold / 100.0) * 0.25, 2)
+    barge_min_duration = round(max(0.15, 0.55 - (barge_sensitivity / 100.0) * 0.30), 2)
+
     session = AgentSession(
         vad=proc.userdata[VAD_KEY],
         stt=stt_instance,
         llm=inference.LLM(model=cfg.llm_model),
         tts=tts_instance,
+        expressive=False,
         turn_handling={
-            "endpointing": {"min_delay": 0.35, "max_delay": 1.5},
+            "endpointing": {"min_delay": endpoint_min_delay, "max_delay": 1.5},
             "preemptive_generation": {"preemptive_tts": True},
             "interruption": {
-                "enabled": True,
+                "enabled": barge_sensitivity > 0,
                 "mode": "vad",
-                "min_duration": 0.30,
+                "min_duration": barge_min_duration,
                 "resume_false_interruption": True,
             },
         },
     )
+    session._privacy_policy = privacy_policy  # type: ignore[attr-defined]
     if isinstance(tts_instance, SafeAzureTTS):
         @session.on("user_input_transcribed")
         def _on_transcript(event: UserInputTranscribedEvent) -> None:
@@ -301,6 +333,84 @@ async def close_agent_session(session: AgentSession) -> None:
             await asyncio.wait_for(tts_instance.aclose(), timeout=3.0)
 
 
+async def start_post_consent_recording(session: Any, output_path: Path) -> bool:
+    """Attach and start LiveKit RecorderIO strictly AFTER explicit DTMF consent ('1')."""
+    inp = getattr(getattr(session, "input", None), "audio", None)
+    out = getattr(getattr(session, "output", None), "audio", None)
+    if inp is None or out is None:
+        return False
+    try:
+        from livekit.agents.voice.recorder_io import RecorderIO
+
+        forward_fn = getattr(session, "_forward_audio_task", None)
+        if not callable(forward_fn):
+            logger.warning(
+                "LiveKit AgentSession lacks _forward_audio_task; skipping post-consent RecorderIO attach"
+            )
+            return False
+
+        recorder = RecorderIO(agent_session=session)
+        forward_task = getattr(session, "_forward_audio_atask", None)
+        if forward_task is not None and not forward_task.done():
+            forward_task.cancel()
+            try:
+                await forward_task
+            except asyncio.CancelledError:
+                pass
+
+        session.input.audio = recorder.record_input(inp)
+        session.output.audio = recorder.record_output(out)
+        session._recorder_io = recorder
+        await recorder.start(output_path=output_path)
+        session._forward_audio_atask = asyncio.create_task(
+            forward_fn(), name="_forward_audio_task"
+        )
+        return True
+    except Exception as exc:
+        logger.warning("Post-consent recording attach failed safely: %s", exc)
+        return False
+
+
+async def persist_call_consent_metadata(
+    db: Any,
+    *,
+    tenant_id: str,
+    room_name: str,
+    consent_snapshot: dict[str, Any],
+) -> None:
+    """Persist granular DTMF consent, AI disclosure timestamp, and disabled emotion flag."""
+    if not hasattr(db, "pool"):
+        return
+    try:
+        pool = db.pool
+    except Exception:
+        return
+    ai_disclosed_at = consent_snapshot.get("ai_disclosed_at") or datetime.now(timezone.utc)
+    dtmf_val = str(consent_snapshot.get("recording_consent_dtmf") or "none")[:16]
+    scope_val = str(consent_snapshot.get("recording_consent_scope") or "none")
+    if scope_val not in ("none", "quote_only", "quote_and_qa"):
+        scope_val = "none"
+    try:
+        await pool.execute(
+            """
+            UPDATE public.call_logs
+               SET ai_disclosed_at = COALESCE(ai_disclosed_at, $3),
+                   recording_consent_dtmf = $4,
+                   recording_consent_scope = $5,
+                   emotion_analysis_enabled = false,
+                   updated_at = now()
+             WHERE room_name = $1 AND tenant_id = $2
+            """,
+            room_name,
+            tenant_id,
+            ai_disclosed_at,
+            dtmf_val,
+            scope_val,
+        )
+    except Exception as exc:
+        logger.debug("Skipping call consent column update for %s: %s", room_name, exc)
+
+
 async def finalise_call(
     *,
     ctx: JobContext,
@@ -309,36 +419,54 @@ async def finalise_call(
     session: Optional[AgentSession],
     started_at: float,
     should_record: bool,
+    should_persist_transcript: Optional[bool] = None,
 ) -> None:
-    """Persist a terminal call status, transcript and recording outcome."""
+    """Persist a terminal call status, transcript (if consented) and recording outcome."""
     room = ctx.room.name
     tenant_id = str(tenant["id"])
 
-    turns = history_to_turns(session.history if session else None)
+    persist_transcript = (
+        bool(should_record)
+        if should_persist_transcript is None
+        else bool(should_persist_transcript)
+    )
+    raw_turns = history_to_turns(session.history if session else None)
+    persisted_turns = history_to_turns(
+        session.history if session else None,
+        allow_persistent_transcript=persist_transcript,
+    )
     duration = duration_seconds(started_at)
-    terminal_status = "completed" if turns else "missed"
+    terminal_status = "completed" if raw_turns else "missed"
     try:
         await db.finalise_call(
             tenant_id=tenant_id,
             room_name=room,
             status=terminal_status,
-            turns=turns,
+            turns=persisted_turns,
             duration=duration,
         )
-        logger.info("Call finalized as %s for %s (%d turns)", terminal_status, room, len(turns))
-        try:
-            await db.persist_transcript_messages(
-                tenant_id=tenant_id, room_name=room, turns=turns
-            )
-            logger.info("Cross-channel transcript persisted for %s", room)
-        except Exception:
-            logger.exception("Could not persist cross-channel transcript for %s", room)
+        logger.info(
+            "Call finalized as %s for %s (%d persisted turns, consent=%s)",
+            terminal_status,
+            room,
+            len(persisted_turns),
+            persist_transcript,
+        )
+        if persist_transcript and persisted_turns:
+            try:
+                await db.persist_transcript_messages(
+                    tenant_id=tenant_id, room_name=room, turns=persisted_turns
+                )
+                logger.info("Cross-channel transcript persisted for %s", room)
+            except Exception:
+                logger.exception("Could not persist cross-channel transcript for %s", room)
     except Exception:
         logger.exception("Could not finalise call status for %s", room)
 
     if not should_record:
+        discard_unconsented_session_audio(ctx.session_directory)
         await db.set_recording(room_name=room, tenant_id=tenant_id, status="skipped")
-        logger.info("Recording disabled for tenant %s", tenant.get("slug"))
+        logger.info("Recording disabled/unconsented for tenant %s", tenant.get("slug"))
         return
 
     try:
@@ -349,6 +477,7 @@ async def finalise_call(
             source_dir=ctx.session_directory,
             tenant_slug=str(tenant.get("slug") or "unknown"),
             room_name=room,
+            consent_granted=True,
         )
         await db.set_recording(
             room_name=room,
@@ -382,6 +511,7 @@ async def entrypoint(ctx: JobContext) -> None:
     tenant: Optional[dict[str, Any]] = None
     started_at = time.time()
     should_record = False
+    should_persist_transcript = False
     call_log_ready = False
     shutdown_lock = asyncio.Lock()
     shutdown_complete = False
@@ -409,6 +539,7 @@ async def entrypoint(ctx: JobContext) -> None:
                             session=session,
                             started_at=started_at,
                             should_record=should_record,
+                            should_persist_transcript=should_persist_transcript,
                         )
                     except Exception:
                         logger.exception("Call cleanup failed for %s", ctx.room.name)
@@ -466,7 +597,13 @@ async def entrypoint(ctx: JobContext) -> None:
     # Only the signed token's exact role is trusted, and never from a SIP header.
     if not sip_call and role in ("owner", "owner_consult", "owner_merged"):
         logger.info("Owner co-pilot session for tenant %s", tenant["slug"])
-        session = build_session(cfg, language, ctx.proc, voice_override=tenant.get("voice_id"))
+        session = build_session(
+            cfg,
+            language,
+            ctx.proc,
+            voice_override=tenant.get("voice_id"),
+            sound_profile=tenant.get("sound_profile"),
+        )
 
         @session.on("close")
         def _on_owner_session_close(*_: Any) -> None:
@@ -521,35 +658,73 @@ async def entrypoint(ctx: JobContext) -> None:
     )
 
     started_at = time.time()
+    participant_identity = str(meta.get("participant_identity") or "")
     if sip_call and tenant.get("reception_mode") == "human_forward":
         # read_metadata resolved the actual room participant. JobContext has no
         # `.participant` property in LiveKit Agents 1.x; use that verified identity.
-        identity = str(meta.get("participant_identity") or "")
+        target_phone = str(tenant.get("transfer_target_phone") or tenant.get("owner_phone") or "")
         transferred, detail = await forward_sip_call(
-            ctx.room.name, identity, str(tenant.get("owner_phone") or "")
+            ctx.room.name, participant_identity, target_phone
+        )
+        call_log_id = await db.ensure_call_log(
+            tenant_id=str(tenant["id"]),
+            contact_id=str(contact["id"]),
+            room_name=ctx.room.name,
+            channel=channel,
+        )
+        await db.record_call_transfer(
+            tenant_id=str(tenant["id"]),
+            call_log_id=call_log_id,
+            contact_id=str(contact["id"]),
+            room_name=ctx.room.name,
+            participant_identity=participant_identity,
+            target_phone=target_phone,
+            initiated_by="human_forward",
+            reason="human_forward_mode",
+            status="confirmed" if transferred else "failed",
+            detail=detail,
         )
         await db.update_call_status(
             room_name=ctx.room.name, tenant_id=str(tenant["id"]),
-            status="completed" if transferred else "missed",
+            status="merged_live_with_owner" if transferred else "missed",
             dire_reason=None,
             briefing="Human forwarding confirmed by SIP provider." if transferred else "Human forwarding failed; no live connection was established.",
         )
         await db.emit_event(str(tenant["id"]), "HUMAN_FORWARD_RESULT", {
-            "contactId": str(contact["id"]), "confirmed": transferred,
+            "contactId": str(contact["id"]), "confirmed": transferred, "targetPhone": target_phone,
         })
         if not transferred:
             logger.error("Human forward failed for tenant %s: %s", tenant["id"], detail)
-        ctx.add_shutdown_callback(close_db)
         ctx.shutdown("human forwarding finished")
         return
 
     call_log_ready = True
-    should_record = bool(tenant.get("record_calls", True))
-    record_opts = (
-        {"audio": True, "traces": False, "logs": False, "transcript": False}
-        if should_record
-        else False
-    )
+    should_record = False
+    should_persist_transcript = False
+    consent_ctrl = RecordingConsentController()
+
+    if hasattr(ctx.room, "on"):
+        @ctx.room.on("sip_dtmf_received")
+        def _on_sip_dtmf(dtmf_ev: Any) -> None:
+            digit = str(getattr(dtmf_ev, "digit", "") or "").strip()
+            if digit:
+                consent_ctrl.handle_dtmf(digit)
+
+        @ctx.room.on("data_received")
+        def _on_data_dtmf(packet: Any) -> None:
+            raw_data = getattr(packet, "data", None)
+            if not raw_data:
+                return
+            try:
+                parsed = json.loads(raw_data.decode("utf-8"))
+            except Exception:
+                return
+            if isinstance(parsed, dict) and parsed.get("type") == "dtmf" and parsed.get("digit") is not None:
+                consent_ctrl.handle_dtmf(str(parsed["digit"]))
+
+        @ctx.room.on("participant_disconnected")
+        def _on_participant_disconnected(*_: Any) -> None:
+            consent_ctrl.handle_disconnect()
 
     logger.info(
         "Customer session for tenant=%s contact=%s room=%s",
@@ -557,7 +732,13 @@ async def entrypoint(ctx: JobContext) -> None:
         contact.get("full_name"),
         ctx.room.name,
     )
-    session = build_session(cfg, language, ctx.proc, voice_override=tenant.get("voice_id"))
+    session = build_session(
+        cfg,
+        language,
+        ctx.proc,
+        voice_override=tenant.get("voice_id"),
+        sound_profile=tenant.get("sound_profile"),
+    )
     agent = CustomerAgent(
         tenant=tenant,
         contact=contact,
@@ -566,6 +747,8 @@ async def entrypoint(ctx: JobContext) -> None:
         knowledge=knowledge,
         history=recent_messages,
         channel=channel,
+        participant_identity=participant_identity,
+        sip_call=sip_call,
     )
 
     # RoomIO closes the session when the caller leaves, but the job room itself
@@ -576,11 +759,12 @@ async def entrypoint(ctx: JobContext) -> None:
         logger.info("Customer session closed; requesting job shutdown for %s", ctx.room.name)
         ctx.shutdown("customer session closed")
 
+    # Recording MUST remain off prior to upfront AI disclosure & explicit DTMF consent.
     try:
         await session.start(
             agent,
             room=ctx.room,
-            record=record_opts,
+            record=False,
             room_input_options=get_room_input_options(),
         )
     except Exception as exc:
@@ -588,12 +772,46 @@ async def entrypoint(ctx: JobContext) -> None:
         await session.start(
             agent,
             room=ctx.room,
-            record=record_opts,
+            record=False,
         )
     # Brief grace period so WebRTC client audio track subscription completes before first utterance.
     await asyncio.sleep(0.6)
-    # Consent and identity must be exact, not an LLM paraphrase of instructions.
-    await session.say(greeting_for(tenant, contact), allow_interruptions=True)
+    # Consent and AI identity must be exact, not an LLM paraphrase of instructions.
+    # Disallow barge-in during the upfront AI disclosure & DTMF consent prompt.
+    consent_ctrl.mark_ai_disclosed()
+    await session.say(greeting_for(tenant, contact), allow_interruptions=False)
+
+    if tenant.get("record_calls", True):
+        timeout_s = float(os.getenv("CONSENT_DTMF_TIMEOUT_SECONDS", "4.0"))
+        grace_s = float(os.getenv("CONSENT_DTMF_SECONDARY_GRACE_SECONDS", "1.5"))
+        consent_snapshot = await consent_ctrl.wait_for_consent(
+            timeout_seconds=timeout_s,
+            secondary_grace_seconds=grace_s,
+        )
+        await persist_call_consent_metadata(
+            db,
+            tenant_id=str(tenant["id"]),
+            room_name=ctx.room.name,
+            consent_snapshot=consent_snapshot,
+        )
+        if consent_ctrl.should_record:
+            should_record = True
+            should_persist_transcript = True
+            await start_post_consent_recording(session, ctx.session_directory / "audio.ogg")
+        else:
+            should_record = False
+            should_persist_transcript = False
+            discard_unconsented_session_audio(ctx.session_directory)
+    else:
+        consent_ctrl.mark_tenant_disabled()
+        await persist_call_consent_metadata(
+            db,
+            tenant_id=str(tenant["id"]),
+            room_name=ctx.room.name,
+            consent_snapshot=consent_ctrl.snapshot(),
+        )
+        should_record = False
+        should_persist_transcript = False
 
 
 if __name__ == "__main__":

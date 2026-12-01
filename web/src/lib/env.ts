@@ -36,8 +36,11 @@ const EnvSchema = z.object({
   // --- LLM ---------------------------------------------------------------------
   // Used by the AI Brain compiler and customer web chat through LiveKit Inference.
   DEEPSEEK_API_KEY: z.string().optional(),
+  OPENROUTER_API_KEY: z.string().optional(),
+  MOONSHOT_API_KEY: z.string().optional(),
   LIVEKIT_INFERENCE_URL: z.string().url().optional(),
   INFERENCE_LLM_MODEL: z.string().optional(),
+  KIMI_VIDEO_MODEL: z.string().optional(),
 
   // Optional owner-notification workflow. Without it, escalations are recorded
   // truthfully as "not configured" and no transfer is claimed.

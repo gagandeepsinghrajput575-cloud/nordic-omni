@@ -234,6 +234,22 @@ export interface ProjectEstimateRow {
   estimated_max_dkk: number;
   estimated_value_dkk: number;
   followup_notes: string;
+  estimated_hours_min: number | null;
+  estimated_hours_max: number | null;
+  calendar_days_min: number | null;
+  calendar_days_max: number | null;
+  contingency_min_dkk: number | null;
+  contingency_max_dkk: number | null;
+  risk_factors_json: Array<{
+    key?: string;
+    labelDa?: string;
+    triggeredByVideo?: boolean;
+    minExtraIncVatDkk?: number;
+    maxExtraIncVatDkk?: number;
+    extraDays?: number;
+  }>;
+  vat_included: boolean;
+  unit_breakdown_json: Record<string, unknown> | null;
   created_at: string;
 }
 
@@ -249,7 +265,13 @@ export async function listProjectEstimates(
              estimated_min_dkk::float8 as estimated_min_dkk,
              estimated_max_dkk::float8 as estimated_max_dkk,
              estimated_value_dkk::float8 as estimated_value_dkk,
-             followup_notes, created_at
+             followup_notes,
+             estimated_hours_min::float8 as estimated_hours_min,
+             estimated_hours_max::float8 as estimated_hours_max,
+             calendar_days_min, calendar_days_max,
+             contingency_min_dkk::float8 as contingency_min_dkk,
+             contingency_max_dkk::float8 as contingency_max_dkk,
+             risk_factors_json, vat_included, unit_breakdown_json, created_at
       from project_estimates
       where contact_id = ${contactId}
       order by created_at desc
@@ -291,6 +313,9 @@ export interface ContactMediaRow {
   mime_type: string;
   file_size_bytes: number;
   description: string;
+  media_kind: string;
+  ai_model: string | null;
+  ai_inspection_json: Record<string, unknown> | null;
   created_at: string;
 }
 
@@ -301,7 +326,8 @@ export async function listContactMedia(
 ): Promise<ContactMediaRow[]> {
   return withUser(userId, async (tx) => {
     const rows = await tx`
-      select id, file_name, mime_type, file_size_bytes::bigint, description, created_at
+      select id, file_name, mime_type, file_size_bytes::bigint, description,
+             media_kind, ai_model, ai_inspection_json, created_at
         from public.contact_media
        where contact_id = ${contactId}
        order by created_at desc
@@ -313,10 +339,14 @@ export async function listContactMedia(
 
 export interface GoogleReviewRow {
   id: string;
+  job_id: string | null;
   rating: number;
   feedback_text: string;
   status: string;
   platform: string;
+  verification_method: string;
+  is_verified_experience: boolean;
+  google_link_offered: boolean;
   created_at: string;
 }
 
@@ -327,13 +357,174 @@ export async function listContactReviews(
 ): Promise<GoogleReviewRow[]> {
   return withUser(userId, async (tx) => {
     const rows = await tx`
-      select id, rating::float8, feedback_text, status, platform, created_at
+      select id, job_id, rating::float8, feedback_text, status, platform,
+             verification_method, is_verified_experience, google_link_offered,
+             created_at
         from public.google_reviews
        where contact_id = ${contactId}
        order by created_at desc
        limit ${limit}
     `;
     return rows as unknown as GoogleReviewRow[];
+  });
+}
+
+export interface ServiceJobRow {
+  id: string;
+  tenant_id: string;
+  contact_id: string;
+  quote_id: string | null;
+  title: string;
+  status: 'scheduled' | 'in_progress' | 'completed' | 'cancelled';
+  completed_at: string | null;
+  completed_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export async function listServiceJobs(
+  userId: string,
+  contactId: string,
+  limit = 20,
+): Promise<ServiceJobRow[]> {
+  return withUser(userId, async (tx) => {
+    const rows = await tx`
+      select id, tenant_id, contact_id, quote_id, title, status,
+             completed_at, completed_by, created_at, updated_at
+        from public.service_jobs
+       where contact_id = ${contactId}
+       order by completed_at desc nulls last, created_at desc
+       limit ${limit}
+    `;
+    return rows as unknown as ServiceJobRow[];
+  });
+}
+
+export interface ContractorQuoteRow {
+  id: string;
+  tenant_id: string;
+  contact_id: string;
+  source_estimate_id: string | null;
+  version_number: number;
+  quote_kind: 'reviewed_estimate' | 'formal_offer';
+  status: 'draft' | 'published' | 'accepted' | 'withdrawn' | 'superseded' | 'expired';
+  trade_category: 'construction' | 'technical_installation';
+  title: string;
+  scope_summary: string;
+  contractor_name: string;
+  cvr_number: string;
+  contractor_contact: string;
+  payment_terms: string;
+  personalized_pricing_disclosed: boolean;
+  base_ex_vat_dkk: number;
+  vat_rate: number;
+  total_inc_vat_dkk: number;
+  line_items_json: unknown[];
+  reviewed_by_user_id: string | null;
+  reviewed_at: string | null;
+  published_at: string | null;
+  expires_at: string | null;
+  accepted_at: string | null;
+  accepted_cta_label: string | null;
+  early_start_requested: boolean;
+  early_start_acknowledged: boolean;
+  withdrawal_status: 'none' | 'active' | 'withdrawn' | 'lost_on_completion';
+  withdrawn_at: string | null;
+  completed_at: string | null;
+  accepted_snapshot_json: Record<string, unknown> | null;
+  accepted_artifact_sha256: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export async function listContractorQuotes(
+  userId: string,
+  contactId: string,
+  limit = 20,
+): Promise<ContractorQuoteRow[]> {
+  return withUser(userId, async (tx) => {
+    const rows = await tx`
+      select id, tenant_id, contact_id, source_estimate_id, version_number,
+             quote_kind, status, trade_category, title, scope_summary,
+             contractor_name, cvr_number, contractor_contact, payment_terms,
+             personalized_pricing_disclosed,
+             base_ex_vat_dkk::float8 as base_ex_vat_dkk,
+             vat_rate::float8 as vat_rate,
+             total_inc_vat_dkk::float8 as total_inc_vat_dkk,
+             line_items_json, reviewed_by_user_id, reviewed_at, published_at,
+             expires_at, accepted_at, accepted_cta_label,
+             early_start_requested, early_start_acknowledged,
+             withdrawal_status, withdrawn_at, completed_at,
+             accepted_snapshot_json, accepted_artifact_sha256,
+             created_at, updated_at
+        from public.contractor_quotes
+       where contact_id = ${contactId}
+       order by version_number desc, created_at desc
+       limit ${limit}
+    `;
+    return rows as unknown as ContractorQuoteRow[];
+  });
+}
+
+export async function getContractorQuote(
+  userId: string,
+  quoteId: string,
+): Promise<ContractorQuoteRow | null> {
+  return withUser(userId, async (tx) => {
+    const rows = await tx`
+      select id, tenant_id, contact_id, source_estimate_id, version_number,
+             quote_kind, status, trade_category, title, scope_summary,
+             contractor_name, cvr_number, contractor_contact, payment_terms,
+             personalized_pricing_disclosed,
+             base_ex_vat_dkk::float8 as base_ex_vat_dkk,
+             vat_rate::float8 as vat_rate,
+             total_inc_vat_dkk::float8 as total_inc_vat_dkk,
+             line_items_json, reviewed_by_user_id, reviewed_at, published_at,
+             expires_at, accepted_at, accepted_cta_label,
+             early_start_requested, early_start_acknowledged,
+             withdrawal_status, withdrawn_at, completed_at,
+             accepted_snapshot_json, accepted_artifact_sha256,
+             created_at, updated_at
+        from public.contractor_quotes
+       where id = ${quoteId}
+       limit 1
+    `;
+    return (rows[0] as unknown as ContractorQuoteRow) ?? null;
+  });
+}
+
+export interface QuoteOverrunAlertRow {
+  id: string;
+  tenant_id: string;
+  contact_id: string;
+  reviewed_quote_id: string;
+  reviewed_version: number;
+  baseline_inc_vat_dkk: number;
+  revised_inc_vat_dkk: number;
+  overrun_pct: number;
+  idempotency_key: string;
+  status: 'open' | 'acknowledged' | 'customer_notified';
+  created_at: string;
+}
+
+export async function listQuoteOverrunAlerts(
+  userId: string,
+  contactId: string,
+  limit = 20,
+): Promise<QuoteOverrunAlertRow[]> {
+  return withUser(userId, async (tx) => {
+    const rows = await tx`
+      select id, tenant_id, contact_id, reviewed_quote_id, reviewed_version,
+             baseline_inc_vat_dkk::float8 as baseline_inc_vat_dkk,
+             revised_inc_vat_dkk::float8 as revised_inc_vat_dkk,
+             overrun_pct::float8 as overrun_pct,
+             idempotency_key, status, created_at
+        from public.quote_overrun_alerts
+       where contact_id = ${contactId}
+       order by created_at desc
+       limit ${limit}
+    `;
+    return rows as unknown as QuoteOverrunAlertRow[];
   });
 }
 

@@ -258,6 +258,305 @@
   color-scheme: light;
 }
 
+
+/* =========================================================================
+   Studio Color Palettes (Brass · Cobalt · Emerald · Mono)
+   -------------------------------------------------------------------------
+   60-30-10 architecture: calm neutral canvas + frosted surfaces + one
+   disciplined WCAG-AA studio accent and subtle semantic status tints.
+   Every component inherits automatically via semantic tokens.
+   ========================================================================= */
+:root {
+  --swatch-brass: #d97706;
+  --swatch-cobalt: #2563eb;
+  --swatch-emerald: #059669;
+  --swatch-volt: #d4ff00;
+  --swatch-vermilion: #ff5733;
+  --swatch-mono: #71717a;
+}
+
+/* Shared semantic status tints for colored palettes (dark) */
+:root[data-theme='dark'][data-palette='brass'],
+:root[data-theme='dark'][data-palette='cobalt'],
+:root[data-theme='dark'][data-palette='emerald'],
+:root[data-theme='dark'][data-palette='volt'],
+:root[data-theme='dark'][data-palette='vermilion'] {
+  --success: #34d399;
+  --success-soft: rgba(52, 211, 153, 0.12);
+  --success-line: rgba(52, 211, 153, 0.32);
+  --warning: #fbbf24;
+  --warning-soft: rgba(251, 191, 36, 0.12);
+  --warning-line: rgba(251, 191, 36, 0.32);
+  --danger: #fb7185;
+  --danger-soft: rgba(251, 113, 133, 0.12);
+  --danger-line: rgba(251, 113, 133, 0.32);
+  --info: #60a5fa;
+  --info-soft: rgba(96, 165, 250, 0.12);
+  --pill-live-ink: #34d399;
+  --pill-warn-ink: #fbbf24;
+  --pill-danger-ink: #fb7185;
+}
+
+/* Shared semantic status tints for colored palettes (light) */
+:root[data-theme='light'][data-palette='brass'],
+:root[data-theme='light'][data-palette='cobalt'],
+:root[data-theme='light'][data-palette='emerald'],
+:root[data-theme='light'][data-palette='volt'],
+:root[data-theme='light'][data-palette='vermilion'] {
+  --success: #047857;
+  --success-soft: rgba(4, 120, 87, 0.09);
+  --success-line: rgba(4, 120, 87, 0.24);
+  --warning: #b45309;
+  --warning-soft: rgba(180, 83, 9, 0.09);
+  --warning-line: rgba(180, 83, 9, 0.24);
+  --danger: #be123c;
+  --danger-soft: rgba(190, 18, 60, 0.08);
+  --danger-line: rgba(190, 18, 60, 0.24);
+  --info: #1d4ed8;
+  --info-soft: rgba(29, 78, 216, 0.08);
+  --pill-live-ink: #047857;
+  --pill-warn-ink: #b45309;
+  --pill-danger-ink: #be123c;
+}
+
+/* 1. Nordic Craft & Brass */
+:root[data-theme='dark'][data-palette='brass'] {
+  --accent-primary: #f59e0b;
+  --accent-secondary: #fbbf24;
+  --accent-strong: #fbbf24;
+  --accent-contrast: #050507;
+  --accent-soft: rgba(245, 158, 11, 0.14);
+  --accent-line: rgba(245, 158, 11, 0.36);
+  --primary: #f59e0b;
+  --primary-hover: #fbbf24;
+  --primary-ink: #050507;
+  --primary-bg: linear-gradient(180deg, #fbbf24, #d97706);
+  --primary-bg-hover: linear-gradient(180deg, #fcd34d, #f59e0b);
+  --primary-line: rgba(251, 191, 36, 0.85);
+  --primary-shadow: 0 1px 0 rgba(255, 255, 255, 0.35) inset, 0 10px 30px rgba(245, 158, 11, 0.28);
+  --indicator: #f59e0b;
+  --ring: rgba(245, 158, 11, 0.34);
+  --focus-ring: rgba(245, 158, 11, 0.38);
+  --rule-accent: rgba(245, 158, 11, 0.52);
+  --pill-accent-ink: #fbbf24;
+  --el-mesh-a: radial-gradient(58% 46% at 18% 0%, rgba(245, 158, 11, 0.11), transparent 68%);
+  --el-mesh-b: radial-gradient(48% 42% at 88% 12%, rgba(217, 119, 6, 0.08), transparent 66%);
+}
+
+:root[data-theme='light'][data-palette='brass'] {
+  --bg: #f9f8f6;
+  --accent-primary: #b45309;
+  --accent-secondary: #d97706;
+  --accent-strong: #92400e;
+  --accent-contrast: #ffffff;
+  --accent-soft: rgba(180, 83, 9, 0.09);
+  --accent-line: rgba(180, 83, 9, 0.28);
+  --primary: #b45309;
+  --primary-hover: #92400e;
+  --primary-ink: #ffffff;
+  --primary-bg: linear-gradient(180deg, #d97706, #b45309);
+  --primary-bg-hover: linear-gradient(180deg, #b45309, #92400e);
+  --primary-line: #b45309;
+  --primary-shadow: 0 1px 2px rgba(180, 83, 9, 0.22), 0 8px 22px rgba(180, 83, 9, 0.18);
+  --indicator: #b45309;
+  --ring: rgba(180, 83, 9, 0.24);
+  --focus-ring: rgba(180, 83, 9, 0.28);
+  --rule-accent: rgba(180, 83, 9, 0.32);
+  --pill-accent-ink: #92400e;
+  --el-mesh-a: radial-gradient(58% 46% at 18% 0%, rgba(217, 119, 6, 0.07), transparent 68%);
+  --el-mesh-b: radial-gradient(48% 42% at 88% 12%, rgba(180, 83, 9, 0.05), transparent 66%);
+}
+
+/* 2. Cobalt Precision */
+:root[data-theme='dark'][data-palette='cobalt'] {
+  --accent-primary: #60a5fa;
+  --accent-secondary: #93c5fd;
+  --accent-strong: #93c5fd;
+  --accent-contrast: #050507;
+  --accent-soft: rgba(96, 165, 250, 0.14);
+  --accent-line: rgba(96, 165, 250, 0.36);
+  --primary: #3b82f6;
+  --primary-hover: #60a5fa;
+  --primary-ink: #050507;
+  --primary-bg: linear-gradient(180deg, #93c5fd, #60a5fa);
+  --primary-bg-hover: linear-gradient(180deg, #bfdbfe, #93c5fd);
+  --primary-line: rgba(147, 197, 253, 0.85);
+  --primary-shadow: 0 1px 0 rgba(255, 255, 255, 0.35) inset, 0 10px 30px rgba(59, 130, 246, 0.3);
+  --indicator: #60a5fa;
+  --ring: rgba(96, 165, 250, 0.34);
+  --focus-ring: rgba(96, 165, 250, 0.38);
+  --rule-accent: rgba(96, 165, 250, 0.52);
+  --pill-accent-ink: #93c5fd;
+  --el-mesh-a: radial-gradient(58% 46% at 18% 0%, rgba(59, 130, 246, 0.13), transparent 68%);
+  --el-mesh-b: radial-gradient(48% 42% at 88% 12%, rgba(96, 165, 250, 0.08), transparent 66%);
+}
+
+:root[data-theme='light'][data-palette='cobalt'] {
+  --accent-primary: #1d4ed8;
+  --accent-secondary: #2563eb;
+  --accent-strong: #1e40af;
+  --accent-contrast: #ffffff;
+  --accent-soft: rgba(29, 78, 216, 0.08);
+  --accent-line: rgba(29, 78, 216, 0.26);
+  --primary: #1d4ed8;
+  --primary-hover: #1e40af;
+  --primary-ink: #ffffff;
+  --primary-bg: linear-gradient(180deg, #2563eb, #1d4ed8);
+  --primary-bg-hover: linear-gradient(180deg, #1d4ed8, #1e40af);
+  --primary-line: #1d4ed8;
+  --primary-shadow: 0 1px 2px rgba(29, 78, 216, 0.22), 0 8px 22px rgba(29, 78, 216, 0.18);
+  --indicator: #1d4ed8;
+  --ring: rgba(29, 78, 216, 0.24);
+  --focus-ring: rgba(29, 78, 216, 0.28);
+  --rule-accent: rgba(29, 78, 216, 0.32);
+  --pill-accent-ink: #1e40af;
+  --el-mesh-a: radial-gradient(58% 46% at 18% 0%, rgba(37, 99, 235, 0.07), transparent 68%);
+  --el-mesh-b: radial-gradient(48% 42% at 88% 12%, rgba(29, 78, 216, 0.05), transparent 66%);
+}
+
+/* 3. Forest Emerald & Slate */
+:root[data-theme='dark'][data-palette='emerald'] {
+  --bg: #070b0a;
+  --accent-primary: #34d399;
+  --accent-secondary: #6ee7b7;
+  --accent-strong: #6ee7b7;
+  --accent-contrast: #050507;
+  --accent-soft: rgba(52, 211, 153, 0.14);
+  --accent-line: rgba(52, 211, 153, 0.36);
+  --primary: #34d399;
+  --primary-hover: #6ee7b7;
+  --primary-ink: #050507;
+  --primary-bg: linear-gradient(180deg, #6ee7b7, #10b981);
+  --primary-bg-hover: linear-gradient(180deg, #a7f3d0, #34d399);
+  --primary-line: rgba(110, 231, 183, 0.85);
+  --primary-shadow: 0 1px 0 rgba(255, 255, 255, 0.35) inset, 0 10px 30px rgba(16, 185, 129, 0.28);
+  --indicator: #34d399;
+  --ring: rgba(52, 211, 153, 0.34);
+  --focus-ring: rgba(52, 211, 153, 0.38);
+  --rule-accent: rgba(52, 211, 153, 0.52);
+  --pill-accent-ink: #6ee7b7;
+  --el-mesh-a: radial-gradient(58% 46% at 18% 0%, rgba(16, 185, 129, 0.12), transparent 68%);
+  --el-mesh-b: radial-gradient(48% 42% at 88% 12%, rgba(52, 211, 153, 0.08), transparent 66%);
+}
+
+:root[data-theme='light'][data-palette='emerald'] {
+  --bg: #f8faf9;
+  --accent-primary: #047857;
+  --accent-secondary: #059669;
+  --accent-strong: #065f46;
+  --accent-contrast: #ffffff;
+  --accent-soft: rgba(4, 120, 87, 0.09);
+  --accent-line: rgba(4, 120, 87, 0.26);
+  --primary: #047857;
+  --primary-hover: #065f46;
+  --primary-ink: #ffffff;
+  --primary-bg: linear-gradient(180deg, #059669, #047857);
+  --primary-bg-hover: linear-gradient(180deg, #047857, #065f46);
+  --primary-line: #047857;
+  --primary-shadow: 0 1px 2px rgba(4, 120, 87, 0.22), 0 8px 22px rgba(4, 120, 87, 0.18);
+  --indicator: #047857;
+  --ring: rgba(4, 120, 87, 0.24);
+  --focus-ring: rgba(4, 120, 87, 0.28);
+  --rule-accent: rgba(4, 120, 87, 0.32);
+  --pill-accent-ink: #065f46;
+  --el-mesh-a: radial-gradient(58% 46% at 18% 0%, rgba(5, 150, 105, 0.07), transparent 68%);
+  --el-mesh-b: radial-gradient(48% 42% at 88% 12%, rgba(4, 120, 87, 0.05), transparent 66%);
+}
+
+/* 4. Acid Volt / Obsidian (Teenage Engineering x Vercel — WCAG AA verified) */
+:root[data-theme='dark'][data-palette='volt'] {
+  --accent-primary: #d4ff00;
+  --accent-secondary: #00f0b5;
+  --accent-strong: #e2ff4d;
+  --accent-contrast: #050507;
+  --accent-soft: rgba(212, 255, 0, 0.12);
+  --accent-line: rgba(212, 255, 0, 0.34);
+  --primary: #d4ff00;
+  --primary-hover: #e2ff4d;
+  --primary-ink: #050507;
+  --primary-bg: linear-gradient(180deg, #e2ff4d, #d4ff00);
+  --primary-bg-hover: linear-gradient(180deg, #e6ff66, #e2ff4d);
+  --primary-line: rgba(212, 255, 0, 0.88);
+  --primary-shadow: 0 1px 0 rgba(255, 255, 255, 0.35) inset, 0 10px 30px rgba(212, 255, 0, 0.24);
+  --indicator: #d4ff00;
+  --ring: rgba(212, 255, 0, 0.34);
+  --focus-ring: rgba(212, 255, 0, 0.38);
+  --rule-accent: rgba(212, 255, 0, 0.52);
+  --pill-accent-ink: #d4ff00;
+  --el-mesh-a: radial-gradient(58% 46% at 18% 0%, rgba(212, 255, 0, 0.1), transparent 68%);
+  --el-mesh-b: radial-gradient(48% 42% at 88% 12%, rgba(0, 240, 181, 0.07), transparent 66%);
+}
+
+:root[data-theme='light'][data-palette='volt'] {
+  --accent-primary: #3f6212;
+  --accent-secondary: #047857;
+  --accent-strong: #365314;
+  --accent-contrast: #ffffff;
+  --accent-soft: rgba(63, 98, 18, 0.09);
+  --accent-line: rgba(63, 98, 18, 0.28);
+  --primary: #3f6212;
+  --primary-hover: #365314;
+  --primary-ink: #ffffff;
+  --primary-bg: linear-gradient(180deg, #3f6212, #365314);
+  --primary-bg-hover: linear-gradient(180deg, #365314, #1a2e05);
+  --primary-line: #3f6212;
+  --primary-shadow: 0 1px 2px rgba(63, 98, 18, 0.22), 0 8px 22px rgba(63, 98, 18, 0.18);
+  --indicator: #3f6212;
+  --ring: rgba(63, 98, 18, 0.24);
+  --focus-ring: rgba(63, 98, 18, 0.28);
+  --rule-accent: rgba(63, 98, 18, 0.32);
+  --pill-accent-ink: #365314;
+  --el-mesh-a: radial-gradient(58% 46% at 18% 0%, rgba(63, 98, 18, 0.06), transparent 68%);
+  --el-mesh-b: radial-gradient(48% 42% at 88% 12%, rgba(4, 120, 87, 0.04), transparent 66%);
+}
+
+/* 5. Signal Vermilion / Carbon (Dieter Rams Braun x Palantir — WCAG AA verified) */
+:root[data-theme='dark'][data-palette='vermilion'] {
+  --accent-primary: #ff5733;
+  --accent-secondary: #ff7052;
+  --accent-strong: #ff7052;
+  --accent-contrast: #050507;
+  --accent-soft: rgba(255, 87, 51, 0.14);
+  --accent-line: rgba(255, 87, 51, 0.36);
+  --primary: #ff5733;
+  --primary-hover: #ff7052;
+  --primary-ink: #050507;
+  --primary-bg: linear-gradient(180deg, #ff7052, #ff5733);
+  --primary-bg-hover: linear-gradient(180deg, #ff7a59, #ff7052);
+  --primary-line: rgba(255, 112, 82, 0.88);
+  --primary-shadow: 0 1px 0 rgba(255, 255, 255, 0.3) inset, 0 10px 30px rgba(255, 87, 51, 0.28);
+  --indicator: #ff5733;
+  --ring: rgba(255, 87, 51, 0.34);
+  --focus-ring: rgba(255, 87, 51, 0.38);
+  --rule-accent: rgba(255, 87, 51, 0.52);
+  --pill-accent-ink: #ff7052;
+  --el-mesh-a: radial-gradient(58% 46% at 18% 0%, rgba(255, 87, 51, 0.12), transparent 68%);
+  --el-mesh-b: radial-gradient(48% 42% at 88% 12%, rgba(245, 158, 11, 0.07), transparent 66%);
+}
+
+:root[data-theme='light'][data-palette='vermilion'] {
+  --accent-primary: #c2270a;
+  --accent-secondary: #9e1f08;
+  --accent-strong: #9e1f08;
+  --accent-contrast: #ffffff;
+  --accent-soft: rgba(194, 39, 10, 0.08);
+  --accent-line: rgba(194, 39, 10, 0.26);
+  --primary: #c2270a;
+  --primary-hover: #9e1f08;
+  --primary-ink: #ffffff;
+  --primary-bg: linear-gradient(180deg, #c2270a, #9e1f08);
+  --primary-bg-hover: linear-gradient(180deg, #9e1f08, #9a1d06);
+  --primary-line: #c2270a;
+  --primary-shadow: 0 1px 2px rgba(194, 39, 10, 0.22), 0 8px 22px rgba(194, 39, 10, 0.18);
+  --indicator: #c2270a;
+  --ring: rgba(194, 39, 10, 0.24);
+  --focus-ring: rgba(194, 39, 10, 0.28);
+  --rule-accent: rgba(194, 39, 10, 0.32);
+  --pill-accent-ink: #9e1f08;
+  --el-mesh-a: radial-gradient(58% 46% at 18% 0%, rgba(194, 39, 10, 0.06), transparent 68%);
+  --el-mesh-b: radial-gradient(48% 42% at 88% 12%, rgba(180, 83, 9, 0.04), transparent 66%);
+}
+
 @layer base {
   * { border-color: var(--line); }
   html { scroll-behavior: smooth; scrollbar-gutter: stable; }

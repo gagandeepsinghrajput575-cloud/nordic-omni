@@ -70,27 +70,37 @@ export function buildParticipantIdentity(
   return `${role === 'customer' ? 'customer' : 'owner'}_${subjectId}_${attemptId}`;
 }
 
-/** Small per-process abuse guard. Production deployments should also rate-limit at the edge. */
+/** Bounded per-process abuse guard. Production deployments should also rate-limit at the edge. */
 export class FixedWindowRateLimiter {
   private readonly hits = new Map<string, { startedAt: number; count: number }>();
 
   constructor(
     private readonly limit = 10,
     private readonly windowMs = 60_000,
+    private readonly maxEntries = 10_000,
   ) {}
 
   allow(key: string, now = Date.now()): boolean {
     const current = this.hits.get(key);
     if (!current || now - current.startedAt >= this.windowMs) {
+      if (current) this.hits.delete(key);
       this.hits.set(key, { startedAt: now, count: 1 });
     } else {
       if (current.count >= this.limit) return false;
       current.count += 1;
     }
 
-    if (this.hits.size > 10_000) {
+    if (this.hits.size > this.maxEntries) {
       for (const [storedKey, value] of this.hits) {
         if (now - value.startedAt >= this.windowMs) this.hits.delete(storedKey);
+      }
+      if (this.hits.size > this.maxEntries) {
+        let excess = this.hits.size - this.maxEntries;
+        for (const storedKey of this.hits.keys()) {
+          this.hits.delete(storedKey);
+          excess -= 1;
+          if (excess <= 0) break;
+        }
       }
     }
     return true;

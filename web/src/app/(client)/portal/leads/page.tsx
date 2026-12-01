@@ -6,6 +6,8 @@ import { getTenantFacts, listContacts } from '@/lib/db/queries';
 import { PageHeader } from '@/components/ui/feedback';
 import { buttonClass } from '@/components/ui/form';
 import { CallerDirectory } from '@/components/portal/CallerDirectory';
+import { getServerLocale } from '@/lib/i18n/server';
+import { isFeatureEnabled } from '@/lib/features/provisioning';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Callers' };
@@ -22,8 +24,10 @@ export default async function PortalLeadsPage() {
     getTenantFacts(session.userId, tenantId),
   ]);
   if (!tenant) redirect('/no-access');
+  if (!isFeatureEnabled(tenant, 'leads_crm')) redirect('/portal');
 
-  const isDanish = tenant.default_language === 'da-DK';
+  const locale = await getServerLocale(tenant.default_language === 'da-DK' ? 'da' : 'en');
+  const isDanish = locale === 'da';
   const t = (da: string, en: string) => (isDanish ? da : en);
 
   // Compute pipeline intelligence metrics

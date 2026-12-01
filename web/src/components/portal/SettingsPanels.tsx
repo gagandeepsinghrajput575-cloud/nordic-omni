@@ -1,13 +1,13 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import { Building2, Clock3, Banknote, Bot } from 'lucide-react';
+import { Building2, Clock3, Banknote, Bot, Calculator } from 'lucide-react';
 import { Tabs, tabPanelProps } from '@/components/ui/Tabs';
 
-type Section = 'business' | 'hours' | 'pricing' | 'agent';
+type Section = 'business' | 'hours' | 'pricing' | 'economics' | 'agent';
 
-export function SettingsPanels({ isDanish, business, hours, pricing, agent }: {
-  isDanish: boolean; business: ReactNode; hours: ReactNode; pricing: ReactNode; agent: ReactNode;
+export function SettingsPanels({ isDanish, business, hours, pricing, economics, agent }: {
+  isDanish: boolean; business: ReactNode; hours: ReactNode; pricing: ReactNode; economics?: ReactNode; agent: ReactNode;
 }) {
   const [active, setActive] = useState<Section>('business');
   const t = (da: string, en: string) => isDanish ? da : en;
@@ -15,6 +15,7 @@ export function SettingsPanels({ isDanish, business, hours, pricing, agent }: {
     { id: 'business' as const, label: t('Virksomhed', 'Business'), icon: <Building2 size={15} /> },
     { id: 'hours' as const, label: t('Åbningstider', 'Hours'), icon: <Clock3 size={15} /> },
     { id: 'pricing' as const, label: t('Prisliste', 'Pricing'), icon: <Banknote size={15} /> },
+    ...(economics ? [{ id: 'economics' as const, label: t('Enhedsomkostninger', 'Unit Costs'), icon: <Calculator size={15} /> }] : []),
     { id: 'agent' as const, label: t('AI-opsætning', 'AI configuration'), icon: <Bot size={15} /> },
   ];
   return (
@@ -24,6 +25,7 @@ export function SettingsPanels({ isDanish, business, hours, pricing, agent }: {
       <div {...tabPanelProps('portal-settings', active, 'business')} className="tab-enter">{business}</div>
       <div {...tabPanelProps('portal-settings', active, 'hours')} className="tab-enter">{hours}</div>
       <div {...tabPanelProps('portal-settings', active, 'pricing')} className="tab-enter">{pricing}</div>
+      {economics ? <div {...tabPanelProps('portal-settings', active, 'economics')} className="tab-enter">{economics}</div> : null}
       <div {...tabPanelProps('portal-settings', active, 'agent')} className="tab-enter">{agent}</div>
     </div>
   );

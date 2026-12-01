@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import {
 Activity,
 Antenna,
@@ -13,12 +14,14 @@ Info,
 Lock,
 PhoneCall,
 PhoneIncoming,
+Plus,
 Radio,
 RefreshCw,
 Router,
 Satellite,
 ShieldCheck,
 Signal,
+Sliders,
 Smartphone,
 Waves,
 Wifi,
@@ -76,6 +79,11 @@ const [copied, setCopied] = useState<string | null>(null);
 const [revealed, setRevealed] = useState<string[]>([]);
 const [refreshing, setRefreshing] = useState(false);
 const [dialIn, setDialIn] = useState<TelephonyNumberView | null>(null);
+const [showAddForm, setShowAddForm] = useState(false);
+const [newE164, setNewE164] = useState("");
+const [newLabel, setNewLabel] = useState("");
+const [newWorkspaceId, setNewWorkspaceId] = useState("");
+const [adding, setAdding] = useState(false);
 
 const refresh = useCallback(async (): Promise<void> => {
 setRefreshing(true);
@@ -157,6 +165,70 @@ const toggleReveal = (id: string): void => {
 setRevealed((previous) => (previous.includes(id) ? previous.filter((entry) => entry !== id) : [...previous, id]));
 };
 
+const addNumber = async (event: React.FormEvent): Promise<void> => {
+event.preventDefault();
+if (!newE164.trim()) return;
+setAdding(true);
+setNotice(null);
+setError(null);
+try {
+const response = await fetch("/api/telephony/numbers", {
+method: "POST",
+headers: { "Content-Type": "application/json" },
+body: JSON.stringify({
+e164: newE164.trim(),
+label: newLabel.trim() || undefined,
+workspaceId: newWorkspaceId || undefined,
+mode: "sip",
+ringBehavior: "one-ring",
+}),
+});
+const payload = (await response.json()) as { numbers?: TelephonyNumberView[]; number?: TelephonyNumberView; error?: string };
+if (!response.ok || !payload.numbers) {
+setError(payload.error ?? "Could not register the DID number");
+return;
+}
+setNumbers(payload.numbers);
+setNewE164("");
+setNewLabel("");
+setNewWorkspaceId("");
+setShowAddForm(false);
+setNotice(`Added ${payload.number?.pretty ?? newE164} to PostgreSQL DID inventory.`);
+} catch {
+setError("Could not reach the telephony numbers endpoint");
+} finally {
+setAdding(false);
+}
+};
+
+const syncLiveKitSip = async (num: TelephonyNumberView): Promise<void> => {
+if (!num.workspaceId) {
+setError("Assign this DID to a client workspace before syncing LiveKit SIP.");
+return;
+}
+setBusyId(num.id);
+setNotice(null);
+setError(null);
+try {
+const response = await fetch("/api/telephony/provision", {
+method: "POST",
+headers: { "Content-Type": "application/json" },
+body: JSON.stringify({ numberId: num.id, tenantId: num.workspaceId, e164: num.e164 }),
+});
+const payload = (await response.json()) as { ok?: boolean; detail?: string; error?: string };
+if (payload.ok) {
+setNotice(payload.detail ?? "LiveKit SIP trunk and dispatch rule synced.");
+void refresh();
+} else {
+setError(payload.detail ?? payload.error ?? "LiveKit SIP sync could not complete.");
+}
+} catch {
+setError("Could not reach LiveKit SIP provisioning endpoint.");
+} finally {
+setBusyId(null);
+}
+};
+
 return (
 <div className="space-y-5">
 <div className="flex flex-wrap items-end justify-between gap-3">
@@ -177,6 +249,12 @@ from the dialled DID in PostgreSQL, and joins an attempt-scoped room running the
 </p>
 </div>
 <div className="flex flex-wrap items-center gap-1.5">
+<button type="button" onClick={() => setShowAddForm((prev) => !prev)} className="btn btn-primary btn-sm">
+<Plus className="h-3.5 w-3.5" /> Add +45 DID
+</button>
+<Link href="/agency/sound" className="btn btn-ghost btn-sm">
+<Sliders className="h-3.5 w-3.5" /> Sound tuner
+</Link>
 <button type="button" onClick={() => void refresh()} disabled={refreshing} className="btn btn-ghost btn-sm">
 <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} /> Refresh telemetry
 </button>
@@ -222,6 +300,29 @@ tone={health.avgMos >= 4.2 ? "green" : "danger"}
 
 {notice ? <InlineNotice>{notice}</InlineNotice> : null}
 {error ? <InlineNotice tone="danger">{error}</InlineNotice> : null}
+{showAddForm ? (
+<form onSubmit={(e) => void addNumber(e)} className="card grid gap-3 p-4 sm:grid-cols-4">
+<label className="block">
+<span className="label mb-1 block">Phone number (E.164)</span>
+<input value={newE164} onChange={(e) => setNewE164(e.target.value)} placeholder="+4532123456" required className="input font-mono text-[12px]" />
+</label>
+<label className="block">
+<span className="label mb-1 block">Label</span>
+<input value={newLabel} onChange={(e) => setNewLabel(e.target.value)} placeholder="Dansk Byg · Main Line" className="input text-[12px]" />
+</label>
+<label className="block">
+<span className="label mb-1 block">Assign workspace</span>
+<select value={newWorkspaceId} onChange={(e) => setNewWorkspaceId(e.target.value)} className="select text-[12px]">
+<option value="">Keep in carrier pool</option>
+{clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}
+</select>
+</label>
+<div className="flex items-end gap-2">
+<button type="submit" disabled={adding} className="btn btn-primary btn-sm flex-1">{adding ? "Saving…" : "Save DID"}</button>
+<button type="button" onClick={() => setShowAddForm(false)} className="btn btn-ghost btn-sm">Cancel</button>
+</div>
+</form>
+) : null}
 
 <section className="card overflow-hidden">
 <PanelHeader
@@ -359,8 +460,8 @@ aria-label={`Assign ${number.pretty}`}
 <Ear className="h-2.5 w-2.5" /> {RING_DELAY[number.ringBehavior]}ms simulated ring
 {number.lastCallAt ? ` · last ${formatRelative(number.lastCallAt)}` : ""}
 </span>
-<button type="button" onClick={() => void patchNumber(number.id, { regenerateCredentials: "true" })} disabled={busyId === number.id} className="btn btn-ghost btn-sm">
-<RefreshCw className="h-2.5 w-2.5" /> Rotate SIP auth
+<button type="button" onClick={() => void syncLiveKitSip(number)} disabled={busyId === number.id || !assigned} className="btn btn-ghost btn-sm">
+<Router className="h-2.5 w-2.5" /> Sync LiveKit SIP
 </button>
 </div>
 </div>

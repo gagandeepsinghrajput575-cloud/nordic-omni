@@ -6,6 +6,8 @@ import { getTenantFacts } from '@/lib/db/queries';
 import { PageHeader } from '@/components/ui/feedback';
 import { buttonClass } from '@/components/ui/form';
 import { CreateCallerForm } from './CreateCallerForm';
+import { getServerLocale } from '@/lib/i18n/server';
+import { isFeatureEnabled } from '@/lib/features/provisioning';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'New caller' };
@@ -16,7 +18,9 @@ export default async function NewCallerPage() {
   if (!tenantId) redirect('/no-access');
   const tenant = await getTenantFacts(session.userId, tenantId);
   if (!tenant) redirect('/no-access');
-  const isDanish = tenant.default_language === 'da-DK';
+  if (!isFeatureEnabled(tenant, 'leads_crm')) redirect('/portal');
+  const locale = await getServerLocale(tenant.default_language === 'da-DK' ? 'da' : 'en');
+  const isDanish = locale === 'da';
   const t = (da: string, en: string) => isDanish ? da : en;
   return (
     <div className="space-y-7">

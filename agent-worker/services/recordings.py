@@ -21,11 +21,13 @@ NULL means it was never attempted, which is a different thing again.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 import shutil
 import time
 import uuid
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
@@ -41,6 +43,208 @@ MIN_VALID_BYTES = 2048
 # the file missing.
 WAIT_ATTEMPTS = 10
 WAIT_SECONDS = 0.5
+
+# Statutory retention window for call audio & voice transcripts (3 months / 90 days)
+DEFAULT_CALL_RETENTION_DAYS = 90
+
+# Keys that must never be enabled in voice STT/LLM/session configs (EU AI Act Art. 5(1)(f) / Datatilsynet IDA Forsikring)
+FORBIDDEN_EMOTION_OPTION_KEYS = frozenset({
+    "emotion",
+    "emotions",
+    "emotion_analysis",
+    "emotion_analysis_enabled",
+    "emotion_recognition",
+    "detect_emotion",
+    "sentiment",
+    "sentiment_analysis",
+    "expressive",
+    "affect_detection",
+})
+
+
+def validate_no_emotion_recognition(options: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Fail closed if any emotion/sentiment recognition option is enabled, and stamp disabled flags."""
+    cleaned: dict[str, Any] = dict(options or {})
+    for key in list(cleaned.keys()):
+        if key.lower() in FORBIDDEN_EMOTION_OPTION_KEYS and bool(cleaned[key]):
+            raise ValueError(f"Emotion/sentiment analysis option '{key}' is prohibited by voice privacy policy")
+    cleaned["emotion_analysis_enabled"] = False
+    cleaned["expressive"] = False
+    return cleaned
+
+
+@dataclass
+class RecordingConsentController:
+    """Tracks upfront AI disclosure and granular DTMF recording consent per call.
+
+    - Key '1': consent to recording & AI transcription for quote/scope documentation
+    - Key '2': separate consent to internal QA / staff training
+    - Key '0', '*', '#', timeout, or disconnect: leaves recording & persistent transcription OFF
+    """
+
+    quote_recording_consented: bool = False
+    qa_training_consented: bool = False
+    dtmf_digits: list[str] = field(default_factory=list)
+    outcome: str = "pending"
+    ai_disclosed_at: datetime | None = None
+    emotion_analysis_enabled: bool = False
+    retention_days: int = DEFAULT_CALL_RETENTION_DAYS
+
+    def __post_init__(self) -> None:
+        self._primary_event: asyncio.Event | None = None
+        self._secondary_event: asyncio.Event | None = None
+
+    def _ensure_events(self) -> tuple[asyncio.Event, asyncio.Event]:
+        if self._primary_event is None:
+            self._primary_event = asyncio.Event()
+        if self._secondary_event is None:
+            self._secondary_event = asyncio.Event()
+        return self._primary_event, self._secondary_event
+
+    def mark_ai_disclosed(self, when: datetime | None = None) -> None:
+        if self.ai_disclosed_at is None:
+            self.ai_disclosed_at = when or datetime.now(timezone.utc)
+
+    def mark_tenant_disabled(self) -> None:
+        self.quote_recording_consented = False
+        self.qa_training_consented = False
+        self.outcome = "tenant_disabled"
+
+    def handle_dtmf(self, digit: str) -> None:
+        clean = str(digit or "").strip()
+        if not clean:
+            return
+        primary_ev, secondary_ev = self._ensure_events()
+        self.dtmf_digits.append(clean)
+
+        if clean in ("0", "*", "#"):
+            self.quote_recording_consented = False
+            self.qa_training_consented = False
+            self.outcome = "declined"
+            primary_ev.set()
+            secondary_ev.set()
+            return
+
+        if clean == "1":
+            self.quote_recording_consented = True
+            self.outcome = (
+                "accepted_quote_and_qa" if self.qa_training_consented else "accepted_quote_only"
+            )
+            primary_ev.set()
+            if self.qa_training_consented:
+                secondary_ev.set()
+            return
+
+        if clean == "2":
+            self.qa_training_consented = True
+            if self.quote_recording_consented:
+                self.outcome = "accepted_quote_and_qa"
+                secondary_ev.set()
+
+    def handle_disconnect(self) -> None:
+        primary_ev, secondary_ev = self._ensure_events()
+        if self.outcome in ("pending",):
+            self.quote_recording_consented = False
+            self.qa_training_consented = False
+            self.outcome = "disconnected"
+        primary_ev.set()
+        secondary_ev.set()
+
+    @property
+    def should_record(self) -> bool:
+        return bool(
+            self.quote_recording_consented
+            and self.outcome in ("accepted_quote_only", "accepted_quote_and_qa")
+        )
+
+    @property
+    def should_persist_transcript(self) -> bool:
+        return self.should_record
+
+    @property
+    def recording_consent_scope(self) -> str:
+        if self.outcome == "accepted_quote_and_qa" and self.quote_recording_consented and self.qa_training_consented:
+            return "quote_and_qa"
+        if self.outcome == "accepted_quote_only" and self.quote_recording_consented:
+            return "quote_only"
+        return "none"
+
+    @property
+    def recording_consent_dtmf(self) -> str:
+        if self.dtmf_digits:
+            return ",".join(self.dtmf_digits)[:16]
+        return self.outcome[:16]
+
+    def snapshot(self) -> dict[str, Any]:
+        return {
+            "outcome": self.outcome,
+            "should_record": self.should_record,
+            "should_persist_transcript": self.should_persist_transcript,
+            "recording_consent_scope": self.recording_consent_scope,
+            "recording_consent_dtmf": self.recording_consent_dtmf,
+            "quote_recording_consented": self.quote_recording_consented,
+            "qa_training_consented": self.qa_training_consented,
+            "ai_disclosed_at": self.ai_disclosed_at,
+            "emotion_analysis_enabled": False,
+            "retention_days": self.retention_days,
+        }
+
+    async def wait_for_consent(
+        self,
+        *,
+        timeout_seconds: float = 4.0,
+        secondary_grace_seconds: float = 1.5,
+    ) -> dict[str, Any]:
+        primary_ev, secondary_ev = self._ensure_events()
+        if self.outcome in ("declined", "disconnected", "tenant_disabled"):
+            return self.snapshot()
+
+        if not primary_ev.is_set() and timeout_seconds > 0:
+            try:
+                await asyncio.wait_for(primary_ev.wait(), timeout=timeout_seconds)
+            except asyncio.TimeoutError:
+                pass
+
+        if self.outcome in ("declined", "disconnected", "tenant_disabled"):
+            return self.snapshot()
+
+        if not self.quote_recording_consented:
+            # No active keypress '1' -> fail closed with recording & persistent transcript OFF
+            self.quote_recording_consented = False
+            self.qa_training_consented = False
+            self.outcome = "timeout"
+            return self.snapshot()
+
+        # Brief secondary window to capture optional separate '2' keypress for QA/training
+        if not self.qa_training_consented and not secondary_ev.is_set() and secondary_grace_seconds > 0:
+            try:
+                await asyncio.wait_for(secondary_ev.wait(), timeout=secondary_grace_seconds)
+            except asyncio.TimeoutError:
+                pass
+
+        if self.outcome in ("declined", "disconnected"):
+            self.quote_recording_consented = False
+            self.qa_training_consented = False
+            return self.snapshot()
+
+        self.outcome = (
+            "accepted_quote_and_qa"
+            if self.quote_recording_consented and self.qa_training_consented
+            else "accepted_quote_only"
+        )
+        return self.snapshot()
+
+
+def discard_unconsented_session_audio(source_dir: Path) -> bool:
+    """Remove any session audio artifact if recording consent was not granted."""
+    audio_path = Path(source_dir) / "audio.ogg"
+    try:
+        if audio_path.exists():
+            audio_path.unlink()
+            return True
+    except OSError as exc:
+        logger.warning("Could not remove unconsented audio %s: %s", audio_path, exc)
+    return False
 
 
 def recordings_root() -> Path:
@@ -80,11 +284,20 @@ def preserve(
     source_dir: Path,
     tenant_slug: str,
     room_name: str,
+    consent_granted: bool = True,
 ) -> dict[str, Any]:
     """Copy the session recording somewhere permanent and prove it arrived.
 
     Returns a dict shaped for `Database.set_recording`.
     """
+    if not consent_granted:
+        discard_unconsented_session_audio(source_dir)
+        return {
+            "status": "skipped",
+            "path": None,
+            "bytes": None,
+            "error": "recording consent not granted",
+        }
     src = Path(source_dir) / "audio.ogg"
 
     if not _wait_for(src):
@@ -203,13 +416,19 @@ def _content_to_text(content: Any) -> str:
     return ""
 
 
-def history_to_turns(history: Any) -> list[dict[str, str]]:
+def history_to_turns(
+    history: Any,
+    *,
+    allow_persistent_transcript: bool = True,
+) -> list[dict[str, str]]:
     """Flatten a ChatContext into [{role, content, at}] for `transcript_full`.
 
     Written locally so we never upload a caller's conversation to a third party
-    just to read it back. This is what the portal shows as "Samtale", and it is
-    what you paste into a reviewer to check the Danish.
+    just to read it back. Returns [] when persistent transcription consent was
+    not granted.
     """
+    if not allow_persistent_transcript:
+        return []
     turns: list[dict[str, str]] = []
 
     for item in getattr(history, "items", []) or []:

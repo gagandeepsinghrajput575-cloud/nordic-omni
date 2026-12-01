@@ -1,4 +1,6 @@
+import { randomBytes } from 'node:crypto';
 import { NextResponse } from 'next/server';
+import { cancelPendingFollowups } from '@/lib/followup/sequences';
 import { apiSession } from '@/lib/auth/guard';
 import { jsonError, readJson } from '@/lib/api-utils';
 import {
@@ -75,7 +77,7 @@ export async function POST(request: Request): Promise<Response> {
     return jsonError('Calendar availability is temporarily unavailable', 503);
   }
 
-  // The caller's own hold must not count as a conflict with itself.
+  // Read-only hold expiry check before hitting PostgreSQL; do not mutate SLOT_HOLDS until DB commits.
   const hold = payload.holdId ? SLOT_HOLDS.find(payload.holdId) : undefined;
   if (hold && hold.startIso === start.toISOString()) {
     busy = busy.filter(
@@ -99,36 +101,11 @@ export async function POST(request: Request): Promise<Response> {
     );
   }
 
-  // Claim the hold. An expired hold is a hard refusal: the slot may already have
-  // been offered to another caller, so the agent must re-query rather than win.
-  if (payload.holdId && hold) {
-    const claim = SLOT_HOLDS.confirm(payload.holdId);
-    if (!claim.ok) {
-      return NextResponse.json(
-        { error: 'Holdet er udløbet. Vælg et nyt tidspunkt.', reason: claim.reason ?? 'hold_expired' },
-        { status: 409 },
-      );
-    }
-  } else if (!payload.holdId) {
-    // Booking without a hold still has to pass the same atomic gate.
-    const created = SLOT_HOLDS.create({
-      tenantId,
-      contactId: payload.contactId ?? null,
-      callLogId: payload.callLogId ?? null,
-      provider: payload.provider,
-      startIso: start.toISOString(),
-      endIso: end.toISOString(),
-      topic: payload.topic,
-      notes: payload.notes,
-      label: '',
-      holdSeconds: 60,
-    });
-    if (!created.ok) {
-      return NextResponse.json(
-        { error: 'Tidspunktet er lige blevet booket. Vælg et andet.', reason: created.reason },
-        { status: 409 },
-      );
-    }
+  if (payload.holdId && hold && (hold.status !== 'held' || new Date(hold.expiresAtIso).getTime() <= now.getTime())) {
+    return NextResponse.json(
+      { error: 'Holdet er udløbet. Vælg et nyt tidspunkt.', reason: 'hold_expired' },
+      { status: 409 },
+    );
   }
 
   const wall = zonedParts(start, DEFAULT_BOOKING_WINDOW.timeZone);
@@ -144,7 +121,7 @@ export async function POST(request: Request): Promise<Response> {
   const organizerName = tenant?.owner_name ?? venueName;
   const location = payload.location || venueName;
 
-  const bookingId = `bk-${now.getTime().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  const bookingId = `bk-${now.getTime().toString(36)}-${randomBytes(6).toString('hex')}`;
   const icsUid = `${bookingId}@nordic-omni.dk`;
 
   const event: BookingEventDetails = {
@@ -193,10 +170,8 @@ export async function POST(request: Request): Promise<Response> {
     createdAtIso: now.toISOString(),
   };
 
-  SLOT_HOLDS.addBooking(booking);
-
   // Durable PostgreSQL persistence under RLS with pg_advisory_xact_lock.
-  // Never swallow errors: if claiming hold or booking fails, return 409 or 503.
+  // Commit to DB FIRST before updating in-memory SLOT_HOLDS so failed DB writes never ghost-block slots.
   const atomicResult = await confirmAndInsertBookingAtomic(session.userId, {
     id: booking.id,
     tenantId,
@@ -232,6 +207,20 @@ export async function POST(request: Request): Promise<Response> {
       },
       { status: 409 },
     );
+  }
+
+  if (payload.holdId && hold) {
+    SLOT_HOLDS.confirm(payload.holdId);
+  }
+  SLOT_HOLDS.addBooking(booking);
+
+  // Cancel pending automated follow-ups once the customer has confirmed an appointment.
+  if (booking.contactId) {
+    try {
+      await cancelPendingFollowups(session.userId, booking.contactId, 'appointment_booked');
+    } catch (err) {
+      console.error('Failed to cancel pending follow-ups after booking:', err);
+    }
   }
 
   // The Danish post-call SMS. The link must work on a phone with no session, so

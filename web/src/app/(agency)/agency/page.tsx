@@ -3,7 +3,8 @@ import { AlertTriangle, ArrowRight, Building2, Plus, PhoneCall, Radio, Sparkles 
 import { requireAgency } from "@/lib/auth/guard";
 import { listTenants } from "@/lib/db/queries";
 import { Waveform } from "@/components/audio/Waveform";
-import { Icon, Pill, Stat } from "@/components/ui/primitives";
+import { AgencyCommandCenter } from "@/components/agency/AgencyCommandCenter";
+import { Pill, Stat } from "@/components/ui/primitives";
 import { buttonClass } from "@/components/ui/form";
 import { resolveProvider } from "@/lib/ai/config";
 import { getAgencyWorkspace } from "@/lib/data";
@@ -55,6 +56,9 @@ export default async function AgencyPortfolioPage() {
           </Link>
         </div>
       </div>
+
+      {/* Personal Agency AI Command Center (Zero-Click Control) */}
+      <AgencyCommandCenter mode="inline" defaultSlug={tenants[0]?.slug} />
 
       {/* Emergency Alert Banner if any open critical issues */}
       {totalDire > 0 ? (
@@ -127,7 +131,7 @@ export default async function AgencyPortfolioPage() {
             {tenants.map((tenant) => (
               <div
                 key={tenant.id}
-                className="card group flex flex-col justify-between overflow-hidden border border-[var(--border-subtle)] bg-[rgba(14,16,21,0.7)] p-5 backdrop-blur transition-all hover:border-[var(--border-strong)]"
+                className="card card-interactive group flex flex-col justify-between overflow-hidden border border-[var(--border-subtle)] bg-[var(--panel)] p-5 transition-all hover:border-[var(--border-strong)]"
               >
                 <div>
                   <div className="flex items-start justify-between gap-3">
@@ -172,7 +176,7 @@ export default async function AgencyPortfolioPage() {
                   </div>
 
                   {/* Metrics Snapshot */}
-                  <dl className="mt-4 grid grid-cols-3 gap-3 rounded-lg border border-[var(--border-subtle)] bg-[rgba(8,9,12,0.4)] p-3">
+                  <dl className="mt-4 grid grid-cols-3 gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-3">
                     <div>
                       <dt className="text-[11px] text-[var(--text-muted)]">Callers</dt>
                       <dd className="mt-1 font-mono text-[17px] font-semibold text-[var(--text-primary)]">
@@ -220,7 +224,7 @@ export default async function AgencyPortfolioPage() {
       </section>
 
       {/* Mini Audio Visualizer preview strip */}
-      <section className="card flex items-center justify-between gap-4 p-4 border border-[var(--border-subtle)] bg-[rgba(14,16,21,0.6)]">
+      <section className="card flex flex-wrap items-center justify-between gap-4 border border-[var(--border-subtle)] bg-[var(--panel)] p-4">
         <div className="flex items-center gap-3">
           <PhoneCall size={18} className="text-[var(--accent-primary)]" />
           <div>
@@ -228,8 +232,12 @@ export default async function AgencyPortfolioPage() {
             <p className="text-[11px] text-[var(--text-muted)]">Sub-150ms real-time barge-in active across all tenant receptionists.</p>
           </div>
         </div>
-        <div className="w-48 hidden sm:block">
-          <Waveform active bars={28} className="h-6" tone="accent" />
+        <div className="flex items-center gap-3">
+          <Link href="/agency/telephony" className="btn btn-ghost btn-sm">Telephony Hub</Link>
+          <Link href="/agency/workforce" className="btn btn-ghost btn-sm">AI Workforce</Link>
+          <div className="hidden w-40 sm:block">
+            <Waveform active bars={24} className="h-6" tone="accent" />
+          </div>
         </div>
       </section>
     </div>

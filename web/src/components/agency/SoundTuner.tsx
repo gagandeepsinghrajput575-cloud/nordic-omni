@@ -190,7 +190,10 @@ voiceModel: profile.voiceModel,
 speechRate: profile.speechRate,
 vadThreshold: profile.vadThreshold,
 bargeInSensitivity: profile.bargeInSensitivity,
+gainDb: profile.gainDb,
 telephonyEq: profile.telephonyEq,
+comfortNoise: profile.comfortNoise,
+fillersDa: profile.fillersDa,
 }),
 });
 const payload = (await response.json()) as {

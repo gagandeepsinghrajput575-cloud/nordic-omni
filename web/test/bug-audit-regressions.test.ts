@@ -1,0 +1,712 @@
+import test, { after } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { deflateSync, inflateSync } from 'node:zlib';
+import { adminSql } from '../src/lib/db/client';
+import { parseDanishLocaleNumber } from '../src/lib/quotes/cost-document-ingestion';
+import {
+  EuPrivacyPreprocessingError,
+  preprocessMediaForEuInspection,
+} from '../src/lib/media/privacy-scrub';
+import { analyzeCustomerMediaBufferWithKimi } from '../src/lib/ai/video-inspector';
+import type { EuZdrInferencePolicyConfig } from '../src/lib/ai/inference';
+import {
+  buildFormalOfferConfirmationArtifact,
+  FORMAL_OFFER_ACCEPT_CTA_LABEL,
+  type FormalOfferRecord,
+} from '../src/lib/quotes/quote-compliance';
+import {
+  computeUnitEconomicsQuote,
+  type TenantCostLedger,
+} from '../src/lib/quotes/unit-economics-engine';
+import { normalizeDawaAddressPayload, parseDanishFloor } from '../src/lib/quotes/dawa-address';
+import { buildContractorQuoteExplanation } from '../src/lib/quotes/quote-explainer';
+import { VideoInspectionResultSchema } from '../src/contracts/unit-economics';
+
+after(async () => {
+  await adminSql.end({ timeout: 1 }).catch(() => undefined);
+});
+
+const read = (relPath: string) => readFileSync(new URL(`../${relPath}`, import.meta.url), 'utf8');
+
+function crc32(bytes: Buffer): number {
+  let crc = 0xffffffff;
+  for (let i = 0; i < bytes.length; i += 1) {
+    crc ^= bytes[i];
+    for (let bit = 0; bit < 8; bit += 1) {
+      crc = (crc & 1) !== 0 ? (crc >>> 1) ^ 0xedb88320 : crc >>> 1;
+    }
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function makePngChunk(type: string, data: Buffer): Buffer {
+  const len = Buffer.alloc(4);
+  len.writeUInt32BE(data.length, 0);
+  const typeBuf = Buffer.from(type, 'ascii');
+  const crcBuf = Buffer.alloc(4);
+  crcBuf.writeUInt32BE(crc32(Buffer.concat([typeBuf, data])), 0);
+  return Buffer.concat([len, typeBuf, data, crcBuf]);
+}
+
+function buildTestPng(width = 16, height = 16): Buffer {
+  const sig = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 2;
+  const stride = width * 3;
+  const raw = Buffer.alloc(height * (1 + stride));
+  for (let y = 0; y < height; y += 1) {
+    raw[y * (1 + stride)] = 0;
+    for (let x = 0; x < width; x += 1) {
+      const idx = y * (1 + stride) + 1 + x * 3;
+      raw[idx] = 200;
+      raw[idx + 1] = 200;
+      raw[idx + 2] = 200;
+    }
+  }
+  return Buffer.concat([
+    sig,
+    makePngChunk('IHDR', ihdr),
+    makePngChunk('IDAT', deflateSync(raw)),
+    makePngChunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
+function readPngPixel(pngBuf: Buffer, width: number, x: number, y: number): [number, number, number] {
+  let offset = 8;
+  const idats: Buffer[] = [];
+  while (offset < pngBuf.length) {
+    const len = pngBuf.readUInt32BE(offset);
+    const type = pngBuf.toString('ascii', offset + 4, offset + 8);
+    if (type === 'IDAT') idats.push(pngBuf.subarray(offset + 8, offset + 8 + len));
+    offset += 12 + len;
+  }
+  const inflated = inflateSync(Buffer.concat(idats));
+  const stride = width * 3;
+  const idx = y * (1 + stride) + 1 + x * 3;
+  return [inflated[idx], inflated[idx + 1], inflated[idx + 2]];
+}
+
+test('Bug #1 regression: POST /api/telephony/transfer always verifies roomName ownership in call_logs under RLS', () => {
+  const src = read('src/app/api/telephony/transfer/route.ts');
+  assert.doesNotMatch(src, /adminSql/);
+  assert.match(src, /where room_name = \$\{roomName\}[\s\S]*and tenant_id = \$\{tenantId\}::uuid/);
+  assert.match(src, /Call room not found in this workspace/);
+});
+
+test('Bug #2 regression: EU+ZDR multimodal inspection uses pinned policy model instead of DEFAULT_KIMI_VIDEO_MODEL', async () => {
+  const euPolicy: EuZdrInferencePolicyConfig = {
+    provider: 'aws_bedrock_eu',
+    region: 'eu-central-1',
+    deploymentId: 'eu.anthropic.claude-sonnet-4-5-v1',
+    model: 'eu.anthropic.claude-sonnet-4-5-v1',
+    baseUrl: 'https://bedrock-runtime.eu-central-1.amazonaws.com',
+    apiKey: 'eu-bedrock-test-key',
+    zdrAttestation: {
+      zdrContractRef: 'DPA-ZDR-2026-AWS-FRANKFURT-01',
+      trainingOptOutVerified: true,
+      abuseLogRetentionDays: 0,
+      statefulStorageDisabled: true,
+      dpaLocationVerified: true,
+    },
+  };
+
+  let sentModel = '';
+  const mockFetch: typeof fetch = async (_url, init) => {
+    const parsedBody = JSON.parse(String(init?.body ?? '{}')) as { model?: string };
+    sentModel = parsedBody.model ?? '';
+    return new Response(
+      JSON.stringify({
+        choices: [
+          {
+            message: {
+              content: JSON.stringify(
+                VideoInspectionResultSchema.parse({
+                  detected_project_category: 'Badeværelse',
+                  catalog_item_id: 'proj-bath',
+                  estimated_scope_value: 6,
+                  scope_unit: 'm2',
+                  complexity_factor: 1.0,
+                  recommended_contingency_pct: 0.15,
+                  visible_observations: ['Fliser'],
+                  occluded_risk_flags: [],
+                  active_emergency_detected: false,
+                  emergency_reason: null,
+                  danish_customer_summary: 'Vurdering klar.',
+                  confidence: 0.85,
+                }),
+              ),
+            },
+          },
+        ],
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  };
+
+  const result = await analyzeCustomerMediaBufferWithKimi({
+    buffer: buildTestPng(),
+    mediaKind: 'image',
+    mimeType: 'image/png',
+    availableCatalogIds: ['proj-bath'],
+    euZdrPolicy: euPolicy,
+    fetchFn: mockFetch,
+  });
+
+  assert.equal(sentModel, 'eu.anthropic.claude-sonnet-4-5-v1');
+  assert.equal(result.model, 'eu.anthropic.claude-sonnet-4-5-v1');
+  assert.equal(result.routeProof.model, 'eu.anthropic.claude-sonnet-4-5-v1');
+});
+
+test('Bug #3 regression: web chat route unconditionally blocks closed_won stage', () => {
+  const src = read('src/app/api/chat/[contactId]/route.ts');
+  assert.match(src, /if \(result\.stage === 'closed_won'\)/);
+  assert.doesNotMatch(src, /if \(acceptanceIntent && result\.stage === 'closed_won'\)/);
+});
+
+test('Bug #4 regression: parseDanishLocaleNumber handles Danish whole-krone thousands separators without breaking decimals', () => {
+  assert.equal(parseDanishLocaleNumber('1.250'), 1250);
+  assert.equal(parseDanishLocaleNumber('12.500 kr.'), 12500);
+  assert.equal(parseDanishLocaleNumber('1.250.000'), 1250000);
+  assert.equal(parseDanishLocaleNumber('1.234,56'), 1234.56);
+  assert.equal(parseDanishLocaleNumber('0.125'), 0.125);
+  assert.equal(parseDanishLocaleNumber('12.5'), 12.5);
+  assert.equal(parseDanishLocaleNumber('18%'), 0.18);
+});
+
+test('Bug #5 regression: privacy retention checks media root confinement, skips failed recording unlinks, and clears ai_inspection_json', () => {
+  const routeSrc = read('src/app/api/privacy/retention/route.ts');
+  assert.match(routeSrc, /resolveMediaRoot/);
+  assert.match(routeSrc, /media_path_outside_root/);
+  assert.match(routeSrc, /failedCallIds/);
+  assert.match(routeSrc, /runPrivacyRetentionPurgeRecord\(asOfIso,\s*failedMediaIds,\s*failedCallIds\)/);
+
+  const mig0030 = read('../db/migrations/0030_bug_audit_hardening.sql');
+  assert.match(mig0030, /ai_inspection_json = NULL/);
+  assert.match(mig0030, /p_skip_call_ids/);
+});
+
+test('Bug #6 regression: privacy-scrub redacts OCR-discovered boxes even after initial boxes and enforces per-frame unredacted text blocking', async () => {
+  // Image: initial box at (1,1), OCR discovers second box at (10,10) -> BOTH must be masked!
+  const imgResult = await preprocessMediaForEuInspection({
+    buffer: buildTestPng(16, 16),
+    mimeType: 'image/png',
+    mediaKind: 'image',
+    detectedSensitiveRegions: [
+      { kind: 'face', x: 1, y: 1, width: 3, height: 3, coordinateSpace: 'pixels' },
+    ],
+    ocrExtractor: async () => ({
+      rawOcrLines: ['HPFI 30 mA'],
+      detectedSensitiveRegions: [
+        { kind: 'personal_document', x: 10, y: 10, width: 3, height: 3, coordinateSpace: 'pixels' },
+      ],
+    }),
+  });
+  assert.equal(imgResult.audit.redactedRegionCount, 2);
+  assert.ok(imgResult.audit.redactedRegionKinds.includes('personal_document'));
+  assert.deepEqual(readPngPixel(imgResult.keyframes[0].buffer, 16, 2, 2), [18, 18, 20]);
+  assert.deepEqual(readPngPixel(imgResult.keyframes[0].buffer, 16, 11, 11), [18, 18, 20]);
+
+  // Video: frame 0 has redaction, frame 1 has unredacted text with 0 boxes -> MUST block!
+  await assert.rejects(
+    () =>
+      preprocessMediaForEuInspection({
+        buffer: Buffer.from([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d]),
+        mimeType: 'video/mp4',
+        mediaKind: 'video',
+        videoProcessor: async () => ({
+          keyframes: [
+            {
+              buffer: buildTestPng(16, 16),
+              mimeType: 'image/png',
+              detectedSensitiveRegions: [
+                { kind: 'face', x: 1, y: 1, width: 3, height: 3, coordinateSpace: 'pixels' },
+              ],
+            },
+            {
+              buffer: buildTestPng(16, 16),
+              mimeType: 'image/png',
+              containsUnredactedTextFrame: true,
+            },
+          ],
+          audioStreamCount: 0,
+          videoTrackCount: 1,
+        }),
+      }),
+    (err: unknown) =>
+      err instanceof EuPrivacyPreprocessingError && err.code === 'UNREDACTED_TEXT_BLOCKED',
+  );
+
+  // Video: ocrExtractor returns sensitive region -> MUST redact keyframes!
+  const vidOcrResult = await preprocessMediaForEuInspection({
+    buffer: Buffer.from([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d]),
+    mimeType: 'video/mp4',
+    mediaKind: 'video',
+    videoProcessor: async () => ({
+      keyframes: [{ buffer: buildTestPng(16, 16), mimeType: 'image/png' }],
+      audioStreamCount: 0,
+      videoTrackCount: 1,
+    }),
+    ocrExtractor: async () => ({
+      rawOcrLines: ['HPFI 30 mA'],
+      detectedSensitiveRegions: [
+        { kind: 'screen', x: 8, y: 8, width: 4, height: 4, coordinateSpace: 'pixels' },
+      ],
+    }),
+  });
+  assert.equal(vidOcrResult.audit.redactedRegionCount, 1);
+  assert.deepEqual(readPngPixel(vidOcrResult.keyframes[0].buffer, 16, 9, 9), [18, 18, 20]);
+});
+
+test('Bug #7, #8, #9 & #11 regressions: offer publish, confirmation SHA-256 parity, overrun guard, and 44px tap targets', () => {
+  // Bug #7: offers/route.ts separates email vs phone and persists contractorContact
+  const offersRoute = read('src/app/api/quotes/offers/route.ts');
+  assert.doesNotMatch(offersRoute, /contactParts\[1\] \|\| contactParts\[0\]/);
+  assert.match(offersRoute, /contractorContact:\s*resolvedContractorContact/);
+
+  // Bug #8: overrideSha256 unifies HTML & PDF embedded SHA-256 with DB snapshot hash
+  const offer: FormalOfferRecord = {
+    id: '44444444-4444-4444-8444-444444444444',
+    tenantId: '11111111-1111-4111-8111-111111111111',
+    contactId: '22222222-2222-4222-8222-222222222222',
+    versionNumber: 1,
+    quoteKind: 'formal_offer',
+    status: 'published',
+    tradeCategory: 'construction',
+    title: 'Nyt tag',
+    scopeSummary: 'Udskiftning af tagbelægning.',
+    contractorName: 'Dansk Byg ApS',
+    cvrNumber: '12345678',
+    contractorAddress: 'Bygvej 1, 2400 København NV',
+    contractorEmail: 'info@danskbyg.dk',
+    contractorPhone: '+4530405060',
+    paymentTerms: 'Netto 14 dage',
+    personalizedPricingUsed: false,
+    personalizedPricingDisclosed: false,
+    totalIncVatDkk: 125000,
+    vatRate: 0.25,
+    lineItems: [],
+    reviewedByUserId: '33333333-3333-4333-8333-333333333333',
+    reviewedAt: '2026-11-27T10:00:00.000Z',
+    publishedAt: '2026-11-27T10:05:00.000Z',
+    expiresAt: '2026-12-31T23:59:59.000Z',
+  };
+  const canonicalHash = 'a'.repeat(64);
+  const artifact = buildFormalOfferConfirmationArtifact({
+    offer,
+    acceptedAtIso: '2026-11-28T12:00:00.000Z',
+    ctaLabel: FORMAL_OFFER_ACCEPT_CTA_LABEL,
+    earlyStartRequested: false,
+    earlyStartAcknowledged: false,
+    overrideSha256: canonicalHash,
+  });
+  assert.equal(artifact.sha256, canonicalHash);
+  assert.ok(artifact.html.includes(`data-sha256="${canonicalHash}"`));
+  assert.ok(artifact.pdfBytes.toString('latin1').includes(`Dokument SHA-256: ${canonicalHash}`));
+
+  // Bug #9: trusted-records.ts strictly requires reviewed_estimate AND reviewed_at + integer øre math
+  const trustedSrc = read('src/lib/db/trusted-records.ts');
+  assert.match(trustedSrc, /if \(quote\.quote_kind !== 'reviewed_estimate' \|\| !quote\.reviewed_at\)/);
+  assert.match(trustedSrc, /revisedOre \* 10_000 > baselineOre \* 11_500/);
+  const beginCount = (trustedSrc.match(/adminSql\.begin/g) || []).length;
+  assert.equal(beginCount, 2, 'trusted-records.ts must keep strictly 2 adminSql.begin calls');
+
+  // Bug #11: offer/[token]/page.tsx uses >= 44px tap targets
+  const offerPage = read('src/app/offer/[token]/page.tsx');
+  assert.doesNotMatch(offerPage, /min-h-\[36px\]/);
+});
+
+test('Quoting audit regressions: NaN/band/zero-hours guards, missing-ref throws, dry-rot dedup, worst-case, OK25 wiring & 0031', () => {
+  const makeLedger = (overrides?: {
+    uncertaintyBandPct?: number;
+    billableHoursPerDay?: number;
+    materials?: TenantCostLedger['materials'];
+    laborRoles?: TenantCostLedger['laborRoles'];
+    subcontractors?: TenantCostLedger['subcontractors'];
+    subcontractorRules?: TenantCostLedger['templates'][number]['subcontractor_rules'];
+  }): TenantCostLedger => ({
+    profile: {
+      vat_rate: 0.25,
+      default_target_gross_margin: 0.3,
+      default_material_markup_pct: 0.15,
+      default_waste_factor_pct: 0.08,
+      default_subcontractor_markup_pct: 0.12,
+      overhead_allocation_pct: 0.05,
+      default_contingency_pct: 0.15,
+      uncertainty_band_pct: overrides?.uncertaintyBandPct ?? 0.1,
+      billable_hours_per_day: overrides?.billableHoursPerDay ?? 6.5,
+      emergency_overtime_multiplier: 2.0,
+    },
+    materials: overrides?.materials ?? [
+      {
+        supplier_name: 'Stark',
+        supplier_sku: 'STK-MEM',
+        canonical_category: 'bath_membrane',
+        name: 'Vådrumsmembran',
+        base_unit: 'm2',
+        net_unit_cost_dkk: 344.4,
+        default_waste_pct: 0.1,
+      },
+    ],
+    laborRoles: overrides?.laborRoles ?? [
+      {
+        role_code: 'murer_svend',
+        role_name: 'Murer Svend',
+        base_hourly_wage_dkk: 255,
+        trade_agreement: 'di_3f',
+        effective_billable_cost_per_hour_dkk: 484.29,
+        overtime_multiplier: 1.5,
+        prefer_ok25_decomposition: true,
+      },
+      {
+        role_code: 'vvs_autoriseret',
+        role_name: 'Autoriseret VVS',
+        base_hourly_wage_dkk: 275,
+        trade_agreement: 'vvs',
+        effective_billable_cost_per_hour_dkk: 520,
+        overtime_multiplier: 1.75,
+        prefer_ok25_decomposition: true,
+      },
+    ],
+    fleetProfiles: [
+      {
+        vehicle_class: 'servicevogn_standard',
+        label: 'Servicevogn 3,5t',
+        fixed_dispatch_fee_dkk: 200,
+        variable_dkk_per_km: 4.8,
+        parking_toll_default_dkk: 0,
+      },
+    ],
+    subcontractors: overrides?.subcontractors ?? [],
+    templates: [
+      {
+        id: 'eeeeeeee-eeee-4eee-aeee-eeeeeeeeeeee',
+        catalog_item_id: 'proj-bath',
+        name: 'Badeværelse Audit Test',
+        trade_type: 'bathroom',
+        pricing_unit: 'm2',
+        default_scope_value: 6,
+        min_scope_value: 2.5,
+        max_scope_value: 45,
+        bom_material_rules: [{ canonical_category: 'bath_membrane', qty_base: 8, qty_per_unit: 3.5 }],
+        labor_rules: [
+          { role_code: 'murer_svend', hours_base: 24, hours_per_unit: 5.5, crew_size: 1 },
+          { role_code: 'vvs_autoriseret', hours_base: 12, hours_per_unit: 1.5, crew_size: 1 },
+        ],
+        fleet_rules: {
+          vehicle_class: 'servicevogn_standard',
+          trips_base: 10,
+          trips_per_unit: 1,
+          default_roundtrip_km: 30,
+        },
+        subcontractor_rules: overrides?.subcontractorRules ?? [],
+        curing_days_base: 10,
+        lead_time_days_base: 5,
+        inclusions_da: 'Standard.',
+        exclusions_da: 'Skjulte skader.',
+        risk_adders: [
+          {
+            key: 'hidden_moisture_rot',
+            label_da: 'Skjult fugt',
+            min_ex_vat_dkk: 18000,
+            max_ex_vat_dkk: 36000,
+            extra_days: 5,
+          },
+        ],
+        emergency_supported: false,
+        min_charge_ex_vat_dkk: 95000,
+        target_gross_margin_override: 0.3,
+      },
+    ],
+  });
+
+  // 1. NaN / Infinity inputs fall back to defaults instead of clamping to max_scope_value or poisoning
+  const baseline = computeUnitEconomicsQuote(makeLedger(), {
+    catalogItemId: 'proj-bath',
+    scopeValue: 6,
+  });
+  const nanQuote = computeUnitEconomicsQuote(makeLedger(), {
+    catalogItemId: 'proj-bath',
+    scopeValue: Number.NaN,
+    complexityFactor: Number.POSITIVE_INFINITY,
+    roundtripKm: Number.NaN,
+  });
+  assert.equal(nanQuote.scopeValue, 6);
+  assert.equal(nanQuote.economics.sellPriceIncVatMidDkk, baseline.economics.sellPriceIncVatMidDkk);
+  assert.ok(Number.isFinite(nanQuote.economics.sellPriceIncVatMidDkk));
+
+  // 2. Negative uncertainty_band_pct clamped to [0.02, 0.40] so min <= mid <= max
+  const bandQuote = computeUnitEconomicsQuote(makeLedger({ uncertaintyBandPct: -0.15 }), {
+    catalogItemId: 'proj-bath',
+    scopeValue: 6,
+  });
+  assert.ok(bandQuote.economics.sellPriceIncVatMinDkk <= bandQuote.economics.sellPriceIncVatMidDkk);
+  assert.ok(bandQuote.economics.sellPriceIncVatMidDkk <= bandQuote.economics.sellPriceIncVatMaxDkk);
+
+  // 3. billable_hours_per_day <= 0 falls back safely to 6.5 (no Infinity/NaN)
+  const zeroHoursQuote = computeUnitEconomicsQuote(makeLedger({ billableHoursPerDay: 0 }), {
+    catalogItemId: 'proj-bath',
+    scopeValue: 6,
+  });
+  assert.ok(Number.isFinite(zeroHoursQuote.duration.calendarDaysMin));
+  assert.ok(zeroHoursQuote.duration.calendarDaysMin >= 15);
+
+  // 4. Missing required ledger references throw instead of silently skipping & underquoting
+  assert.throws(
+    () => computeUnitEconomicsQuote(makeLedger({ materials: [] }), { catalogItemId: 'proj-bath', scopeValue: 6 }),
+    /Missing required supplier material/,
+  );
+  assert.throws(
+    () => computeUnitEconomicsQuote(makeLedger({ laborRoles: [] }), { catalogItemId: 'proj-bath', scopeValue: 6 }),
+    /Missing required labor role/,
+  );
+  assert.throws(
+    () =>
+      computeUnitEconomicsQuote(
+        makeLedger({ subcontractorRules: [{ rate_code: 'missing_sub', qty_base: 1, qty_per_unit: 0 }] }),
+        { catalogItemId: 'proj-bath', scopeValue: 6 },
+      ),
+    /Missing required subcontractor rate/,
+  );
+
+  // 5. Tier 1 structural_dry_rot suppresses overlapping template hidden_moisture_rot & worst-case includes both
+  const dryRotQuote = computeUnitEconomicsQuote(makeLedger(), {
+    catalogItemId: 'proj-bath',
+    scopeValue: 6,
+    propertyAgeYear: 1935,
+    buildingType: 'apartment',
+    workScopeType: 'wetroom_kitchen',
+    activeRiskKeys: ['hidden_moisture_rot', 'structural_dry_rot'],
+  });
+  const sec2Codes = dryRotQuote.structuredLedger!.triggeredComplianceAndLogistics.items.map((i) => i.code);
+  assert.ok(sec2Codes.includes('defect_structural_dry_rot'));
+  assert.ok(!sec2Codes.includes('template_risk_hidden_moisture_rot'));
+  assert.ok(
+    dryRotQuote.riskAndContingency.worstCaseIncVatMaxDkk >=
+      dryRotQuote.economics.sellPriceIncVatMaxDkk +
+        dryRotQuote.structuredLedger!.triggeredComplianceAndLogistics.incVatDkk.max +
+        dryRotQuote.riskAndContingency.contingencyMaxIncVatDkk,
+  );
+
+  // 6. OK25 live DB wiring & migration 0031 calibration checks
+  const trustedSrc = read('src/lib/db/trusted-records.ts');
+  assert.match(trustedSrc, /base_hourly_wage_dkk::float8/);
+  assert.match(trustedSrc, /prefer_ok25_decomposition/);
+  const quoteAssistantSrc = read('src/lib/quotes/quote-assistant.ts');
+  assert.match(quoteAssistantSrc, /recomputeLaborFromOk25:\s*true/);
+  const mig0031 = read('../db/migrations/0031_quoting_pricing_calibration.sql');
+  assert.match(mig0031, /STK-BAD-FLS/);
+  assert.match(mig0031, /callout-urgent/);
+  assert.match(mig0031, /proj-renovation/);
+
+  // 7. Phase 1: finishTier (budget/standard/premium), materialsSuppliedBy='customer', context wiring & migration 0032
+  const qBudget = computeUnitEconomicsQuote(makeLedger(), {
+    catalogItemId: 'proj-bath',
+    scopeValue: 6,
+    finishTier: 'budget',
+  });
+  const qPremium = computeUnitEconomicsQuote(makeLedger(), {
+    catalogItemId: 'proj-bath',
+    scopeValue: 6,
+    finishTier: 'premium',
+  });
+  const qCustomerMat = computeUnitEconomicsQuote(makeLedger(), {
+    catalogItemId: 'proj-bath',
+    scopeValue: 6,
+    materialsSuppliedBy: 'customer',
+  });
+  assert.ok(qBudget.costsExVatDkk.materials < baseline.costsExVatDkk.materials);
+  assert.ok(qPremium.costsExVatDkk.materials > baseline.costsExVatDkk.materials);
+  assert.equal(qCustomerMat.costsExVatDkk.materials, 0);
+  assert.equal(qCustomerMat.costsExVatDkk.labor, baseline.costsExVatDkk.labor);
+
+  const estimateRouteSrc = read('src/app/api/quote/estimate/route.ts');
+  assert.match(estimateRouteSrc, /propertyAgeYear/);
+  assert.match(estimateRouteSrc, /finishTier/);
+  assert.match(estimateRouteSrc, /materialsSuppliedBy/);
+  const chatRouteSrc = read('src/app/api/chat/[contactId]/route.ts');
+  assert.match(chatRouteSrc, /recomputeLaborFromOk25:\s*true/);
+  assert.match(chatRouteSrc, /materialsSuppliedBy/);
+  const mig0032 = read('../db/migrations/0032_room_refresh_templates.sql');
+  assert.match(mig0032, /proj-room/);
+  assert.match(mig0032, /proj-bath-refresh/);
+
+  // 8. Phase 2: DAWA address enrichment + RLS-scoped PATCH calibration endpoint & zero raw hex in CostLedgerPanel
+  assert.equal(parseDanishFloor('st'), 0);
+  assert.equal(parseDanishFloor('4'), 4);
+  const dawa = normalizeDawaAddressPayload({
+    adressebetegnelse: 'Bredgade 45, 3. th, 1260 København K',
+    etage: '3',
+    dør: 'th',
+    adgangsadresse: {
+      kommune: { navn: 'København' },
+      postnummer: { nr: '1260', navn: 'København K' },
+    },
+  });
+  assert.equal(dawa?.municipality, 'København');
+  assert.equal(dawa?.floorNumber, 3);
+  assert.equal(dawa?.buildingTypeHint, 'apartment');
+
+  const costDocsRoute = read('src/app/api/tenants/[tenantId]/cost-documents/route.ts');
+  assert.match(costDocsRoute, /export async function PATCH/);
+  assert.doesNotMatch(costDocsRoute, /adminSql/);
+  const panelSrc = read('src/components/portal/CostLedgerPanel.tsx');
+  assert.doesNotMatch(panelSrc, /#[0-9a-fA-F]{3,8}\b/);
+  assert.match(panelSrc, /update_profile/);
+
+  // 9. Client Kanban CRM + Personal AI Tenant-Actions with hard Agency Boundary Stop (zero adminSql)
+  const tenantActionsSrc = read('src/lib/copilot/tenant-actions.ts');
+  assert.doesNotMatch(tenantActionsSrc, /adminSql/);
+  assert.match(tenantActionsSrc, /withUser/);
+  assert.match(tenantActionsSrc, /boundary_refusal/);
+  assert.match(tenantActionsSrc, /agency\\s\+database/i);
+
+  const callerDirSrc = read('src/components/portal/CallerDirectory.tsx');
+  assert.doesNotMatch(callerDirSrc, /#[0-9a-fA-F]{3,8}\b/);
+  assert.doesNotMatch(callerDirSrc, /min-h-\[36px\]/);
+  assert.match(callerDirSrc, /moveCallerStageAction/);
+  assert.match(callerDirSrc, /onDrop=/);
+});
+
+test('Zen Mode regressions: 11 bug fixes, Acid Volt & Signal Vermilion themes, and RLS-scoped Agency AI Command Center', () => {
+  for (const rel of [
+    'src/app/(agency)/agency/page.tsx',
+    'src/components/agency/VoiceStudio.tsx',
+    'src/components/agency/HoursDigest.tsx',
+    'src/components/showcase/ShowcaseExperience.tsx',
+  ]) {
+    assert.doesNotMatch(read(rel), /bg-\[rgba\(/, `${rel} must not hardcode dark rgba backgrounds`);
+  }
+
+  assert.match(read('src/components/agency/VoiceStudio.tsx'), /useEffect\(\(\) => \{\s*return \(\) => \{\s*stream\?\.getTracks\(\)/);
+  assert.match(read('src/lib/quotes/quote-assistant.ts'), /try \{\s*const parsed = JSON\.parse\(catalogRaw\)/);
+  assert.match(read('src/lib/ai/inference.ts'), /The model returned malformed JSON/);
+  assert.match(read('src/app/api/recordings/[callId]/route.ts'), /export const dynamic = 'force-dynamic'/);
+  assert.match(read('src/app/(client)/portal/escalation-actions.ts'), /UUID_RE\.test\(escalationId\)/);
+  assert.match(read('src/app/(client)/portal/ai-actions.ts'), /hourNum > 23/);
+  assert.match(read('../agent-worker/services/dawa.py'), /async def async_lookup_danish_address_dawa/);
+
+  const cmdEngine = read('src/lib/agency/command-engine.ts');
+  const cmdRoute = read('src/app/api/agency/command/route.ts');
+  const cmdUi = read('src/components/agency/AgencyCommandCenter.tsx');
+  assert.doesNotMatch(cmdEngine, /adminSql/);
+  assert.doesNotMatch(cmdRoute, /adminSql/);
+  assert.match(cmdRoute, /apiRequireAgency/);
+  assert.match(cmdEngine, /tenant\.provision/);
+  assert.match(cmdEngine, /tenant\.broadcast_all_confirm/);
+  assert.doesNotMatch(cmdUi, /#[0-9a-fA-F]{3,8}\b/);
+  assert.match(read('src/app/(agency)/agency/layout.tsx'), /AgencyCommandCenter mode="modal"/);
+  assert.match(read('src/app/(agency)/agency/page.tsx'), /AgencyCommandCenter mode="inline"/);
+
+  const css = read('src/app/globals.css');
+  assert.match(css, /\[data-palette='volt'\]/);
+  assert.match(css, /\[data-palette='vermilion'\]/);
+  assert.match(read('src/lib/theme/ThemeContext.tsx'), /'volt'/);
+  assert.match(read('src/lib/theme/ThemeContext.tsx'), /'vermilion'/);
+  assert.match(read('src/components/theme/ThemeSwitcher.tsx'), /Acid Volt/);
+  assert.match(read('src/components/theme/ThemeSwitcher.tsx'), /Signal Vermilion/);
+});
+
+test('Loop 2-4 everyday agent behavior regressions: schema parity, Copilot DAY_LABELS/pipeline, chat resilience, and 13 Agency AI commands', () => {
+  const cmdEngine = read('src/lib/agency/command-engine.ts');
+  assert.doesNotMatch(cmdEngine, /feature_flags/);
+  assert.doesNotMatch(cmdEngine, /transfer_phone/);
+  assert.match(cmdEngine, /enabled_features/);
+  assert.match(cmdEngine, /transfer_target_phone/);
+  assert.match(cmdEngine, /tenant\.pause/);
+  assert.match(cmdEngine, /tenant\.update_greeting/);
+  assert.match(cmdEngine, /tenant\.append_prompt/);
+  assert.match(cmdEngine, /agency\.list_emergencies/);
+  assert.match(cmdEngine, /tenant\.create_demo_lead/);
+
+  const copilotEngine = read('src/lib/copilot/engine.ts');
+  assert.match(copilotEngine, /mon:\s*'mandag'/);
+  assert.match(copilotEngine, /Samlet pipeline:/);
+
+  const chatLib = read('src/lib/ai/customer-chat.ts');
+  assert.match(chatLib, /if \(!needed\) return null/);
+  assert.match(chatLib, /call 112/);
+
+  const chatRoute = read('src/app/api/chat/[contactId]/route.ts');
+  assert.match(chatRoute, /lookupDanishAddressDawa/);
+  assert.match(chatRoute, /burst pipe/);
+
+  const tenantActions = read('src/lib/copilot/tenant-actions.ts');
+  assert.match(tenantActions, /ignore\\s\+\(\?:all\\s\+\)\?previous/);
+});
+
+test('Quote formula audit, contractor explainer, and self-learning pricing lessons regressions', () => {
+  const mig0033 = read('../db/migrations/0033_quote_learning_lessons.sql');
+  assert.match(mig0033, /quote_pricing_lessons/);
+  assert.match(mig0033, /ENABLE ROW LEVEL SECURITY/);
+  assert.match(mig0033, /omni_app/);
+
+  const lessonsRoute = read('src/app/api/tenants/[tenantId]/quote-lessons/route.ts');
+  assert.doesNotMatch(lessonsRoute, /adminSql/);
+  assert.match(lessonsRoute, /apiRequireTenant/);
+  assert.match(lessonsRoute, /withUser/);
+
+  const tenantActions = read('src/lib/copilot/tenant-actions.ts');
+  assert.doesNotMatch(tenantActions, /adminSql/);
+  assert.match(tenantActions, /quote_explanation/);
+  assert.match(tenantActions, /quote_lesson_saved/);
+  assert.match(tenantActions, /quote_lessons_list/);
+
+  const explainedEn = buildContractorQuoteExplanation(
+    {
+      serviceName: 'Badeværelse',
+      catalogItemId: 'proj-bath',
+      scopeValue: 6,
+      pricingUnit: 'm2',
+      contactName: 'Mikkel',
+      materialsCostExVat: 15000,
+      laborCostExVat: 32000,
+      fleetCostExVat: 5000,
+      subcontractorsCostExVat: 0,
+      overheadCostExVat: 2600,
+      totalCogsExVat: 54600,
+      targetGrossMargin: 0.3,
+      projectedGrossProfitExVat: 40400,
+      sellExVatMid: 95000,
+      sellIncVatMin: 106875,
+      sellIncVatMid: 118750,
+      sellIncVatMax: 130625,
+      lessons: [
+        {
+          mistakeSummary: 'Forgot demolition disposal',
+          correctionRule: 'Add 6500 kr for demolition disposal',
+          adjustmentPct: 0.1,
+          fixedAdderExVatDkk: 6500,
+        },
+      ],
+    },
+    false,
+  );
+  assert.match(explainedEn, /Minimum charge floor applied/);
+  assert.match(explainedEn, /Learned Pricing Rules Applied/);
+  assert.match(explainedEn, /Add 6500 kr for demolition disposal/);
+
+  const explainedDa = buildContractorQuoteExplanation(
+    {
+      serviceName: 'Badeværelse',
+      materialsCostExVat: 15000,
+      laborCostExVat: 32000,
+      fleetCostExVat: 5000,
+      subcontractorsCostExVat: 0,
+      overheadCostExVat: 2600,
+      totalCogsExVat: 54600,
+      targetGrossMargin: 0.3,
+      projectedGrossProfitExVat: 23400,
+      sellExVatMid: 78000,
+      sellIncVatMin: 87750,
+      sellIncVatMid: 97500,
+      sellIncVatMax: 107250,
+    },
+    true,
+  );
+  assert.match(explainedDa, /Prisforklaring: Badeværelse/);
+  assert.match(explainedDa, /Forventet dækningsbidrag/);
+});

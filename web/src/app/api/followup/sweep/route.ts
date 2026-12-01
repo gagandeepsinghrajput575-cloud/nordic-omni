@@ -34,11 +34,13 @@ export async function POST(request: Request): Promise<Response> {
     const limitParam = url.searchParams.get('limit');
     const limit = limitParam ? Math.min(Math.max(1, parseInt(limitParam, 10) || 50), 200) : 50;
 
-    const processed = await sweepPendingFollowups(limit);
+    const claimed = await sweepPendingFollowups(limit);
     return NextResponse.json({
       ok: true,
-      processedCount: processed.length,
-      items: processed,
+      mode: 'claim_only',
+      claimedCount: claimed.length,
+      processedCount: claimed.length,
+      items: claimed,
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Sweep failed';

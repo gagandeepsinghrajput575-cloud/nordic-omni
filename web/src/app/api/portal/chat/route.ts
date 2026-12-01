@@ -12,6 +12,7 @@ import {
 } from '@/lib/db/client-chat';
 import { buildCopilotContext } from '@/lib/copilot/context';
 import { respondToClient, summariseDelegationAnswer } from '@/lib/copilot/engine';
+import { tryHandleTenantCopilotAction } from '@/lib/copilot/tenant-actions';
 import { listContactMedia } from '@/lib/db/queries';
 import { signMediaUploadToken } from '@/lib/media/tokens';
 
@@ -128,6 +129,42 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({ ok: true, message: clientMessage, replied: false, state });
   }
 
+  // Strictly tenant-scoped (RLS) file fetch, document edit, or pipeline move action
+  const tenantAction = await tryHandleTenantCopilotAction({
+    userId: session.userId,
+    tenantId,
+    contactId,
+    message: parsed.data.body,
+    isDanish: copilot.language === 'da-DK',
+  }).catch((err) => {
+    console.error('[portal-chat] tenant copilot action failed:', err);
+    return null;
+  });
+
+  if (tenantAction?.handled) {
+    const aiMessage = await recordPortalCopilotReply(
+      clientMessage.id,
+      session.userId,
+      tenantAction.replyBody,
+      tenantAction.attachments,
+      { intent: tenantAction.intent, needsAgencyInput: false },
+    );
+    return Response.json({
+      ok: true,
+      message: clientMessage,
+      reply: aiMessage,
+      replied: Boolean(aiMessage),
+      intent: tenantAction.intent,
+      needsAgencyInput: false,
+      stagedMutation: null,
+      delegationAnswered:
+        openDelegation && delegationSummary
+          ? { id: openDelegation.id, summary: delegationSummary }
+          : null,
+      state,
+    });
+  }
+
   // Build co-pilot attachments (signed photo links / project documents)
   const aiAttachments: Array<{ type: string; id: string; name: string; description: string; url: string }> = [];
   if (contactId) {
@@ -143,7 +180,9 @@ export async function POST(request: Request): Promise<Response> {
           url: `/api/media/file/${media.id}?token=${signedToken}`,
         });
       }
-    } catch {}
+    } catch (err) {
+      console.warn('[portal-chat] could not attach contact media:', err);
+    }
   }
 
   const reply = respondToClient(copilot, parsed.data.body);

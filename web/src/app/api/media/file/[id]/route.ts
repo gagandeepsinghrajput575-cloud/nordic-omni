@@ -59,15 +59,45 @@ export async function GET(
 
   try {
     const fileBuffer = await fs.readFile(resolvedPath);
+    const totalLength = fileBuffer.length;
+    const rangeHeader = request.headers.get('range');
+    const baseHeaders: Record<string, string> = {
+      'Content-Type': row.mime_type || 'image/jpeg',
+      'Accept-Ranges': 'bytes',
+      'Cache-Control': 'private, max-age=86400',
+      'Content-Disposition': `inline; filename="${row.file_name.replace(/["\r\n]/g, '')}"`,
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "default-src 'none'; sandbox",
+    };
+
+    if (rangeHeader && rangeHeader.startsWith('bytes=')) {
+      const [startRaw, endRaw] = rangeHeader.replace('bytes=', '').split('-');
+      const start = Number.parseInt(startRaw || '0', 10);
+      const end = endRaw ? Number.parseInt(endRaw, 10) : totalLength - 1;
+      if (
+        Number.isFinite(start) &&
+        Number.isFinite(end) &&
+        start >= 0 &&
+        end < totalLength &&
+        start <= end
+      ) {
+        const chunk = fileBuffer.subarray(start, end + 1);
+        return new Response(chunk, {
+          status: 206,
+          headers: {
+            ...baseHeaders,
+            'Content-Range': `bytes ${start}-${end}/${totalLength}`,
+            'Content-Length': chunk.length.toString(),
+          },
+        });
+      }
+    }
+
     return new Response(fileBuffer, {
       status: 200,
       headers: {
-        'Content-Type': row.mime_type || 'image/jpeg',
-        'Content-Length': fileBuffer.length.toString(),
-        'Cache-Control': 'private, max-age=86400',
-        'Content-Disposition': `inline; filename="${row.file_name.replace(/["\r\n]/g, '')}"`,
-        'X-Content-Type-Options': 'nosniff',
-        'Content-Security-Policy': "default-src 'none'; sandbox",
+        ...baseHeaders,
+        'Content-Length': totalLength.toString(),
       },
     });
   } catch {

@@ -13,6 +13,8 @@ import { SubmitButton } from '@/components/ui/SubmitButton';
 import { WorkspaceStudio } from '@/components/agency/WorkspaceStudio';
 import { WorkspaceControls } from '@/components/agency/WorkspaceControls';
 import { ClientAccessCard } from '@/components/agency/ClientAccessCard';
+import { ClientFeaturesCard } from '@/components/agency/ClientFeaturesCard';
+import { CallTransferControlPanel } from '@/components/agency/CallTransferControlPanel';
 import { TeamManager } from '@/components/agency/TeamManager';
 import { WebhookHub } from '@/components/agency/WebhookHub';
 import { AgencyHoursEditor, AgencyPricingEditor } from '@/components/agency/WorkspaceFactsEditor';
@@ -23,6 +25,13 @@ import { CalendarBookingPanel } from '@/components/agency/CalendarBookingPanel';
 import { generateServerSlots } from '@/lib/calendar/slots-server';
 import { AgencyClientChatPanel } from '@/components/agency/AgencyClientChatPanel';
 import { getChatState, listChatMessages, listDelegations } from '@/lib/db/client-chat';
+import {
+  DEFAULT_TRANSFER_CONDITIONS,
+  getTenantTelephonyConfig,
+  listCallTransfers,
+  listRealCallSessions,
+  listTelephonyNumbersDb,
+} from '@/lib/db/telephony';
 import { restoreAgentConfigForm } from './actions';
 
 export const dynamic = 'force-dynamic';
@@ -40,9 +49,9 @@ export default async function AgencyClientDetailPage({ params }: { params: Promi
     getLatestBrainBundle(session.userId, id), listWorkspaceMembers(session.userId, id), listWebhooks(session.userId, id),
   ]);
   const bookings = await generateServerSlots({ userId: session.userId, tenantId: id });
-  // The chat thread is read separately and tolerantly: a failure here must not
-  // take down the whole workspace page.
-  const [chatMessages, chatDelegations, chatState] = await Promise.all([
+  // Read chat & telephony state tolerantly so a missing optional migration
+  // never takes down the whole workspace page.
+  const [chatMessages, chatDelegations, chatState, telephonyConfig, availableNumbers, recentCalls, recentTransfers] = await Promise.all([
     listChatMessages(session.userId, id, { limit: 200 }).catch(() => []),
     listDelegations(session.userId, id).catch(() => []),
     getChatState(session.userId, id).catch(() => ({
@@ -51,7 +60,23 @@ export default async function AgencyClientDetailPage({ params }: { params: Promi
       pausedReason: null,
       updatedAt: new Date(0).toISOString(),
     })),
+    getTenantTelephonyConfig(session.userId, id).catch(() => null),
+    listTelephonyNumbersDb(session.userId).catch(() => []),
+    listRealCallSessions(session.userId, { tenantId: id, limit: 10 }).catch(() => []),
+    listCallTransfers(session.userId, id, 15).catch(() => []),
   ]);
+  const effectiveTelephony = telephonyConfig ?? {
+    tenantId: id,
+    status: tenant.status,
+    receptionMode: (tenant.reception_mode as 'voice_ai' | 'human_forward' | 'hybrid') || 'voice_ai',
+    telephonyMode: tenant.telephony_mode,
+    flynumberDid: tenant.flynumber_did,
+    ownerPhone: tenant.owner_phone,
+    transferEnabled: true,
+    transferTargetPhone: tenant.owner_phone,
+    transferConditions: DEFAULT_TRANSFER_CONDITIONS,
+    recordCalls: true,
+  };
   const isDanish = tenant.default_language === 'da-DK';
   const promptHistory = <Card>
     <CardHeader title="Prompt history" hint="Every save creates a reversible snapshot." action={<Badge tone="neutral"><History size={12} />{history.length}</Badge>} />
@@ -62,7 +87,8 @@ export default async function AgencyClientDetailPage({ params }: { params: Promi
     <PageHeader eyebrow="Client workspace" title={tenant.name} description={`/${tenant.slug} · ${isDanish ? 'Danish' : 'English'} reception · Full agency control`} actions={<><Link href={`/showcase/${tenant.slug}`} target="_blank" className="pill pill-accent flex items-center gap-1.5 text-[12px] font-medium"><Sparkles size={13} />Web Voice Showcase</Link><Badge tone={tenant.status === 'active' ? 'success' : 'warning'} dot>{tenant.status}</Badge><Link href="/agency/clients" className={buttonClass('ghost', 'sm')}><ArrowLeft size={13} />All clients</Link></>} />
     <StatGroup><Stat label="Callers" value={overview.contacts} hint="In this workspace" /><Stat label="Pipeline" value={dkk(overview.pipeline_dkk)} unit="DKK" hint="Estimated caller value" /><Stat label="Calls" value={overview.calls} hint="Recorded sessions" /><Stat label="Urgent escalations" value={overview.dire} tone={overview.dire > 0 ? 'danger' : 'default'} hint="Open emergency cases" /></StatGroup>
     <WorkspaceStudio panels={{
-      overview: <div className="space-y-5"><ClientAccessCard tenantName={tenant.name} tenantSlug={tenant.slug} memberEmails={members.map((m) => m.email)} /><WorkspaceControls tenantId={id} status={tenant.status} receptionMode={tenant.reception_mode} did={tenant.flynumber_did} /><Card><CardHeader title="Business identity" hint="Contact facts are shared with the client portal." /><dl className="grid gap-5 p-5 sm:grid-cols-2 xl:grid-cols-4">{[['Owner', tenant.owner_name], ['Owner phone', tenant.owner_phone], ['Owner email', tenant.owner_email], ['Assigned DID', tenant.flynumber_did ?? 'Browser calls only']].map(([label,value]) => <div key={label} className="min-w-0"><dt className="text-[12px] text-[var(--muted)]">{label}</dt><dd className="mt-1 break-words text-[13px] font-medium">{value || '—'}</dd></div>)}</dl><div className="border-t border-[var(--line)] p-5"><h3 className="mb-2 text-[13px] font-medium">Operational notice</h3><p className="text-[13px] text-[var(--text-secondary)]">{tenant.active_broadcast_message || 'No active notice.'}</p></div></Card><div className="notice notice-info"><Phone size={17} className="shrink-0" /><p className="text-[12px]">Carrier setup remains external: point the DID at your LiveKit SIP trunk and run the SIP provisioning script. Saving controls here does not purchase a number or claim a carrier connection.</p></div></div>,
+      overview: <div className="space-y-5"><ClientAccessCard tenantName={tenant.name} tenantSlug={tenant.slug} memberEmails={members.map((m) => m.email)} /><WorkspaceControls tenantId={id} status={tenant.status} receptionMode={tenant.reception_mode} did={tenant.flynumber_did} /><ClientFeaturesCard tenantId={id} initialFeatures={tenant.enabled_features} initialMasterOptOut={tenant.master_opt_out} initialAllowedEmails={tenant.allowed_sender_emails} /><Card><CardHeader title="Business identity" hint="Contact facts are shared with the client portal." /><dl className="grid gap-5 p-5 sm:grid-cols-2 xl:grid-cols-4">{[['Owner', tenant.owner_name], ['Owner phone', tenant.owner_phone], ['Owner email', tenant.owner_email], ['Assigned DID', tenant.flynumber_did ?? 'Browser calls only']].map(([label,value]) => <div key={label} className="min-w-0"><dt className="text-[12px] text-[var(--muted)]">{label}</dt><dd className="mt-1 break-words text-[13px] font-medium">{value || '—'}</dd></div>)}</dl><div className="border-t border-[var(--line)] p-5"><h3 className="mb-2 text-[13px] font-medium">Operational notice</h3><p className="text-[13px] text-[var(--text-secondary)]">{tenant.active_broadcast_message || 'No active notice.'}</p></div></Card><div className="notice notice-info"><Phone size={17} className="shrink-0" /><p className="text-[12px]">Carrier setup remains external: point the DID at your LiveKit SIP trunk and click Sync DID in the Call &amp; transfer tab. Saving controls here updates PostgreSQL routing immediately.</p></div></div>,
+      telephony: <CallTransferControlPanel tenantId={id} tenantName={tenant.name} config={effectiveTelephony} availableNumbers={availableNumbers} recentCalls={recentCalls} recentTransfers={recentTransfers} />,
       team: <TeamManager tenantId={id} members={members} />,
       hours: <AgencyHoursEditor tenantId={id} hours={tenant.business_hours ?? {}} />,
       calendar: (

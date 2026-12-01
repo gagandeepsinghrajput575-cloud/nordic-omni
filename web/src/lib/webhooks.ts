@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
 import http from 'node:http';
 import https from 'node:https';
@@ -107,12 +107,16 @@ export async function deliverPinnedWebhook({
   eventType,
   body,
   signature,
+  deliveryId = randomUUID(),
+  timestamp = Math.floor(Date.now() / 1000),
   timeoutMs = 7000,
 }: {
   target: PinnedTarget;
   eventType: string;
   body: string;
   signature: string;
+  deliveryId?: string;
+  timestamp?: number;
   timeoutMs?: number;
 }): Promise<DeliveryOutcome> {
   const { url, pinnedIp, family } = target;
@@ -142,6 +146,8 @@ export async function deliverPinnedWebhook({
           'Content-Length': Buffer.byteLength(body),
           'User-Agent': 'NORDIC-OMNI-Webhook/1.0',
           'X-OMNI-Event': eventType,
+          'X-OMNI-Delivery': deliveryId,
+          'X-OMNI-Timestamp': String(timestamp),
           'X-OMNI-Signature': signature,
         },
         ...(isHttps ? { servername: url.hostname } : {}),
@@ -390,18 +396,31 @@ export async function dispatchWebhookEvent(
   };
   const body = JSON.stringify(payload);
 
+  const RETRY_DELAYS_MS = [400, 1200];
+  const isTransient = (outcome: DeliveryOutcome): boolean =>
+    !outcome.success &&
+    (outcome.statusCode === null || outcome.statusCode === 429 || outcome.statusCode >= 500);
+
   await Promise.allSettled(
     targets.map(async (hook) => {
-      let outcome: DeliveryOutcome;
+      const deliveryId = randomUUID();
+      const timestamp = Math.floor(Date.now() / 1000);
+      let outcome: DeliveryOutcome = { statusCode: null, success: false, error: 'Delivery failed' };
       try {
         const target = await assertAndPinWebhookUrl(hook.url);
         const sig = signWebhookPayload(hook.signing_secret, body);
-        outcome = await deliverPinnedWebhook({
-          target,
-          eventType,
-          body,
-          signature: sig,
-        });
+        for (let attempt = 0; attempt <= RETRY_DELAYS_MS.length; attempt += 1) {
+          outcome = await deliverPinnedWebhook({
+            target,
+            eventType,
+            body,
+            signature: sig,
+            deliveryId,
+            timestamp,
+          });
+          if (!isTransient(outcome) || attempt === RETRY_DELAYS_MS.length) break;
+          await new Promise((r) => setTimeout(r, RETRY_DELAYS_MS[attempt]));
+        }
       } catch (err) {
         outcome = {
           statusCode: null,

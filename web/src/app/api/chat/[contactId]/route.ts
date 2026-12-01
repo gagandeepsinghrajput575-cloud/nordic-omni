@@ -7,11 +7,26 @@ import {
   mergeContactMemory,
   updateChatContactState,
 } from '@/lib/db/chat';
-import { recordChatEstimate, requestChatInspection } from '@/lib/db/trusted-records';
+import {
+  listRecentContactMediaInspectionsRecord,
+  recordChatEstimate,
+  requestChatInspection,
+} from '@/lib/db/trusted-records';
 import { dispatchWebhookEvent } from '@/lib/webhooks';
-import { generateChatTurn } from '@/lib/ai/customer-chat';
+import {
+  detectCustomerAcceptanceIntent,
+  ensureChatComplianceReply,
+  generateChatTurn,
+} from '@/lib/ai/customer-chat';
 import { recordEscalation, type EscalationReason } from '@/lib/ai/escalation';
 import { calculateEstimate } from '@/lib/estimation';
+import {
+  applyDanishVatOnce,
+  sanitizePublicEstimatePayload,
+  type PublicEstimatePayload,
+} from '@/lib/quotes/quote-compliance';
+import { lookupDanishAddressDawa } from '@/lib/quotes/dawa-address';
+import { tryCalculateTenantUnitEconomics } from '@/lib/quotes/unit-economics-engine';
 import { FixedWindowRateLimiter } from '@/lib/livekit/policy';
 
 import { getSession } from '@/lib/auth/session';
@@ -39,7 +54,9 @@ function deterministicEscalation(
   const emergency = [
     ...((policy.emergency_keywords as string[] | undefined) ?? []),
     ...((policy.emergencies as string[] | undefined) ?? []),
-    'brand', 'gaslæk', 'strømstød', 'kollaps', 'ulovlig', 'sikkerhedsrisiko',
+    'brand', 'gaslæk', 'lugter af gas', 'strømstød', 'kollaps', 'ulovlig', 'sikkerhedsrisiko',
+    'vandskade', 'sprunget rør', 'oversvømmelse', 'burst pipe', 'water damage', 'flooding',
+    'gas leak', 'smell gas', 'electric shock',
   ].map((value) => String(value).toLowerCase());
   if (emergency.some((keyword) => keyword.length > 2 && normalized.includes(keyword))) {
     return {
@@ -47,7 +64,7 @@ function deterministicEscalation(
       briefing: `Akut eller sikkerhedskritisk henvendelse: ${text.slice(0, 500)}`,
     };
   }
-  if (/(menneske|rigtig person|chef|ejer|tale med en person|human|real person|manager|owner)/i.test(text)) {
+  if (/(menneske|rigtig person|chef|ejer|tale med en person|ikke tale med en ai|ikke snakke med en ai|robot|chatbot|human|real person|manager|owner|stop acting like a bot)/i.test(text)) {
     return { reason: 'human_requested', briefing: `Kunden beder om en person: ${text.slice(0, 500)}` };
   }
   if (/(elendig|skandal|sur|vred|rasende|fucking|usmagelig|advokat|lawyer|sue|klage)/i.test(text)) {
@@ -110,25 +127,91 @@ export async function POST(
   }
 
   const history = await loadChatMessages(context.tenant.id, contactId, 12);
+  const hasPriorAiTurn = history.some((message) => message.sender === 'ai');
+  const isDanish = context.contact.preferred_language.startsWith('da');
+  const acceptanceIntent = detectCustomerAcceptanceIntent(text);
   const result = await generateChatTurn(context, history);
 
-  let estimateView: {
-    minimum: number;
-    maximum: number;
-    midpoint: number;
-    service: string;
-    squareMeters: number | null;
-    disclaimer: string;
-  } | null = null;
+  // An automated AI price indication or chat message can never transition to a closed/won agreement.
+  if (result.stage === 'closed_won') {
+    result.stage = 'qualified';
+  }
+
+  let estimateView: PublicEstimatePayload | null = null;
   let estimateId: string | null = null;
 
   if (result.estimate) {
     try {
-      const estimate = calculateEstimate(
-        context.tenant.pricing_catalog,
-        result.estimate.catalog_item_id,
-        result.estimate.square_meters,
-      );
+      const recentMedia = await listRecentContactMediaInspectionsRecord(context.tenant.id, contactId).catch(() => []);
+      const latestInspection = recentMedia[0]?.ai_inspection_json ?? null;
+      const needsDawa =
+        Boolean(result.estimate.followup_notes?.trim()) &&
+        (!result.estimate.municipality || result.estimate.floor_number == null || !result.estimate.building_type);
+      const dawa = needsDawa ? await lookupDanishAddressDawa(result.estimate.followup_notes) : null;
+      const resolvedMunicipality = result.estimate.municipality ?? dawa?.municipality ?? null;
+      const resolvedFloor = result.estimate.floor_number ?? dawa?.floorNumber ?? null;
+      const rawBuildingType = result.estimate.building_type ?? dawa?.buildingTypeHint ?? null;
+      const resolvedBuildingType: 'villa' | 'apartment' | 'unknown' | null =
+        rawBuildingType === 'apartment'
+          ? 'apartment'
+          : rawBuildingType === 'villa' || rawBuildingType === 'townhouse'
+            ? 'villa'
+            : rawBuildingType
+              ? 'unknown'
+              : null;
+      const chatAccess =
+        resolvedMunicipality != null ||
+        resolvedFloor != null ||
+        result.estimate.has_elevator != null
+          ? {
+              municipality: resolvedMunicipality,
+              floorNumber: resolvedFloor,
+              hasElevator: result.estimate.has_elevator ?? null,
+            }
+          : null;
+      const unitEconomics = await tryCalculateTenantUnitEconomics(context.tenant.id, {
+        catalogItemId: result.estimate.catalog_item_id,
+        scopeValue: result.estimate.square_meters ?? latestInspection?.estimated_scope_value ?? null,
+        isEmergency: Boolean(latestInspection?.active_emergency_detected),
+        propertyAgeYear: result.estimate.property_age_year ?? null,
+        buildingType: resolvedBuildingType,
+        workScopeType: result.estimate.work_scope_type ?? null,
+        finishTier: result.estimate.finish_tier ?? null,
+        materialsSuppliedBy: result.estimate.materials_supplied_by ?? null,
+        access: chatAccess,
+        videoInspection: latestInspection,
+        recomputeLaborFromOk25: true,
+      }).catch((err) => {
+        console.error('[chat] unit economics calculation failed; falling back to catalog:', err);
+        return null;
+      });
+
+      const estimate = unitEconomics
+        ? {
+            minimum: unitEconomics.economics.sellPriceIncVatMinDkk,
+            maximum: unitEconomics.economics.sellPriceIncVatMaxDkk,
+            midpoint: unitEconomics.economics.sellPriceIncVatMidDkk,
+            service: unitEconomics.serviceName,
+            squareMeters:
+              unitEconomics.pricingUnit === 'm2' || unitEconomics.pricingUnit === 'hour'
+                ? unitEconomics.scopeValue
+                : null,
+          }
+        : (() => {
+            const legacy = calculateEstimate(
+              context.tenant.pricing_catalog,
+              result.estimate!.catalog_item_id,
+              result.estimate!.square_meters,
+            );
+            return {
+              minimum: applyDanishVatOnce(legacy.minimum, legacy.vatIncluded),
+              maximum: applyDanishVatOnce(legacy.maximum, legacy.vatIncluded),
+              midpoint: applyDanishVatOnce(legacy.midpoint, legacy.vatIncluded),
+              service: legacy.service,
+              squareMeters: legacy.squareMeters,
+            };
+          })();
+
       estimateId = await recordChatEstimate({
         tenantId: context.tenant.id,
         contactId,
@@ -140,30 +223,45 @@ export async function POST(
         maximum: estimate.maximum,
         midpoint: estimate.midpoint,
         followupNotes: result.estimate.followup_notes,
+        unitEconomics,
       });
-      estimateView = {
-        minimum: estimate.minimum,
-        maximum: estimate.maximum,
-        midpoint: estimate.midpoint,
+
+      estimateView = sanitizePublicEstimatePayload({
         service: estimate.service,
         squareMeters: estimate.squareMeters,
-        disclaimer:
-          context.contact.preferred_language.startsWith('da')
-            ? 'Vejledende overslag, ikke et bindende tilbud. En besigtigelse giver den sikre pris.'
-            : 'A non-binding guide, not a fixed quote. An inspection gives the reliable price.',
-      };
-      if (
-        context.contact.preferred_language.startsWith('da') &&
-        !/ikke et bindende|vejledende/i.test(result.reply)
-      ) {
-        result.reply = `${result.reply} Det er et vejledende overslag, ikke et bindende tilbud.`;
-      }
+        minimumIncVatDkk: estimate.minimum,
+        maximumIncVatDkk: estimate.maximum,
+        midpointIncVatDkk: estimate.midpoint,
+        ...(unitEconomics
+          ? {
+              estimatedHoursMin: unitEconomics.duration.estimatedHoursMin,
+              estimatedHoursMax: unitEconomics.duration.estimatedHoursMax,
+              calendarDaysMin: unitEconomics.duration.calendarDaysMin,
+              calendarDaysMax: unitEconomics.duration.calendarDaysMax,
+              contingencyMinIncVatDkk: unitEconomics.riskAndContingency.contingencyMinIncVatDkk,
+              contingencyMaxIncVatDkk: unitEconomics.riskAndContingency.contingencyMaxIncVatDkk,
+              inclusionsDa: unitEconomics.riskAndContingency.inclusionsDa,
+              exclusionsDa: unitEconomics.riskAndContingency.exclusionsDa,
+            }
+          : {}),
+        language: isDanish ? 'da' : 'en',
+        basis: result.estimate.scope_details || estimate.service,
+      });
     } catch {
-      result.reply = context.contact.preferred_language.startsWith('da')
+      result.reply = isDanish
         ? 'Den opgave kan jeg ikke give en sikker pris på endnu. En kollega skal bekræfte den efter en kort snak om omfanget.'
         : 'I cannot give a reliable price for that yet. A colleague must confirm it after a short conversation about scope.';
     }
   }
+
+  result.reply = ensureChatComplianceReply({
+    reply: result.reply,
+    isDanish,
+    hasPriorAiTurn,
+    businessName: context.tenant.name,
+    templateA: estimateView?.templateA ?? null,
+    customerAcceptanceIntent: acceptanceIntent,
+  });
 
   let inspectionId: string | null = null;
   if (result.inspection_request) {
@@ -245,6 +343,8 @@ export async function POST(
     estimate: estimateView,
     inspection: inspectionId ? { recorded: true, confirmed: false } : null,
     escalation: escalationView,
+    aiDisclosed: true,
+    nonBindingOnly: true,
   });
 }
 

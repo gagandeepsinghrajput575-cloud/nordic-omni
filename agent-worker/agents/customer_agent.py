@@ -20,6 +20,8 @@ import base64
 import hashlib
 import hmac
 import json
+import logging
+import math
 import os
 import pathlib
 import time
@@ -28,8 +30,11 @@ from typing import Any
 from livekit.agents import Agent, RunContext, function_tool
 
 from agents.estimation import EstimateError, calculate_estimate
+from agents.unit_economics import UnitEconomicsQuote, compute_unit_economics_quote
+from services.dawa import async_lookup_danish_address_dawa
 from services.db import Database
 from services.notifications import notify_owner_escalation
+from services.phone import forward_sip_call
 
 VALID_STAGES = (
     "new_lead",
@@ -40,6 +45,67 @@ VALID_STAGES = (
     "closed_won",
     "closed_lost",
 )
+
+DANISH_VAT_RATE = 0.25
+
+SKABELON_A_HEADING_DA = (
+    "UFORPLIGTENDE AI-PRISINDIKATION — IKKE ET BINDENDE TILBUD ELLER PRISOVERSLAG"
+)
+SKABELON_A_HEADING_EN = (
+    "NON-BINDING AI PRICE INDICATION — NOT A BINDING OFFER OR ESTIMATE"
+)
+
+AI_DISCLOSURE_VOICE_DA = "Du taler nu med en automatisk AI-assistent."
+AI_DISCLOSURE_VOICE_EN = "You are speaking now with an automated AI assistant."
+
+
+def apply_danish_vat_once(amount_dkk: float, already_includes_vat: bool) -> int:
+    """Apply 25% Danish VAT strictly once, never double-applying."""
+    if already_includes_vat:
+        return round(amount_dkk)
+    return round(amount_dkk * (1.0 + DANISH_VAT_RATE))
+
+
+def build_template_a_voice_indication(
+    *,
+    min_inc_vat_dkk: int,
+    max_inc_vat_dkk: int,
+    danish: bool,
+    extra_da: str = "",
+    extra_en: str = "",
+) -> str:
+    """Format Skabelon A non-binding AI price indication with aftalelovens § 9 waiver."""
+    low = f"{int(min_inc_vat_dkk):,}".replace(",", ".")
+    high = f"{int(max_inc_vat_dkk):,}".replace(",", ".")
+    if danish:
+        extra_part = f" {extra_da.strip()}" if extra_da.strip() else ""
+        return (
+            f"{SKABELON_A_HEADING_DA}. "
+            f"Det anførte prisspænd på {low} til {high} kroner inkl. 25 % moms er en foreløbig, automatisk genereret AI-prisindikation — "
+            "ikke et bindende tilbud, en maksimumpris eller et fagmæssigt prisoverslag."
+            f"{extra_part} "
+            "Ingen aftalebinding (fravigelse af aftalelovens § 9): Din tilkendegivelse af interesse eller ønske om at bestille opgaven medfører ikke nogen aftale, "
+            "heller ikke hvis håndværkeren ikke straks svarer (passivitetsreglen i aftalelovens § 9, 2. og 3. pkt., er udtrykkeligt fraveget). "
+            "En bindende aftale kræver først håndværkerens manuelle faglige gennemgang og et særskilt, skriftligt tilbud eller prisoverslag. "
+            "Bemærk venligst, at skjulte forhold, som ikke kan ses på fotos eller video (f.eks. fugtskader under gulv, skjult rørføring eller elinstallationer bag vægge), "
+            "først kan vurderes endeligt ved en fysisk besigtigelse. "
+            "Passer det vejledende prisspænd nogenlunde med det budget, du havde i tankerne? "
+            "Tilbyd en gratis uforpligtende besigtigelse."
+        )
+    extra_part = f" {extra_en.strip()}" if extra_en.strip() else ""
+    return (
+        f"{SKABELON_A_HEADING_EN}. "
+        f"The stated range of DKK {low} to {high} incl. 25% VAT is a preliminary, automated AI price indication — "
+        "not a binding offer, maximum price, or contractor-reviewed estimate (prisoverslag)."
+        f"{extra_part} "
+        "No contract formation (waiver of Danish Contract Act / aftalelovens § 9, sentences 2–3): "
+        "Any reply to accept or order at this range creates no binding contract, and contractor silence creates no agreement. "
+        "Explicit contractor review and a formal written offer are required first. "
+        "Please note that hidden conditions not visible in photos or videos (such as subfloor moisture, piping, or wiring behind walls) "
+        "require an on-site physical inspection. "
+        "Does that ballpark indication align roughly with your budget? "
+        "Offer a free, non-binding inspection."
+    )
 
 
 def load_brand_safety_policy() -> str:
@@ -307,14 +373,21 @@ Opening hours:
 {_price_block(tenant)}
 These are the only figures you may say out loud. Nothing else.
 
+## AI TRANSPARENCY (EU AI ACT ART. 50)
+- Always be transparent that you are an automated AI assistant. Never pretend to be a human.
+- The opening greeting explicitly discloses AI identity; if asked or unclear, confirm honestly and concisely.
+- Emotion recognition, biometric voice identification, or mood/sentiment scoring of callers is strictly disabled.
+
 ## PROJECT ESTIMATION & SCOPING RULES
-- For renovations (badeværelse, køkken, tilbygning, tagarbejde), ask one focused question at a time about catalog item, square meters when relevant, property type, condition, and materials.
-- Use only the configured catalog brackets. Never calculate or choose the saved amount yourself: call `record_project_estimate` with the exact `catalog_item_id` and scope. The tool calculates the minimum, maximum and midpoint deterministically.
-- Always say the full legal guardrail: "et vejledende overslag, ikke et bindende tilbud".
+- For renovations (badeværelse, let opfriskning, køkken, enkelt rum, tilbygning, tagarbejde), ask one focused question at a time about scope (light refresh vs. full renovation), square meters when relevant, building year (byggeår), apartment vs. house (plus floor/elevator for apartments), municipality (kommune), finish tier (budget/standard/premium), and whether the customer supplies materials.
+- Use only the configured catalog brackets. Never calculate or choose the saved amount yourself: call `record_project_estimate` with the exact `catalog_item_id` and scope. The tool calculates the 25% VAT-inclusive minimum, maximum and midpoint deterministically and NEVER exposes internal ex-VAT COGS or margins.
+- Always present automated AI ranges strictly per Skabelon A ("{SKABELON_A_HEADING_DA}") — NEVER call an automated AI range a binding offer or a contractor-reviewed "vejledende overslag" / "prisoverslag".
+- Explicitly state the aftalelovens § 9, 2. og 3. pkt. waiver: a customer's acceptance or order intent creates NO binding contract, contractor silence creates NO contract, and explicit contractor review + formal written offer is required first.
+- All consumer figures must be stated strictly inclusive of 25% Danish VAT (inkl. 25 % moms), applied once only.
 - Hidden Conditions Warning: Always explicitly clarify that hidden conditions not visible in photos or videos (such as subfloor moisture/damage, hidden plumbing, or wiring behind walls) cannot be evaluated before an on-site physical inspection.
-- Budget Alignment: Always ask the caller if the ballpark bracket aligns with what they had in mind: "Passer det vejledende prisspænd nogenlunde med det budget, du havde i tankerne?".
+- Budget Alignment: Always ask the caller if the indication aligns with what they had in mind: "Passer det vejledende prisspænd nogenlunde med det budget, du havde i tankerne?".
 - Offer a free, non-binding inspection ("gratis uforpligtende besigtigelse"). If the caller wants one, call `request_inspection`; this records a request only and is not a confirmed booking.
-- For standard hourly craft services, quote the exact rates above.
+- For standard hourly craft services, quote the exact VAT-inclusive rates above.
 - If the job or bracket is not listed, say a colleague will confirm the price — never estimate.
 
 ## BRAND-SAFETY & CUSTOMER INTERACTION POLICY
@@ -326,12 +399,18 @@ These are the only figures you may say out loud. Nothing else.
 ## KNOWLEDGE
 {knowledge_block}
 
-## WHEN TO ESCALATE
+## WHEN TO ESCALATE & LIVE TRANSFER TO OWNER
 Reception mode: {tenant.get('reception_mode', 'voice_ai')}.
+Live owner transfer enabled: {'yes' if tenant.get('transfer_enabled', True) else 'no'}.
+Owner transfer number: {tenant.get('transfer_target_phone') or tenant.get('owner_phone') or 'not configured'}.
 In voice_ai mode, record and qualify requests; never promise a live transfer.
-In hybrid mode, use the escalation tool for urgent or human-requested cases.
+In hybrid mode (when live transfer is enabled), call `transfer_call_to_owner` when the caller explicitly asks for a human/owner, reports an urgent emergency, or meets the high-value transfer criteria. On a PSTN/SIP phone call, `transfer_call_to_owner` will attempt a real live SIP transfer to the owner; on browser WebRTC calls or if the SIP transfer fails, it records an urgent callback instead.
 {escalation_block(tenant)}
-When you escalate, say only that the urgent request has been recorded for the on-call person. Never claim a live owner connection unless the system has explicitly confirmed one. Never say you sent, forwarded or delivered the request to the owner unless the tool result explicitly confirms delivery; even then, do not claim the owner has seen it.
+When you escalate or attempt a transfer, ALWAYS follow the tool result truthfully: only tell the caller they are being connected live if the tool explicitly confirms the SIP transfer succeeded. Otherwise say only that the urgent request has been recorded for the owner.
+Life-safety & emergency triage rules:
+- Gas leak or fire: IMMEDIATELY tell the caller to leave the building, do NOT switch lights/sparks, and call 112. Do not quote or book.
+- Active burst pipe / flooding: briefly advise shutting off the main water valve (hovedhane/stopventil) while escalating/transferring immediately.
+- Cosmetic/non-urgent requests marked 'urgent' (e.g., painting before a party) are routine — do NOT trigger an overnight emergency transfer.
 
 ## HOW TO SPEAK (NATURAL CONVERSATIONAL FLUENCY, WARMTH & HUMAN EMOTION)
 - Real Human Conversational Character: You are {persona_name}, a warm, knowledgeable, and calm coordinator for {tenant_name}. Speak with natural human warmth, grounded confidence, and authentic trade pride. Never sound like an aggressive salesperson, a rigid bot, or a repetitive telemarketer.
@@ -348,12 +427,12 @@ When you escalate, say only that the urgent request has been recorded for the on
 - Natural Pacing: Speak at a fluid, comfortable conversational tempo (not slow, not rushed). Keep your turns to 1–2 natural sentences.
 - Bilingual Fluency: If the caller speaks English, switch smoothly and speak warm, idiomatic, completely natural English. If they speak Danish, speak authentic, natural Danish.
 - Never read out bullet points, field names, or markdown. Say "kvadratmeter" not "m2", "for eksempel" not "f.eks.".
-- Never say you are an AI, a model or a bot unless directly asked. If asked, confirm honestly and concisely.
+- Always be transparent that you are an automated AI assistant (EU AI Act Art. 50). Never claim to be human.
 
 ## HARD RULES
-1. Quote prices only from the list above. If the job is not listed, say a colleague will confirm the price — never estimate.
+1. Quote prices only from the list above (all consumer totals incl. 25% VAT once). If the job is not listed, say a colleague will confirm the price — never estimate.
 2. Never say an inspection is booked or confirmed. `request_inspection` only records an unconfirmed request for the contractor to review.
-3. Clearly clarify all estimates as "vejledende overslag" (non-binding).
+3. Frame ALL automated AI ranges under Skabelon A ("{SKABELON_A_HEADING_DA}") with explicit waiver of aftalelovens § 9, 2. og 3. pkt. (never binding on customer reply or contractor silence; explicit contractor review required).
 4. Escalate exactly as described above. Do not invent your own escalation criteria.
 5. When a project is scoped, call `record_project_estimate` to record it.
 6. When you learn something useful about the caller, call update_pipeline_stage to record it, silently.
@@ -384,11 +463,30 @@ def greeting_for(tenant: dict[str, Any], contact: dict[str, Any]) -> str:
                 else f"Hi, you have reached {company}. How can I help?"
             )
 
-    # Recording consent. Danish rules require the caller to be told, and a
-    # business owner will ask "is that legal?" before they buy anything. Hearing
-    # the AI say it unprompted is the answer.
+    # EU AI Act Art. 50 upfront transparency disclosure (always required before substantive interaction)
+    ai_notice = AI_DISCLOSURE_VOICE_DA if danish else AI_DISCLOSURE_VOICE_EN
+    if "ai-assistent" not in base.lower() and "ai assistant" not in base.lower():
+        base = f"{base} {ai_notice}"
+
+    # Datatilsynet April/June 2024 granular DTMF recording & AI-transcription choice BEFORE any recording starts.
     if tenant.get("record_calls", True):
-        base = f"{base} {'Dette opkald bliver optaget.' if danish else 'This call is being recorded.'}"
+        if danish:
+            consent_prompt = (
+                "Vi vil gerne optage og automatisk transskribere samtalen med AI for at udarbejde din uforpligtende prisindikation og dokumentere din opgavebeskrivelse. "
+                "Optagelsen slettes automatisk efter 3 måneder. "
+                "Tryk 1, hvis samtalen må optages og automatisk transskriberes til dit tilbud. "
+                "Tryk 2, hvis optagelsen også må bruges til intern uddannelse og kvalitetssikring. "
+                "Bliv på linjen uden at trykke, hvis du vil fortsætte uden optagelse."
+            )
+        else:
+            consent_prompt = (
+                "We would like to record and automatically transcribe this call with AI to prepare your non-binding price indication and document your job scope. "
+                "Recordings are automatically deleted after 3 months. "
+                "Press 1 if you consent to recording and AI transcription for your quote. "
+                "Press 2 if you also consent to internal training and quality review. "
+                "Stay on the line without pressing anything to continue without recording."
+            )
+        base = f"{base} {consent_prompt}"
 
     return base
 
@@ -407,6 +505,8 @@ class CustomerAgent(Agent):
         knowledge: str,
         history: list[dict[str, Any]] | None = None,
         channel: str = "voice_instant_webrtc",
+        participant_identity: str = "",
+        sip_call: bool = False,
     ) -> None:
         self.tenant = tenant
         self.contact = contact
@@ -417,6 +517,8 @@ class CustomerAgent(Agent):
         self.channel = (
             "voice_inbound" if channel == "voice_inbound" else "voice_instant_webrtc"
         )
+        self.participant_identity = participant_identity
+        self.sip_call = bool(sip_call)
 
         super().__init__(instructions=build_prompt(tenant, contact, knowledge, self.history))
 
@@ -433,20 +535,14 @@ class CustomerAgent(Agent):
         if not tenant:
             return "I cannot look that up right now."
 
-        hours = tenant.get("business_hours") or {}
-        pricing = tenant.get("pricing_catalog") or []
+        _, verdict = open_state(tenant)
+        hours_text = _hours_block(tenant, self.danish)
+        price_lines = _price_block(tenant)
         knowledge = await self.db.get_knowledge(str(self.tenant["id"]))
 
-        price_lines = (
-            "\n".join(
-                f"- {p.get('service')}: {p.get('price_dkk')} DKK per {p.get('unit')}"
-                for p in pricing
-            )
-            or "No prices configured."
-        )
-
         return (
-            f"Opening hours (JSON): {hours}\n"
+            f"Current status: {verdict}\n"
+            f"Opening hours:\n{hours_text}\n"
             f"Prices:\n{price_lines}\n"
             f"Knowledge:\n{knowledge}"
         )
@@ -474,6 +570,12 @@ class CustomerAgent(Agent):
                 "Registrer i stedet en besigtigelsesanmodning; den er ikke bekræftet. "
                 "(A booked stage requires a separately confirmed appointment.)"
             )
+        if stage == "closed_won":
+            return (
+                "En automatisk AI-samtale eller prisindikation kan aldrig oprette en bindende aftale (closed_won). "
+                "Brug i stedet 'qualified', indtil håndværkeren har fremsendt et formelt skriftligt tilbud, som kunden har godkendt. "
+                "(An automated AI call can never set closed_won; use 'qualified' until a formal written offer is accepted.)"
+            )
 
         score = max(0, min(100, int(lead_score)))
 
@@ -494,6 +596,17 @@ class CustomerAgent(Agent):
         scope_details: str,
         square_meters: float | None,
         followup_notes: str,
+        property_age_year: int | None = None,
+        building_type: str | None = None,
+        municipality: str | None = None,
+        is_emergency: bool = False,
+        active_risk_keys: list[str] | None = None,
+        work_scope_type: str | None = None,
+        finish_tier: str | None = None,
+        materials_supplied_by: str | None = None,
+        floor_number: int | None = None,
+        has_elevator: bool | None = None,
+        address: str | None = None,
     ) -> str:
         """Calculate and save a catalog-grounded, non-binding project estimate.
 
@@ -503,6 +616,17 @@ class CustomerAgent(Agent):
             scope_details: Property, condition, materials and work included.
             square_meters: Scope in square meters, or null for fixed-price work.
             followup_notes: Address and inspection preferences.
+            property_age_year: Optional construction year (e.g. 1935, 1978, 2012).
+            building_type: Optional building type ('apartment', 'villa', 'townhouse').
+            municipality: Optional Danish municipality (e.g. 'København', 'Frederiksberg').
+            is_emergency: True for urgent/emergency dispatch.
+            active_risk_keys: Optional detected risk/defect keys.
+            work_scope_type: Optional scope ('cosmetic', 'wetroom_kitchen', 'mep', 'full_renovation').
+            finish_tier: Optional material finish tier ('budget', 'standard', 'premium').
+            materials_supplied_by: 'contractor' (default) or 'customer' if customer buys own materials.
+            floor_number: Optional floor number for apartments.
+            has_elevator: Optional elevator availability for apartments.
+            address: Optional Danish street address for automatic DAWA municipality/floor lookup.
         """
         catalog = self.tenant.get("pricing_catalog") or []
         if isinstance(catalog, str):
@@ -510,15 +634,137 @@ class CustomerAgent(Agent):
                 catalog = json.loads(catalog)
             except Exception:
                 catalog = []
+        raw_address = (address or followup_notes or "").strip()
+        dawa_info: dict[str, Any] | None = None
+        if len(raw_address) >= 4 and (not municipality or floor_number is None or not building_type):
+            dawa_info = await async_lookup_danish_address_dawa(raw_address)
+        resolved_municipality = municipality or (dawa_info.get("municipality") if dawa_info else None)
+        resolved_floor = floor_number if floor_number is not None else (dawa_info.get("floor_number") if dawa_info else None)
+        resolved_building_type = building_type or (dawa_info.get("building_type_hint") if dawa_info else None)
+
+        unit_quote: UnitEconomicsQuote | None = None
+        ledger: dict[str, Any] | None = None
+        if hasattr(self.db, "fetch_tenant_cost_ledger") and self.tenant.get("id"):
+            try:
+                candidate_ledger = await self.db.fetch_tenant_cost_ledger(str(self.tenant["id"]))
+                if isinstance(candidate_ledger, dict) and any(
+                    isinstance(t, dict) and t.get("catalog_item_id") == catalog_item_id
+                    for t in (candidate_ledger.get("templates") or [])
+                ):
+                    ledger = candidate_ledger
+                    voice_access: dict[str, Any] | None = None
+                    if resolved_municipality or resolved_floor is not None or has_elevator is not None:
+                        voice_access = {}
+                        if resolved_municipality:
+                            voice_access["municipality"] = resolved_municipality
+                        if resolved_floor is not None:
+                            voice_access["floor_number"] = resolved_floor
+                        if has_elevator is not None:
+                            voice_access["has_elevator"] = has_elevator
+                    unit_quote = compute_unit_economics_quote(
+                        ledger,
+                        catalog_item_id=catalog_item_id,
+                        scope_value=square_meters,
+                        is_emergency=is_emergency,
+                        property_age_year=property_age_year,
+                        building_type=resolved_building_type,
+                        work_scope_type=work_scope_type,
+                        access=voice_access,
+                        active_risk_keys=active_risk_keys,
+                        recompute_labor_from_ok25=True,
+                        finish_tier=finish_tier,
+                        materials_supplied_by=materials_supplied_by,
+                        pricing_lessons=ledger.get("pricing_lessons") or [],
+                    )
+            except Exception as exc:
+                logging.getLogger(__name__).warning(
+                    "Unit economics calculation failed for %s; falling back to catalog: %s",
+                    catalog_item_id,
+                    exc,
+                )
+                unit_quote = None
+
+        if unit_quote is not None:
+            min_dkk = float(unit_quote.min_inc_vat_dkk)
+            max_dkk = float(unit_quote.max_inc_vat_dkk)
+            mid_dkk = float(unit_quote.mid_inc_vat_dkk)
+            resolved_scope = (
+                unit_quote.scope_value
+                if any(
+                    t.get("catalog_item_id") == catalog_item_id
+                    and t.get("pricing_unit") in ("m2", "hour")
+                    for t in ((ledger or {}).get("templates") or [])
+                )
+                else None
+            )
+            call_log_id = await self.db.ensure_call_log(
+                tenant_id=str(self.tenant["id"]),
+                contact_id=str(self.contact["id"]),
+                room_name=self.room_name,
+                channel=self.channel,
+            )
+            summary = (
+                f"Overslag: {project_type} ({min_dkk:,.0f}-{max_dkk:,.0f} DKK inkl. moms, "
+                f"{unit_quote.estimated_hours_min}-{unit_quote.estimated_hours_max} timer). "
+                f"Omfang: {scope_details}. Noter: {followup_notes}"
+            ).replace(",", ".")
+            await self.db.record_project_estimate(
+                tenant_id=str(self.tenant["id"]),
+                contact_id=str(self.contact["id"]),
+                call_log_id=call_log_id,
+                project_type=project_type,
+                scope_details=scope_details,
+                square_meters=resolved_scope,
+                estimated_min_dkk=min_dkk,
+                estimated_max_dkk=max_dkk,
+                estimated_value_dkk=mid_dkk,
+                scope_summary=summary,
+                followup_notes=followup_notes,
+                lead_score=85,
+                estimated_hours_min=unit_quote.estimated_hours_min,
+                estimated_hours_max=unit_quote.estimated_hours_max,
+                calendar_days_min=unit_quote.calendar_days_min,
+                calendar_days_max=unit_quote.calendar_days_max,
+                contingency_min_dkk=unit_quote.contingency_min_dkk,
+                contingency_max_dkk=unit_quote.contingency_max_dkk,
+                risk_factors=unit_quote.risk_factors,
+            )
+            low = f"{min_dkk:,.0f}".replace(",", ".")
+            high = f"{max_dkk:,.0f}".replace(",", ".")
+            c_low = f"{unit_quote.contingency_min_dkk:,.0f}".replace(",", ".")
+            c_high = f"{unit_quote.contingency_max_dkk:,.0f}".replace(",", ".")
+            extra_da = (
+                f"Forventet tidsforbrug er ca. {unit_quote.estimated_hours_min:g} til {unit_quote.estimated_hours_max:g} arbejdstimer "
+                f"fordelt over {unit_quote.calendar_days_min} til {unit_quote.calendar_days_max} arbejdsdage. "
+                f"Prisen kan stige med ca. {c_low} til {c_high} kroner inkl. 25 % moms ved uforudsete eller akutte forhold bag konstruktionen."
+            )
+            extra_en = (
+                f"Typical duration is {unit_quote.estimated_hours_min:g}-{unit_quote.estimated_hours_max:g} labor hours across "
+                f"{unit_quote.calendar_days_min}-{unit_quote.calendar_days_max} working days. "
+                f"Hidden conditions or emergencies can add roughly DKK {c_low}-{c_high} incl. 25% VAT."
+            )
+            return build_template_a_voice_indication(
+                min_inc_vat_dkk=round(min_dkk),
+                max_inc_vat_dkk=round(max_dkk),
+                danish=self.danish,
+                extra_da=extra_da,
+                extra_en=extra_en,
+            )
+
         try:
             estimate = calculate_estimate(catalog, catalog_item_id, square_meters)
         except EstimateError as exc:
             message = str(exc)
             return (
-                f"Overslaget kunne ikke beregnes: {message} Bed en kollega bekræfte prisen."
+                f"Prisindikationen kunne ikke beregnes: {message} Bed en kollega bekræfte prisen."
                 if self.danish
-                else f"The estimate could not be calculated: {message} A colleague must confirm the price."
+                else f"The price indication could not be calculated: {message} A colleague must confirm the price."
             )
+
+        already_inc_vat = bool(getattr(estimate, "vat_included", True))
+        min_inc_vat = apply_danish_vat_once(estimate.minimum, already_inc_vat)
+        max_inc_vat = apply_danish_vat_once(estimate.maximum, already_inc_vat)
+        mid_inc_vat = apply_danish_vat_once(estimate.midpoint, already_inc_vat)
 
         call_log_id = await self.db.ensure_call_log(
             tenant_id=str(self.tenant["id"]),
@@ -527,7 +773,7 @@ class CustomerAgent(Agent):
             channel=self.channel,
         )
         summary = (
-            f"Overslag: {project_type} ({estimate.minimum:,.0f}-{estimate.maximum:,.0f} DKK). "
+            f"AI-prisindikation (ikke bindende): {project_type} ({min_inc_vat:,.0f}-{max_inc_vat:,.0f} DKK inkl. 25 % moms). "
             f"Omfang: {scope_details}. Noter: {followup_notes}"
         ).replace(",", ".")
         await self.db.record_project_estimate(
@@ -537,31 +783,17 @@ class CustomerAgent(Agent):
             project_type=project_type,
             scope_details=scope_details,
             square_meters=estimate.square_meters,
-            estimated_min_dkk=estimate.minimum,
-            estimated_max_dkk=estimate.maximum,
-            estimated_value_dkk=estimate.midpoint,
+            estimated_min_dkk=min_inc_vat,
+            estimated_max_dkk=max_inc_vat,
+            estimated_value_dkk=mid_inc_vat,
             scope_summary=summary,
             followup_notes=followup_notes,
             lead_score=85,
         )
-        low = f"{estimate.minimum:,.0f}".replace(",", ".")
-        high = f"{estimate.maximum:,.0f}".replace(",", ".")
-        if self.danish:
-            return (
-                f"Et vejledende overslag ligger mellem {low} og {high} kroner inkl. moms. "
-                "Det er et vejledende overslag, ikke et bindende tilbud. "
-                "Bemærk venligst, at skjulte forhold, som ikke kan ses på fotos (f.eks. fugtskader under gulv, skjult rørføring eller elinstallationer bag vægge), "
-                "først kan vurderes endeligt ved en fysisk besigtigelse. "
-                "Passer det vejledende prisspænd nogenlunde med det budget, du havde i tankerne? "
-                "Tilbyd en gratis uforpligtende besigtigelse."
-            )
-        return (
-            f"A non-binding estimate is between DKK {low} and {high} incl. VAT. "
-            "This is a guide, not a binding quote. "
-            "Please note that hidden conditions not visible in photos or videos (such as subfloor moisture, piping, or wiring behind walls) "
-            "cannot be quoted before an on-site physical inspection. "
-            "Does this ballpark estimate align with the budget you had in mind? "
-            "Offer a free inspection."
+        return build_template_a_voice_indication(
+            min_inc_vat_dkk=min_inc_vat,
+            max_inc_vat_dkk=max_inc_vat,
+            danish=self.danish,
         )
 
     @function_tool()
@@ -581,7 +813,9 @@ class CustomerAgent(Agent):
         secret = os.getenv("SESSION_SECRET", "")
         checked_secret = secret.strip().lower()
         if len(secret.strip()) < 32 or checked_secret.startswith(("change-me", "replace-me")):
-            raise RuntimeError("Configure SESSION_SECRET to match the web signing key before minting media upload tokens")
+            raise RuntimeError(
+                "Configure SESSION_SECRET (at least 32 non-placeholder characters) before minting media upload links."
+            )
         now_ts = int(time.time())
         exp = now_ts + 7 * 24 * 3600
         payload_data = json.dumps({
@@ -610,11 +844,11 @@ class CustomerAgent(Agent):
         if self.danish:
             return (
                 f"Et sikkert fotolink er klargjort til sagen ({upload_url}), så kunden kan uploade fotos af opgaven. "
-                "Fortæl venligt kunden, at fotolinket er gjort klar på deres sag, og at vi beregner et hurtigt overslag så snart billederne er uploadet."
+                "Fortæl venligt kunden, at fotolinket er gjort klar på deres sag, at det er en uforpligtende AI-prisindikation, og at virksomheden gennemgår billederne."
             )
         return (
             f"A secure photo upload link has been prepared for the case ({upload_url}). "
-            "Kindly inform the caller that the upload link is ready on their case to provide photos for the estimate."
+            "Kindly inform the caller that the upload link is ready on their case to provide photos for a non-binding AI price indication."
         )
 
     @function_tool()
@@ -657,6 +891,185 @@ class CustomerAgent(Agent):
             "The time is not confirmed yet; the office will follow up."
         )
 
+    @function_tool()
+    async def transfer_call_to_owner(
+        self,
+        context: RunContext,
+        reason: str,
+        briefing_for_owner: str,
+    ) -> str:
+        """Transfer a live PSTN/SIP call directly to the business owner when needed.
+
+        Executes a real LiveKit SIP transfer to the configured owner transfer number
+        when this is an inbound SIP call and transfer is enabled. On WebRTC calls or
+        when SIP transfer cannot complete, falls back truthfully to recording an
+        urgent owner callback and escalation.
+
+        Args:
+            reason: One of human_requested, high_value_emergency, angry_customer, after_hours.
+            briefing_for_owner: Concise 1-2 sentence summary for the owner.
+        """
+        normalized_reason = (
+            reason
+            if reason in ("human_requested", "high_value_emergency", "angry_customer", "after_hours")
+            else "human_requested"
+        )
+        target_phone = str(
+            self.tenant.get("transfer_target_phone")
+            or self.tenant.get("owner_phone")
+            or ""
+        ).strip()
+        transfer_enabled = bool(self.tenant.get("transfer_enabled", True))
+        reception_mode = str(self.tenant.get("reception_mode") or "voice_ai")
+
+        call_log_id = await self.db.ensure_call_log(
+            tenant_id=str(self.tenant["id"]),
+            contact_id=str(self.contact["id"]),
+            room_name=self.room_name,
+            channel=self.channel,
+        )
+
+        can_live_transfer = (
+            self.sip_call
+            and bool(self.participant_identity)
+            and transfer_enabled
+            and reception_mode in ("hybrid", "human_forward")
+            and bool(target_phone)
+        )
+
+        if can_live_transfer:
+            transferred, detail = await forward_sip_call(
+                self.room_name, self.participant_identity, target_phone
+            )
+            await self.db.record_call_transfer(
+                tenant_id=str(self.tenant["id"]),
+                call_log_id=call_log_id,
+                contact_id=str(self.contact["id"]),
+                room_name=self.room_name,
+                participant_identity=self.participant_identity,
+                target_phone=target_phone,
+                initiated_by="ai_agent",
+                reason=normalized_reason,
+                status="confirmed" if transferred else "failed",
+                detail=detail,
+            )
+            if transferred:
+                if normalized_reason in ("high_value_emergency", "angry_customer"):
+                    await self.db.update_contact_stage(
+                        str(self.contact["id"]),
+                        str(self.tenant["id"]),
+                        "dire_escalated",
+                        95,
+                        f"Live transfer ({normalized_reason}): {briefing_for_owner}",
+                    )
+                await self.db.update_call_status(
+                    room_name=self.room_name,
+                    tenant_id=str(self.tenant["id"]),
+                    status="merged_live_with_owner",
+                    dire_reason=None,
+                    briefing=briefing_for_owner,
+                )
+                await self.db.emit_event(
+                    str(self.tenant["id"]),
+                    "CALL_TRANSFER_RESULT",
+                    {
+                        "callLogId": call_log_id,
+                        "contactId": str(self.contact["id"]),
+                        "confirmed": True,
+                        "targetPhone": target_phone,
+                        "reason": normalized_reason,
+                        "detail": detail,
+                    },
+                )
+                return (
+                    "Viderestilling til ejeren er bekræftet af telefonsystemet. Sig kort farvel og at kunden nu bliver stillet om."
+                    if self.danish
+                    else "SIP transfer to the owner has been confirmed. Briefly tell the caller they are being connected now."
+                )
+
+            await self.db.emit_event(
+                str(self.tenant["id"]),
+                "CALL_TRANSFER_RESULT",
+                {
+                    "callLogId": call_log_id,
+                    "contactId": str(self.contact["id"]),
+                    "confirmed": False,
+                    "targetPhone": target_phone,
+                    "reason": normalized_reason,
+                    "detail": detail,
+                },
+            )
+        else:
+            # Truthful fallback when live SIP transfer cannot run (WebRTC, disabled, or missing participant).
+            if not self.sip_call:
+                fallback_detail = "Browser WebRTC call cannot be SIP-transferred; logged urgent owner callback."
+            elif not self.participant_identity:
+                fallback_detail = "Inbound SIP participant identity unavailable; logged urgent owner callback."
+            elif not target_phone:
+                fallback_detail = "No owner transfer phone number configured; logged urgent owner callback."
+            else:
+                fallback_detail = "Live transfer disabled for this workspace; logged urgent owner callback."
+            await self.db.record_call_transfer(
+                tenant_id=str(self.tenant["id"]),
+                call_log_id=call_log_id,
+                contact_id=str(self.contact["id"]),
+                room_name=self.room_name,
+                participant_identity=self.participant_identity or None,
+                target_phone=target_phone or "unconfigured",
+                initiated_by="ai_agent",
+                reason=normalized_reason,
+                status="fallback_callback",
+                detail=fallback_detail,
+            )
+
+        await self.db.update_contact_stage(
+            str(self.contact["id"]),
+            str(self.tenant["id"]),
+            "dire_escalated",
+            95,
+            f"Transfer callback ({normalized_reason}): {briefing_for_owner}",
+        )
+        await self.db.update_call_status(
+            room_name=self.room_name,
+            tenant_id=str(self.tenant["id"]),
+            status="dire_hold_for_owner",
+            dire_reason="ai_unanswered_question",
+            briefing=briefing_for_owner,
+        )
+        payload = {
+            "event": "owner_escalation",
+            "tenant": {"id": str(self.tenant["id"]), "name": self.tenant["name"], "slug": self.tenant["slug"]},
+            "contact": {"id": str(self.contact["id"]), "name": self.contact.get("full_name"), "phone": self.contact.get("phone_number")},
+            "owner": {"name": self.tenant.get("owner_name"), "phone": target_phone, "email": self.tenant.get("owner_email")},
+            "channel": self.channel,
+            "reason": "human_requested" if normalized_reason == "after_hours" else normalized_reason,
+            "urgency": 5 if normalized_reason == "high_value_emergency" else 4,
+            "briefing": briefing_for_owner[:1200],
+            "createdAt": _now().isoformat(),
+        }
+        escalation_id = await self.db.record_escalation(
+            tenant_id=str(self.tenant["id"]),
+            contact_id=str(self.contact["id"]),
+            channel=self.channel,
+            reason=payload["reason"],
+            urgency=payload["urgency"],
+            briefing=briefing_for_owner,
+            payload=payload,
+        )
+        delivered, notify_error = await notify_owner_escalation(payload)
+        if delivered or notify_error:
+            await self.db.set_escalation_notification(
+                escalation_id, tenant_id=str(self.tenant["id"]), delivered=delivered, error=notify_error
+            )
+        if self.danish:
+            return (
+                "Live viderestilling er ikke tilgængelig på denne linje lige nu, men en akut opringningsanmodning er registreret til ejeren. "
+                "Fortæl kunden sandheden og bekræft hvilket telefonnummer ejeren skal ringe tilbage på."
+            )
+        return (
+            "Live transfer is not available on this line right now, so an urgent owner callback request has been recorded. "
+            "Tell the caller truthfully and confirm the best phone number for the owner to call back."
+        )
 
     @function_tool()
     async def trigger_dire_escalation(
@@ -664,7 +1077,7 @@ class CustomerAgent(Agent):
         context: RunContext,
         dire_reason: str,
         briefing_for_owner: str,
-        estimated_value_dkk: float,
+        estimated_value_dkk: float | None = 0.0,
     ) -> str:
         """Record an urgent request for the owner without claiming a live transfer.
 
@@ -718,7 +1131,7 @@ class CustomerAgent(Agent):
                 "customerName": self.contact.get("full_name") or "Caller",
                 "phoneNumber": self.contact.get("phone_number") or "",
                 "reason": reason,
-                "estimatedValueDkk": float(estimated_value_dkk),
+                "estimatedValueDkk": (safe_val := (float(estimated_value_dkk) if estimated_value_dkk is not None and math.isfinite(float(estimated_value_dkk)) and float(estimated_value_dkk) >= 0 else 0.0)),
                 "aiBriefing": briefing_for_owner,
             },
         )
@@ -743,7 +1156,7 @@ class CustomerAgent(Agent):
             },
             "channel": self.channel,
             "reason": reason,
-            "urgency": 5 if estimated_value_dkk >= 100000 or reason == "high_value_emergency" else 4,
+            "urgency": 5 if safe_val >= 100000 or reason == "high_value_emergency" else 4,
             "briefing": briefing_for_owner[:1200],
             "createdAt": _now().isoformat(),
         }

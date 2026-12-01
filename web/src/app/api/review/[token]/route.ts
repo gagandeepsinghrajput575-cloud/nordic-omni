@@ -1,6 +1,10 @@
 import { NextResponse } from 'next/server';
 import { verifyReviewToken } from '@/lib/review/tokens';
-import { getTenantReviewInfoRecord, recordGoogleReviewSubmission } from '@/lib/db/trusted-records';
+import {
+  getCompletedServiceJobForReviewRecord,
+  getTenantReviewInfoRecord,
+  recordNeutralReviewSubmission,
+} from '@/lib/db/trusted-records';
 import { jsonError, readJson } from '@/lib/api-utils';
 import { z } from 'zod';
 
@@ -15,6 +19,21 @@ const ReviewSubmissionSchema = z.object({
   platform: z.enum(['web', 'whatsapp', 'meta', 'instagram']).optional().default('web'),
 });
 
+function buildReviewDisclosures(businessName: string, ownerName: string, jobTitle: string) {
+  return {
+    contractorName: businessName,
+    sender: ownerName ? `${businessName} (${ownerName})` : businessName,
+    purpose: `Neutral indsamling af kundeoplevelse efter afsluttet opgave: ${jobTitle}`,
+    publicationLocation:
+      'Din vurdering gemmes internt hos virksomheden til kvalitetssikring. Hvis du vælger også at skrive en offentlig anmeldelse på Google, offentliggøres den dér under din egen Google-profil.',
+    publicCustomerDetails:
+      'Internt registreres vurdering og kommentar til din sag. På Google vises kun det navn og den tekst, du selv vælger at offentliggøre på Google.',
+    verificationDistinction:
+      'Intern verificering sker ved kontrol af en afsluttet opgave i vores system (completed_service_job). Offentlige Google-anmeldelser administreres og verificeres selvstændigt af Google.',
+    incentivePolicy: 'Der gives ingen belønning, rabat eller modydelse for anmeldelser uanset vurdering.',
+  };
+}
+
 export async function GET(
   _request: Request,
   { params }: { params: Promise<{ token: string }> },
@@ -25,24 +44,51 @@ export async function GET(
     return jsonError('Invalid or expired review link', 403);
   }
 
-  const { tenantId, contactId } = verified;
-  if (!canUseCustomerLink(await getSession(), tenantId)) return jsonError('Forbidden', 403);
+  const { tenantId, contactId, jobId } = verified;
+  if (!jobId) {
+    return jsonError('Invalid or legacy review link: missing completed job reference', 403);
+  }
+  if (!canUseCustomerLink(await getSession(), tenantId)) {
+    return jsonError('Forbidden', 403);
+  }
 
-  const { tenant, contact } = (await getTenantReviewInfoRecord(tenantId, contactId)) as unknown as {
+  const [reviewCheck, reviewInfo] = await Promise.all([
+    getCompletedServiceJobForReviewRecord(tenantId, contactId, jobId),
+    getTenantReviewInfoRecord(tenantId, contactId),
+  ]);
+
+  const { tenant, contact } = reviewInfo as unknown as {
     tenant: { name: string; owner_name: string; google_review_url: string | null } | null;
     contact: { full_name: string | null } | null;
   };
 
-  if (!tenant || !contact) {
-    return jsonError('Tenant not found', 404);
+  if (!tenant || !contact || !reviewCheck.contactExists) {
+    return jsonError('Tenant or contact not found', 404);
   }
+  if (reviewCheck.optedOut) {
+    return jsonError('Customer has opted out of review invitations', 409);
+  }
+  if (!reviewCheck.job) {
+    return jsonError('Review link requires a completed service job', 403);
+  }
+
+  const googleReviewUrl = tenant.google_review_url?.trim() || null;
 
   return NextResponse.json({
     ok: true,
     businessName: tenant.name,
     ownerName: tenant.owner_name,
-    customerName: contact?.full_name || '',
-    googleReviewUrl: tenant.google_review_url || `https://search.google.com/local/writereview?placeid=${encodeURIComponent(tenant.name)}`,
+    customerName: contact.full_name || '',
+    jobId: reviewCheck.job.id,
+    jobTitle: reviewCheck.job.title,
+    completedAt: reviewCheck.job.completed_at,
+    googleReviewUrl,
+    verification: {
+      isVerifiedExperience: true,
+      verificationMethod: 'completed_service_job',
+      googleReviewIndependent: true,
+    },
+    disclosures: buildReviewDisclosures(tenant.name, tenant.owner_name, reviewCheck.job.title),
   });
 }
 
@@ -56,8 +102,13 @@ export async function POST(
     return jsonError('Invalid or expired review link', 403);
   }
 
-  const { tenantId, contactId } = verified;
-  if (!canUseCustomerLink(await getSession(), tenantId)) return jsonError('Forbidden', 403);
+  const { tenantId, contactId, jobId } = verified;
+  if (!jobId) {
+    return jsonError('Invalid or legacy review link: missing completed job reference', 403);
+  }
+  if (!canUseCustomerLink(await getSession(), tenantId)) {
+    return jsonError('Forbidden', 403);
+  }
 
   const parsed = ReviewSubmissionSchema.safeParse(await readJson(request));
   if (!parsed.success) {
@@ -66,43 +117,58 @@ export async function POST(
 
   const { rating, feedbackText, platform } = parsed.data;
 
-  const { tenant, contact } = (await getTenantReviewInfoRecord(tenantId, contactId)) as unknown as {
+  const [reviewCheck, reviewInfo] = await Promise.all([
+    getCompletedServiceJobForReviewRecord(tenantId, contactId, jobId),
+    getTenantReviewInfoRecord(tenantId, contactId),
+  ]);
+
+  const { tenant, contact } = reviewInfo as unknown as {
     tenant: { name: string; owner_name: string; google_review_url: string | null } | null;
     contact: { full_name: string | null } | null;
   };
 
-  if (!tenant || !contact) {
-    return jsonError('Tenant not found', 404);
+  if (!tenant || !contact || !reviewCheck.contactExists) {
+    return jsonError('Tenant or contact not found', 404);
+  }
+  if (reviewCheck.optedOut) {
+    return jsonError('Customer has opted out of review invitations', 409);
+  }
+  if (!reviewCheck.job) {
+    return jsonError('Review submission requires a completed service job', 403);
   }
 
-  const googleUrl = tenant.google_review_url || `https://search.google.com/local/writereview?placeid=${encodeURIComponent(tenant.name)}`;
-  const isSatisfied = rating >= 2.8;
-  const status = isSatisfied ? 'redirected_to_google' : 'internal_feedback';
+  const googleUrl = tenant.google_review_url?.trim() || null;
 
-  // Persist review in PostgreSQL via trusted record handler
-  await recordGoogleReviewSubmission({
-    tenantId,
-    contactId,
-    rating,
-    feedbackText,
-    status,
-    platform,
-  });
-
-  if (!isSatisfied) {
-    return NextResponse.json({
-      ok: true,
-      status: 'internal_feedback',
-      message: 'Mange tak for din ærlige feedback. Din besked er sendt direkte til ledelsen, så vi kan rette op på fejlen med det samme.',
-      // To strictly comply with Danish Markedsføringsloven and Google anti-gating policies,
-      // provide optional link if caller still wishes to view public Google page
-      googleUrl,
+  try {
+    await recordNeutralReviewSubmission({
+      tenantId,
+      contactId,
+      jobId: reviewCheck.job.id,
+      rating,
+      feedbackText,
+      platform,
+      isVerifiedExperience: true,
+      verificationMethod: 'completed_service_job',
+      googleLinkOffered: Boolean(googleUrl),
     });
+  } catch (err: unknown) {
+    const code = (err as { code?: string } | null)?.code;
+    if (code === '23505' || (err instanceof Error && err.name === 'DuplicateReviewError')) {
+      return jsonError('Anmeldelse er allerede indsendt for denne opgave', 409);
+    }
+    throw err;
   }
 
+  // VAL-REVIEW-002: Identical neutral response shape & optional Google link across all ratings 1..5.
   return NextResponse.json({
     ok: true,
-    status: 'redirected_to_google',
+    status: 'submitted_neutral',
+    message: 'Tak for din tilbagemelding. Din vurdering er registreret.',
     googleUrl,
+    verification: {
+      isVerifiedExperience: true,
+      verificationMethod: 'completed_service_job',
+      googleReviewIndependent: true,
+    },
   });
 }

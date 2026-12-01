@@ -2,6 +2,12 @@ import "server-only";
 
 import type { Workspace } from "@/db/schema";
 import { createOpenAICompatibleClient, type OpenAICompatibleClient } from "@/lib/ai/openai-client";
+import {
+  DEFAULT_INFERENCE_MODEL,
+  DEFAULT_INFERENCE_URL,
+  inferenceToken,
+  isLiveKitInferenceConfigured,
+} from "@/lib/ai/inference";
 import type { ProviderStatus } from "@/lib/types";
 
 export interface ResolvedProvider extends ProviderStatus {
@@ -89,6 +95,18 @@ export function resolveProvider(workspace: Workspace): ResolvedProvider {
     };
   }
 
+  if (isLiveKitInferenceConfigured()) {
+    return {
+      configured: true,
+      label: "LiveKit Inference Gateway",
+      baseURL: DEFAULT_INFERENCE_URL,
+      model: DEFAULT_INFERENCE_MODEL,
+      source: "environment",
+      apiKeyHint: "lk-jwt••••",
+      apiKey: "",
+    };
+  }
+
   return {
     configured: false,
     label: "Nordic-Omni local brain",
@@ -98,6 +116,27 @@ export function resolveProvider(workspace: Workspace): ResolvedProvider {
     apiKeyHint: "not set",
     apiKey: "",
   };
+}
+
+export async function resolveProviderAsync(workspace: Workspace): Promise<ResolvedProvider> {
+  const resolved = resolveProvider(workspace);
+  if (resolved.configured && !resolved.apiKey && resolved.baseURL === DEFAULT_INFERENCE_URL) {
+    try {
+      const token = await inferenceToken();
+      return { ...resolved, apiKey: token };
+    } catch {
+      return {
+        configured: false,
+        label: "Nordic-Omni local brain",
+        baseURL: "",
+        model: "grounded-receptionist-v1",
+        source: "none",
+        apiKeyHint: "not set",
+        apiKey: "",
+      };
+    }
+  }
+  return resolved;
 }
 
 export function providerClient(provider: ResolvedProvider): OpenAICompatibleClient {

@@ -300,7 +300,7 @@ export function HoursDigest({
               </div>
               <Pill tone={openState.isOpen ? "live" : "warn"}>{openState.isOpen ? "Open" : "Closed"}</Pill>
             </div>
-            <div className="mt-4 rounded-lg border border-[var(--border-subtle)] bg-[rgba(8,9,12,0.5)] p-3">
+            <div className="mt-4 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-3">
               <p className="label mb-1.5">Hourly digest preview</p>
               <p className="text-[12px] leading-relaxed text-[var(--text-secondary)]">
                 {digest.totalCalls} calls and {digest.newLeads} new leads in the last 24 hours.

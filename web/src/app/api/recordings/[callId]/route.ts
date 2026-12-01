@@ -8,6 +8,8 @@ import {
   resolveRecordingFile,
 } from '@/lib/recordings';
 
+export const dynamic = 'force-dynamic';
+
 const PRIVATE_HEADERS = { 'Cache-Control': 'private, no-store' };
 
 function notFound(): Response {

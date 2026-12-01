@@ -6,6 +6,7 @@ import { AppShell, type NavItem } from '@/components/shell/AppShell';
 import { Badge } from '@/components/ui/core';
 import { getServerLocale } from '@/lib/i18n/server';
 import { getDictionary } from '@/lib/i18n/locale';
+import { filterClientNavigation, type FeatureKey } from '@/lib/features/provisioning';
 
 export default async function ClientLayout({ children }: { children: React.ReactNode }) {
   const session = await requireUser();
@@ -19,12 +20,13 @@ export default async function ClientLayout({ children }: { children: React.React
   const locale = await getServerLocale(tenantDefault);
   const dict = getDictionary(locale);
 
-  const nav: NavItem[] = [
+  const allNav: Array<NavItem & { featureKey?: FeatureKey }> = [
     { href: '/portal', label: dict.portalNav.overview, icon: 'dashboard', exact: true },
-    { href: '/portal/leads', label: dict.portalNav.callers, icon: 'users' },
-    { href: '/portal/chat', label: dict.portalNav.messages, icon: 'messages' },
-    { href: '/portal/settings', label: dict.portalNav.settings, icon: 'settings' },
+    { href: '/portal/leads', label: dict.portalNav.callers, icon: 'users', featureKey: 'leads_crm' },
+    { href: '/portal/chat', label: dict.portalNav.messages, icon: 'messages', featureKey: 'chatbot' },
+    { href: '/portal/settings', label: dict.portalNav.settings, icon: 'settings', featureKey: 'settings' },
   ];
+  const nav: NavItem[] = filterClientNavigation(allNav, tenant);
 
   return (
     <AppShell

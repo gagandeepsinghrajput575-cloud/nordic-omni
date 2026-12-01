@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { adminSql } from '@/lib/db/client';
 import { FixedWindowRateLimiter } from '@/lib/livekit/policy';
@@ -156,14 +157,22 @@ async function claimDelivery(deliveryId: string, action: string, keyPrefix: stri
 export async function POST(request: NextRequest): Promise<NextResponse> {
   const now = Date.now();
 
-  // 1. Rate limit. Keyed on the credential when known, else on the peer address,
+  // 1. Rate limit. Keyed on the credential when known, else on the normalized peer IP,
   //    so one noisy integration cannot starve another.
   const claimed = readBearer(request.headers.get('authorization'));
-  const limiterKey = claimed
-    ? `key:${claimed.slice(0, 16)}`
-    : `ip:${request.headers.get('x-forwarded-for') ?? 'unknown'}`;
+  const peerIp =
+    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+    request.headers.get('x-real-ip') ||
+    'unknown';
+  const limiterKey = claimed ? `key:${claimed.slice(0, 16)}` : `ip:${peerIp}`;
   if (!limiter.allow(limiterKey, now)) {
     return failure(429, 'rate_limited', 'Too many requests. Try again shortly.');
+  }
+
+  const MAX_BODY_BYTES = 262_144; // 256 KB hard cap against payload-flood DoS
+  const declaredLen = Number(request.headers.get('content-length') ?? '0');
+  if (Number.isFinite(declaredLen) && declaredLen > MAX_BODY_BYTES) {
+    return failure(413, 'invalid_payload', 'Request body exceeds 256 KB limit.');
   }
 
   // The raw body must be read once and verified byte-for-byte.
@@ -172,6 +181,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     rawBody = await request.text();
   } catch {
     return failure(400, 'invalid_payload', 'The request body could not be read.');
+  }
+  if (Buffer.byteLength(rawBody, 'utf8') > MAX_BODY_BYTES) {
+    return failure(413, 'invalid_payload', 'Request body exceeds 256 KB limit.');
   }
 
   // 2. Authenticate.
@@ -228,9 +240,15 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const action = parsed.data.action;
 
   // 4. Replay protection for HMAC callers: a signed delivery id may be used once
-  //    inside the timestamp window.
+  //    inside the timestamp window. If X-OMNI-Delivery is omitted, derive a
+  //    deterministic fingerprint from key, timestamp, and raw body so identical
+  //    requests still trigger 409 replay instead of bypassing deduplication.
   if (signerKeyId) {
-    const deliveryId = readDeliveryId(request.headers.get('x-omni-delivery')) ?? newDeliveryId();
+    const headerDeliveryId = readDeliveryId(request.headers.get('x-omni-delivery'));
+    const ts = request.headers.get('x-omni-timestamp') ?? '';
+    const deliveryId =
+      headerDeliveryId ??
+      `hmac_${signerKeyId}_${createHash('sha256').update(`${ts}.${rawBody}`).digest('hex').slice(0, 32)}`;
     const fresh = await claimDelivery(deliveryId, action, signerKeyId).catch(() => false);
     if (!fresh) {
       return failure(409, 'replay', 'This delivery id has already been processed.', action, deliveryId);

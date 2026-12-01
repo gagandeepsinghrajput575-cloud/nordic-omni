@@ -11,6 +11,8 @@ import { CallPanel } from '@/components/call/CallPanel';
 import { AiCopilotBar } from '@/components/portal/AiCopilotBar';
 import { STAGES } from '@/lib/pipeline';
 import { resolveEscalationAction } from './escalation-actions';
+import { getServerLocale } from '@/lib/i18n/server';
+import { isFeatureEnabled } from '@/lib/features/provisioning';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Overview' };
@@ -29,17 +31,21 @@ export default async function PortalOverviewPage() {
     getTenantFacts(session.userId, tenantId), listContacts(session.userId, tenantId, 200), listOpenEscalations(session.userId, tenantId, 5),
   ]);
   if (!tenant) redirect('/no-access');
-  const isDanish = tenant.default_language === 'da-DK';
+  const locale = await getServerLocale(tenant.default_language === 'da-DK' ? 'da' : 'en');
+  const isDanish = locale === 'da';
   const t = (da: string, en: string) => isDanish ? da : en;
+  const showLeads = isFeatureEnabled(tenant, 'leads_crm');
+  const showChatbot = isFeatureEnabled(tenant, 'chatbot');
+  const showCaller = isFeatureEnabled(tenant, 'ai_caller');
   const byStage = new Map<string, number>();
   for (const contact of all) byStage.set(contact.pipeline_stage, (byStage.get(contact.pipeline_stage) ?? 0) + 1);
   const maxStage = Math.max(1, ...Array.from(byStage.values()));
 
   return (
     <div className="space-y-7">
-      <PageHeader eyebrow={t('Dit arbejdsrum', 'Your workspace')} title={tenant.name} description={t('Et samlet overblik over kunder, samtaler og de sager, der kræver din opmærksomhed.', 'Your callers, conversations and the things that need your attention. All in one place.')} actions={<Link href="/portal/leads/new" className={buttonClass('primary')}><Plus size={15} />{t('Ny kunde', 'New caller')}</Link>} />
-      <AiCopilotBar isDanish={isDanish} />
-      {overview.dire > 0 ? <div className="notice notice-danger items-center"><AlertTriangle size={17} className="mt-0.5 shrink-0" aria-hidden /><p className="flex-1 text-[13px] font-medium">{overview.dire} {overview.dire === 1 ? t('akut sag kræver din opmærksomhed', 'emergency case needs your attention') : t('akutte sager kræver din opmærksomhed', 'emergency cases need your attention')}.</p><Link href="/portal/leads" className={buttonClass('ghost', 'sm', 'text-[var(--danger)]')}>{t('Se kunder', 'Review')}<ArrowRight size={13} /></Link></div> : null}
+      <PageHeader eyebrow={t('Dit arbejdsrum', 'Your workspace')} title={tenant.name} description={t('Et samlet overblik over kunder, samtaler og de sager, der kræver din opmærksomhed.', 'Your callers, conversations and the things that need your attention. All in one place.')} actions={showLeads ? <Link href="/portal/leads/new" className={buttonClass('primary')}><Plus size={15} />{t('Ny kunde', 'New caller')}</Link> : undefined} />
+      {showChatbot ? <AiCopilotBar isDanish={isDanish} /> : null}
+      {overview.dire > 0 && showLeads ? <div className="notice notice-danger items-center"><AlertTriangle size={17} className="mt-0.5 shrink-0" aria-hidden /><p className="flex-1 text-[13px] font-medium">{overview.dire} {overview.dire === 1 ? t('akut sag kræver din opmærksomhed', 'emergency case needs your attention') : t('akutte sager kræver din opmærksomhed', 'emergency cases need your attention')}.</p><Link href="/portal/leads" className={buttonClass('ghost', 'sm', 'text-[var(--danger)]')}>{t('Se kunder', 'Review')}<ArrowRight size={13} /></Link></div> : null}
       {escalations.length > 0 ? (
         <Card>
           <CardHeader title={t('Kræver opfølgning', 'Needs follow-up')} hint={t('Kunder hvor assistenten har bedt om en person eller markeret en risiko.', 'Customers where the assistant requested a person or flagged a risk.')} action={<Badge tone="danger">{escalations.length} {t('sager', 'open')}</Badge>} />
@@ -66,15 +72,19 @@ export default async function PortalOverviewPage() {
           })}</div>
           <p className="border-t border-[var(--line)] px-5 py-3 text-[11px] text-[var(--muted)]">{all.length >= 200 ? t('Baseret på de 200 senest opdaterede kunder.', 'Based on the 200 most recently updated callers.') : t('Baseret på alle kunder i arbejdsrummet.', 'Based on every caller in this workspace.')}</p>
         </Card>
-        <Card className="flex flex-col">
-          <CardHeader title={t('Prøv receptionisten', 'Try the receptionist')} hint={t('Oplev et opkald, som kunden ville gøre.', 'Experience a call the way a customer would.')} action={<Badge tone="neutral">WebRTC</Badge>} />
-          <div className="flex flex-1 flex-col justify-center p-5">{recent.length > 0 ? <CallPanel tenantId={tenant.id} tenantSlug={tenant.slug} contactId={recent[0].id} contactName={recent[0].full_name ?? 'Caller'} isDanish={isDanish} /> : <EmptyState compact icon={<Phone size={20} />} title={t('Klar til den første prøve', 'Ready for a first test')} description={t('Opret en kunde for at prøve AI-receptionisten i browseren.', 'Add a caller to try the AI receptionist in your browser.')} action={<Link href="/portal/leads/new" className={buttonClass('secondary', 'sm')}><Plus size={13} />{t('Opret kunde', 'Create caller')}</Link>} />}</div>
-        </Card>
+        {showCaller ? (
+          <Card className="flex flex-col">
+            <CardHeader title={t('Prøv receptionisten', 'Try the receptionist')} hint={t('Oplev et opkald, som kunden ville gøre.', 'Experience a call the way a customer would.')} action={<Badge tone="neutral">WebRTC</Badge>} />
+            <div className="flex flex-1 flex-col justify-center p-5">{recent.length > 0 ? <CallPanel tenantId={tenant.id} tenantSlug={tenant.slug} contactId={recent[0].id} contactName={recent[0].full_name ?? 'Caller'} isDanish={isDanish} /> : showLeads ? <EmptyState compact icon={<Phone size={20} />} title={t('Klar til den første prøve', 'Ready for a first test')} description={t('Opret en kunde for at prøve AI-receptionisten i browseren.', 'Add a caller to try the AI receptionist in your browser.')} action={<Link href="/portal/leads/new" className={buttonClass('secondary', 'sm')}><Plus size={13} />{t('Opret kunde', 'Create caller')}</Link>} /> : <EmptyState compact icon={<Phone size={20} />} title={t('Ingen kontakter klar', 'No callers yet')} description={t('Kontakt dit bureau for at aktivere prøvekald.', 'Contact your agency to enable test callers.')} />}</div>
+          </Card>
+        ) : null}
       </div>
-      <section>
-        <SectionTitle action={<Link href="/portal/leads" className={buttonClass('ghost', 'sm')}>{t('Alle kunder', 'All callers')}<ArrowRight size={13} /></Link>}>{t('Seneste kunder', 'Recent callers')}</SectionTitle>
-        <Card className="overflow-hidden">{recent.length === 0 ? <EmptyState icon={<Users size={20} />} title={t('Ingen kunder endnu', 'No callers yet')} description={t('Opret din første kunde for at se pipelinen og prøve AI’en.', 'Create your first caller to see the pipeline and try the AI.')} action={<Link href="/portal/leads/new" className={buttonClass('primary', 'sm')}><Plus size={14} />{t('Opret kunde', 'Create caller')}</Link>} /> : <ul className="divide-y divide-[var(--line)]">{recent.map((contact) => <li key={contact.id}><Link href={`/portal/leads/${contact.id}`} className="list-link"><Avatar name={contact.full_name} size={36} /><div className="min-w-0 flex-1"><p className="truncate text-[13px] font-medium">{contact.full_name ?? '—'}</p><p className="mt-0.5 truncate text-[11px] text-[var(--muted)]">{contact.phone_number ?? contact.email ?? t('Ingen kontaktoplysninger', 'No contact details')}</p></div><div className="flex shrink-0 flex-col items-end gap-1.5"><StagePill stage={contact.pipeline_stage} danish={isDanish} /><span className="text-[11px] tabular-nums text-[var(--muted)]">{dkk(contact.estimated_value_dkk)} DKK</span></div><ArrowRight size={14} className="row-arrow hidden sm:block" aria-hidden /></Link></li>)}</ul>}</Card>
-      </section>
+      {showLeads ? (
+        <section>
+          <SectionTitle action={<Link href="/portal/leads" className={buttonClass('ghost', 'sm')}>{t('Alle kunder', 'All callers')}<ArrowRight size={13} /></Link>}>{t('Seneste kunder', 'Recent callers')}</SectionTitle>
+          <Card className="overflow-hidden">{recent.length === 0 ? <EmptyState icon={<Users size={20} />} title={t('Ingen kunder endnu', 'No callers yet')} description={t('Opret din første kunde for at se pipelinen og prøve AI’en.', 'Create your first caller to see the pipeline and try the AI.')} action={<Link href="/portal/leads/new" className={buttonClass('primary', 'sm')}><Plus size={14} />{t('Opret kunde', 'Create caller')}</Link>} /> : <ul className="divide-y divide-[var(--line)]">{recent.map((contact) => <li key={contact.id}><Link href={`/portal/leads/${contact.id}`} className="list-link"><Avatar name={contact.full_name} size={36} /><div className="min-w-0 flex-1"><p className="truncate text-[13px] font-medium">{contact.full_name ?? '—'}</p><p className="mt-0.5 truncate text-[11px] text-[var(--muted)]">{contact.phone_number ?? contact.email ?? t('Ingen kontaktoplysninger', 'No contact details')}</p></div><div className="flex shrink-0 flex-col items-end gap-1.5"><StagePill stage={contact.pipeline_stage} danish={isDanish} /><span className="text-[11px] tabular-nums text-[var(--muted)]">{dkk(contact.estimated_value_dkk)} DKK</span></div><ArrowRight size={14} className="row-arrow hidden sm:block" aria-hidden /></Link></li>)}</ul>}</Card>
+        </section>
+      ) : null}
       <p className="text-[11px] text-[var(--muted)]">{t('Tal opdateres ved hver sidevisning. Pipelineværdi er vejledende.', 'Figures refresh on each page view. Pipeline values are estimates.')}</p>
     </div>
   );

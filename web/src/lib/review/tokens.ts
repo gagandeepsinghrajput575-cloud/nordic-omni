@@ -4,6 +4,7 @@ import { env } from '@/lib/env';
 export interface ReviewTokenPayload {
   tenantId: string;
   contactId: string;
+  jobId?: string;
   exp: number; // unix timestamp in seconds
 }
 
@@ -16,17 +17,19 @@ function computeSignature(data: string): string {
 }
 
 /**
- * Mint a signed review gatekeeper token: `base64url(payload).signature`
+ * Mint a signed completion-gated review invitation token: `base64url(payload).signature`
  * Default expiry: 30 days.
  */
 export function signReviewToken(
   tenantId: string,
   contactId: string,
   ttlSeconds: number = 30 * 24 * 3600,
+  options?: { jobId?: string },
 ): string {
   const payload: ReviewTokenPayload = {
     tenantId,
     contactId,
+    ...(options?.jobId ? { jobId: options.jobId } : {}),
     exp: Math.floor(Date.now() / 1000) + ttlSeconds,
   };
   const encoded = Buffer.from(JSON.stringify(payload)).toString('base64url');

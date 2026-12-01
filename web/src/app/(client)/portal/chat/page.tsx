@@ -4,6 +4,7 @@ import { getTenantFacts } from '@/lib/db/queries';
 import { getChatState, listChatMessages } from '@/lib/db/client-chat';
 import { ClientDirectChatPanel } from '@/components/portal/ClientDirectChatPanel';
 import { PageHeader } from '@/components/ui/feedback';
+import { isFeatureEnabled } from '@/lib/features/provisioning';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Beskeder' };
@@ -21,6 +22,7 @@ export default async function PortalChatPage() {
 
   const tenant = await getTenantFacts(session.userId, tenantId);
   if (!tenant) redirect('/no-access');
+  if (!isFeatureEnabled(tenant, 'chatbot')) redirect('/portal');
 
   const isDanish = tenant.default_language === 'da-DK';
 

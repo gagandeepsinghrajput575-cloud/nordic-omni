@@ -23,6 +23,10 @@ function parseHistory(value: unknown): ChatTurn[] {
 }
 
 export async function POST(request: Request): Promise<Response> {
+  const declaredLength = Number(request.headers.get("content-length") ?? "0");
+  if (Number.isFinite(declaredLength) && declaredLength > 65_536) {
+    return jsonError("Payload too large.", 413);
+  }
   const clientIp =
     request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
     request.headers.get("x-real-ip") ||

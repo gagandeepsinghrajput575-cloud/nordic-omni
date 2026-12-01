@@ -92,14 +92,23 @@ export function formatCount(value: number | null, unknown = 'kan ikke læses'): 
   return value === null ? unknown : value.toLocaleString('da-DK');
 }
 
-const DAY_LABELS: Readonly<Record<string, string>> = {
-  monday: 'mandag',
-  tuesday: 'tirsdag',
-  wednesday: 'onsdag',
-  thursday: 'torsdag',
-  friday: 'fredag',
-  saturday: 'lørdag',
-  sunday: 'søndag',
+const DAY_LABELS_DA: Readonly<Record<string, string>> = {
+  mon: 'mandag', monday: 'mandag',
+  tue: 'tirsdag', tuesday: 'tirsdag',
+  wed: 'onsdag', wednesday: 'onsdag',
+  thu: 'torsdag', thursday: 'torsdag',
+  fri: 'fredag', friday: 'fredag',
+  sat: 'lørdag', saturday: 'lørdag',
+  sun: 'søndag', sunday: 'søndag',
+};
+const DAY_LABELS_EN: Readonly<Record<string, string>> = {
+  mon: 'Monday', monday: 'Monday',
+  tue: 'Tuesday', tuesday: 'Tuesday',
+  wed: 'Wednesday', wednesday: 'Wednesday',
+  thu: 'Thursday', thursday: 'Thursday',
+  fri: 'Friday', friday: 'Friday',
+  sat: 'Saturday', saturday: 'Saturday',
+  sun: 'Sunday', sunday: 'Sunday',
 };
 
 // -----------------------------------------------------------------------------
@@ -222,9 +231,9 @@ export function ungroundedReply(ctx: CopilotContext): string {
 }
 
 function metricsReply(ctx: CopilotContext): string {
-  const { contacts, calls, booked, messages, openEscalations } = ctx.metrics;
+  const { contacts, calls, booked, messages, pipelineDkk, openEscalations } = ctx.metrics;
 
-  if (contacts === null && calls === null) {
+  if (contacts === null && calls === null && pipelineDkk === null) {
     return t(
       ctx,
       `Jeg kan ikke læse statistikken lige nu, så jeg vil ikke gætte på tallene. ` +
@@ -234,13 +243,16 @@ function metricsReply(ctx: CopilotContext): string {
     );
   }
 
+  const pipelineDa = pipelineDkk !== null ? ` Samlet pipeline: ${formatDkk(pipelineDkk)}.` : '';
+  const pipelineEn = pipelineDkk !== null ? ` Total pipeline: ${formatDkk(pipelineDkk)}.` : '';
+
   return t(
     ctx,
     `Her er status for ${ctx.tenantName} lige nu: ` +
       `${formatCount(contacts)} kunder i alt, ` +
       `${formatCount(booked)} bookede aftaler, ` +
       `${formatCount(calls)} registrerede opkald og ` +
-      `${formatCount(messages)} beskeder.` +
+      `${formatCount(messages)} beskeder.${pipelineDa}` +
       (openEscalations !== null && openEscalations > 0
         ? ` Der er ${openEscalations} åbne sager, der venter på svar.`
         : ''),
@@ -248,7 +260,10 @@ function metricsReply(ctx: CopilotContext): string {
       `${formatCount(contacts, 'unavailable')} callers, ` +
       `${formatCount(booked, 'unavailable')} booked appointments, ` +
       `${formatCount(calls, 'unavailable')} recorded calls and ` +
-      `${formatCount(messages, 'unavailable')} messages.`,
+      `${formatCount(messages, 'unavailable')} messages.${pipelineEn}` +
+      (openEscalations !== null && openEscalations > 0
+        ? ` ${openEscalations} open escalation(s) awaiting review.`
+        : ''),
   );
 }
 
@@ -278,10 +293,11 @@ function pricingReply(ctx: CopilotContext): string {
 
 function settingsReply(ctx: CopilotContext): string {
   const hours = ctx.businessHours;
+  const dayMap = ctx.language === 'da-DK' ? DAY_LABELS_DA : DAY_LABELS_EN;
   const openDays = hours
     ? Object.entries(hours)
         .filter(([, value]) => !value.closed)
-        .map(([day, value]) => `${DAY_LABELS[day] ?? day} ${value.open}–${value.close}`)
+        .map(([day, value]) => `${dayMap[day.toLowerCase()] ?? day} ${value.open}–${value.close}`)
     : [];
 
   const hoursLine = openDays.length

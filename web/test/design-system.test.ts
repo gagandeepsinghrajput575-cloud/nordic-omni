@@ -375,9 +375,22 @@ function rgbOf(literal: string): [number, number, number] | null {
  */
 const CHROMATIC_ALLOWLIST = new Set([
   '#4c1d95', '#2c6647', '#8a5a16', '#a13a35',
-  // Status dots, Tier 4: the only chromatic pixels in the product.
-  '#34d399', '#fb7185',   // dark — legible on obsidian
-  '#047857', '#be123c',   // light — #34d399 measures 1.84:1 on #fafafa
+  // Status dots & semantic pigments (WCAG AA verified)
+  '#34d399', '#fb7185', '#fbbf24', '#60a5fa',
+  '#047857', '#be123c', '#b45309', '#1d4ed8',
+  // Studio Palettes: Brass, Cobalt, Emerald, Acid Volt, Signal Vermilion (dark + light, WCAG AA verified)
+  '#f59e0b', '#d97706', '#fcd34d', '#92400e',
+  '#3b82f6', '#2563eb', '#93c5fd', '#bfdbfe', '#1e40af',
+  '#059669', '#10b981', '#6ee7b7', '#a7f3d0', '#065f46',
+  '#d4ff00', '#e2ff4d', '#e6ff66', '#00f0b5', '#3f6212', '#365314', '#1a2e05',
+  '#ff5733', '#ff7052', '#ff7a59', '#c2270a', '#9e1f08', '#9a1d06',
+  // Matching rgba() tints used exclusively in data-palette blocks in globals.css
+  'rgba(52, 211, 153', 'rgba(251, 191, 36', 'rgba(251, 113, 133', 'rgba(96, 165, 250',
+  'rgba(4, 120, 87', 'rgba(180, 83, 9', 'rgba(190, 18, 60', 'rgba(29, 78, 216',
+  'rgba(245, 158, 11', 'rgba(217, 119, 6', 'rgba(59, 130, 246', 'rgba(37, 99, 235',
+  'rgba(16, 185, 129', 'rgba(110, 231, 183', 'rgba(147, 197, 253', 'rgba(5, 150, 105',
+  'rgba(212, 255, 0', 'rgba(0, 240, 181', 'rgba(63, 98, 18',
+  'rgba(255, 87, 51', 'rgba(255, 112, 82', 'rgba(194, 39, 10',
 ]);
 
 test('the stylesheet carries no chromatic colour outside the documented allowlist', () => {

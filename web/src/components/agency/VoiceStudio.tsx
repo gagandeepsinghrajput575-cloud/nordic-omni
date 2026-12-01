@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { OrbVisualizer } from "@/components/audio/OrbVisualizer";
 import { AudioStatePill, BargeInPill, LatencyPill, Waveform } from "@/components/audio/Waveform";
 import { Icon, LatencyMeter, Pill, SectionHeader } from "@/components/ui/primitives";
@@ -68,6 +68,12 @@ export function VoiceStudio({
       setState("listening");
     }
   };
+
+  useEffect(() => {
+    return () => {
+      stream?.getTracks().forEach((track) => track.stop());
+    };
+  }, [stream]);
 
   const stopMicTest = (): void => {
     stream?.getTracks().forEach((track) => track.stop());
@@ -183,7 +189,7 @@ export function VoiceStudio({
         <div className="space-y-5">
           <section className="card p-5">
             <p className="label">Greeting script</p>
-            <p className="mt-2 rounded-lg border border-[var(--border-subtle)] bg-[rgba(8,9,12,0.5)] px-3 py-3 text-[13px] leading-relaxed text-[var(--text-secondary)]">
+            <p className="mt-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-raised)] px-3 py-3 text-[13px] leading-relaxed text-[var(--text-secondary)]">
               “{greeting}”
             </p>
             <div className="mt-4 grid grid-cols-3 gap-2">

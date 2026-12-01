@@ -213,4 +213,29 @@ export async function closeCallerAction(formData: FormData): Promise<void> {
   revalidatePath('/portal');
 }
 
+/** Direct Kanban drag-and-drop / quick pipeline stage move under strict RLS. */
+export async function moveCallerStageAction(
+  contactId: string,
+  nextStage: string,
+): Promise<{ ok: boolean; error?: string }> {
+  const { session, tenantId } = await clientScope();
+  if (!contactId || !stageEnum.safeParse(nextStage).success) {
+    return { ok: false, error: 'Invalid stage.' };
+  }
+  const affected = await updateContact(session.userId, contactId, {
+    pipelineStage: nextStage as (typeof STAGES)[number],
+  });
+  if (affected === 0) return { ok: false, error: 'Caller could not be moved.' };
+
+  void dispatchWebhookEvent(tenantId, 'pipeline.stage_changed', {
+    contactId,
+    pipelineStage: nextStage,
+  });
+
+  revalidatePath(`/portal/leads/${contactId}`);
+  revalidatePath('/portal/leads');
+  revalidatePath('/portal');
+  return { ok: true };
+}
+
 

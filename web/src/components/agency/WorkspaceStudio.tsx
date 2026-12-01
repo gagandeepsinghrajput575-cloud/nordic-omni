@@ -2,11 +2,12 @@
 
 import { useState, type ReactNode } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
-import { Bot, CalendarClock, Clock3, CreditCard, Globe, LayoutDashboard, MessagesSquare, UsersRound, Webhook } from 'lucide-react';
+import { Bot, CalendarClock, Clock3, CreditCard, Globe, LayoutDashboard, MessagesSquare, PhoneForwarded, UsersRound, Webhook } from 'lucide-react';
 import { Tabs } from '@/components/ui/Tabs';
 
 const ITEMS = [
   { id: 'overview', label: 'Overview', icon: <LayoutDashboard size={15} /> },
+  { id: 'telephony', label: 'Call & transfer', icon: <PhoneForwarded size={15} /> },
   { id: 'team', label: 'Team & access', icon: <UsersRound size={15} /> },
   { id: 'hours', label: 'Business hours', icon: <Clock3 size={15} /> },
   { id: 'calendar', label: 'Calendar booking', icon: <CalendarClock size={15} /> },

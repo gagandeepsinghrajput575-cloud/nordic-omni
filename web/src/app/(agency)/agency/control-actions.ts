@@ -6,7 +6,9 @@ import { agencyScope } from '@/lib/actions/scope';
 import { assertPublicUrl } from '@/lib/ai/website';
 import { manageMember, provisionMember, saveWebhook, setWorkspaceControls, webhookAction } from '@/lib/db/agency';
 import { updateTenantFacts } from '@/lib/db/mutations';
-import { getTenantFacts } from '@/lib/db/queries';
+import { getTenantFacts, updateTenantFeatures } from '@/lib/db/queries';
+import { normalizeE164, updateTenantTelephonyConfig } from '@/lib/db/telephony';
+import { parseEnabledFeatures } from '@/lib/features/provisioning';
 import type { CatalogItem } from '@/lib/estimation';
 import { testWebhook } from '@/lib/webhooks/dispatcher';
 import { WEBHOOK_EVENTS, newWebhookSecret } from '@/lib/webhooks/protocol';
@@ -218,6 +220,83 @@ export async function testVisionAction(): Promise<ActionState> {
   const result = await probeVision(visionConfigFromEnv());
   if (!result.configured) return { ok: false, error: result.detail };
   return result.reachable ? { ok: true, message: result.detail } : { ok: false, error: result.detail };
+}
+
+/** Unified per-tenant Call & Owner Transfer policy save. */
+export async function telephonyConfigAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const { session } = await agencyScope();
+  const tenantId = String(formData.get('tenantId') || '');
+  if (!idSchema.safeParse(tenantId).success) return { ok: false, error: 'Invalid workspace.' };
+
+  const statusRaw = String(formData.get('status') || 'active');
+  const receptionRaw = String(formData.get('receptionMode') || 'hybrid');
+  const telephonyRaw = String(formData.get('telephonyMode') || 'paid_sip_trunk');
+  if (!['active', 'paused', 'suspended'].includes(statusRaw)) return { ok: false, error: 'Invalid status.' };
+  if (!['voice_ai', 'human_forward', 'hybrid'].includes(receptionRaw)) return { ok: false, error: 'Invalid reception mode.' };
+  if (!['zero_cost_webrtc', 'paid_sip_trunk'].includes(telephonyRaw)) return { ok: false, error: 'Invalid telephony mode.' };
+
+  const rawDid = String(formData.get('did') || '').trim();
+  const flynumberDid = rawDid ? normalizeE164(rawDid) : null;
+  if (rawDid && !flynumberDid) return { ok: false, error: 'Use an international E.164 DID such as +4532123456.' };
+
+  const rawTransferTarget = String(formData.get('transferTargetPhone') || '').trim();
+  const transferTargetPhone = rawTransferTarget ? normalizeE164(rawTransferTarget) : null;
+  if (rawTransferTarget && !transferTargetPhone) {
+    return { ok: false, error: 'Owner transfer number must be valid E.164 (e.g. +4530405060).' };
+  }
+
+  const minValueDkk = Math.max(0, Number(formData.get('minValueDkk') || 100000) || 0);
+  try {
+    await updateTenantTelephonyConfig(session.userId, tenantId, {
+      status: statusRaw as 'active' | 'paused' | 'suspended',
+      receptionMode: receptionRaw as 'voice_ai' | 'human_forward' | 'hybrid',
+      telephonyMode: telephonyRaw as 'zero_cost_webrtc' | 'paid_sip_trunk',
+      flynumberDid,
+      transferEnabled: formData.get('transferEnabled') === 'on',
+      transferTargetPhone,
+      transferConditions: {
+        on_human_request: formData.get('transferOnHuman') === 'on',
+        on_emergency: formData.get('transferOnEmergency') === 'on',
+        on_after_hours: formData.get('transferOnAfterHours') === 'on',
+        min_value_dkk: minValueDkk,
+      },
+      recordCalls: formData.get('recordCalls') === 'on',
+    });
+    revalidatePath('/agency/telephony');
+    refresh(tenantId);
+    return { ok: true, message: 'Call system & owner transfer policy saved to PostgreSQL.' };
+  } catch (error) {
+    return failure(error);
+  }
+}
+
+/** Saves real client portal feature entitlements and master kill switch (migration 0021). */
+export async function clientFeaturesAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const { session } = await agencyScope();
+  const tenantId = String(formData.get('tenantId') || '');
+  if (!idSchema.safeParse(tenantId).success) return { ok: false, error: 'Invalid workspace.' };
+
+  const enabledFeatures = parseEnabledFeatures(formData.getAll('features').map(String));
+  const masterOptOut = formData.get('masterOptOut') === 'on';
+  const emailsRaw = String(formData.get('allowedSenderEmails') || '');
+  const allowedSenderEmails = emailsRaw
+    .split(/[\n,]+/)
+    .map((e) => e.trim().toLowerCase())
+    .filter((e) => e.includes('@') && e.length <= 255);
+
+  try {
+    const updated = await updateTenantFeatures(session.userId, tenantId, {
+      enabled_features: enabledFeatures,
+      master_opt_out: masterOptOut,
+      allowed_sender_emails: allowedSenderEmails,
+    });
+    if (!updated) return { ok: false, error: 'Workspace not found.' };
+    revalidatePath('/portal');
+    refresh(tenantId);
+    return { ok: true, message: 'Client portal entitlements saved and active immediately.' };
+  } catch (error) {
+    return failure(error);
+  }
 }
 
 /**

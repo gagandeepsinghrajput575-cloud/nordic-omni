@@ -70,7 +70,8 @@ async def main():
 
     prompt = build_prompt(tenant, contact, knowledge_str)
     check("prompt contains Dansk Byg & Renovering", "Dansk Byg & Renovering" in prompt)
-    check("prompt instructs vejledende overslag", "vejledende overslag" in prompt)
+    check("prompt instructs Skabelon A non-binding indication", "UFORPLIGTENDE AI-PRISINDIKATION" in prompt)
+    check("prompt instructs aftalelovens § 9 waiver", "aftalelovens § 9" in prompt)
     check("prompt mentions vådrumssikring or BR18", "vådrumssikring" in prompt or "BR18" in prompt)
     check("prompt quotes bathroom price (115.000 DKK)", "115.000" in prompt)
     check("prompt quotes extension price (22.000 DKK)", "22.000" in prompt)
@@ -79,6 +80,8 @@ async def main():
 
     greeting = greeting_for(tenant, contact)
     check("greeting uses Danish script", "Dansk Byg & Renovering" in greeting)
+    check("greeting discloses AI assistant", "AI-assistent" in greeting)
+    check("greeting requests DTMF recording choice", "Tryk 1" in greeting)
 
     print("\n=== 4. Test record_project_estimate DB update ===")
     agent = CustomerAgent(
@@ -95,10 +98,17 @@ async def main():
         project_type="Badeværelse",
         scope_details="8 m² komplet badeværelsesrenovering i rækkehus, inkl. vådrumsmembran, nye fliser og væghængt toilet",
         square_meters=8,
-        followup_notes="Vejledende overslag afgivet. Ønsker besigtigelse tirsdag kl. 10.",
+        followup_notes="AI-prisindikation afgivet. Ønsker besigtigelse tirsdag kl. 10.",
     )
 
-    check("tool call returned legal non-binding range", "95.000" in result and "165.000" in result and "ikke et bindende tilbud" in result)
+    check(
+        "tool call returned Skabelon A non-binding range",
+        "UFORPLIGTENDE AI-PRISINDIKATION" in result
+        and "95.000" in result
+        and "165.000" in result
+        and "ikke et bindende tilbud" in result
+        and "aftalelovens § 9" in result,
+    )
 
     # Verify contact was updated in database
     updated_contact = await db.get_contact(contact["id"], tenant_id)

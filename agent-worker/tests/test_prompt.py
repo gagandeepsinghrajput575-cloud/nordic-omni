@@ -160,20 +160,22 @@ def main() -> int:
     recording_on = greeting_for(tenant(record_calls=True), CONTACT)
     check(
         "consent line present when record_calls is true",
-        "Dette opkald bliver optaget" in recording_on,
+        "Tryk 1" in recording_on and "optage" in recording_on.lower(),
         recording_on,
     )
     recording_off = greeting_for(tenant(record_calls=False), CONTACT)
     check(
         "no consent line when recording is off",
-        "optaget" not in recording_off,
+        "Tryk 1" not in recording_off and "optaget" not in recording_off,
         recording_off,
+    )
+    en_recording = greeting_for(
+        tenant(record_calls=True, default_language="en-US"), {**CONTACT, "preferred_language": "en"}
     )
     check(
         "consent uses the tenant's language",
-        "This call is being recorded" in greeting_for(
-            tenant(record_calls=True, default_language="en-US"), {**CONTACT, "preferred_language": "en"}
-        ),
+        "Press 1" in en_recording and "record" in en_recording.lower(),
+        en_recording,
     )
 
     print("\n=== VAL-AI-508 prompt is composed from parts ===")

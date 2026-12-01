@@ -5,6 +5,10 @@ import {
   prettyDanishNumber,
   recordSipSession,
 } from "@/lib/data";
+import {
+  createSimulatedCallSessionDb,
+  findTelephonyNumberByE164Db,
+} from "@/lib/db/telephony";
 import { isRecord, jsonError, readJson, readString } from "@/lib/api-utils";
 import { apiSession } from "@/lib/auth/guard";
 import { env } from "@/lib/env";
@@ -59,7 +63,29 @@ export async function POST(request: Request): Promise<Response> {
     return jsonError("Missing dialed number (did / tr_sip_to). Provide the +45 DID the caller dialled.");
   }
 
-  const number = await findNumberByDialed(dialedRaw);
+  const dbNumber = sessionUser?.isAgency
+    ? await findTelephonyNumberByE164Db(sessionUser.userId, dialedRaw).catch(() => null)
+    : null;
+  const fallbackNumber = dbNumber ? null : await findNumberByDialed(dialedRaw);
+
+  const number = dbNumber
+    ? {
+        id: dbNumber.id,
+        e164: dbNumber.e164,
+        status: dbNumber.status,
+        workspaceId: dbNumber.tenant_id,
+        ringBehavior: dbNumber.ring_behavior,
+        codec: dbNumber.codec,
+        sampleRate: dbNumber.sample_rate,
+        jitterMs: dbNumber.mode === 'sip' ? 7 : 10,
+        packetLoss: 0,
+        dispatchRuleId: dbNumber.sip_dispatch_rule_id,
+        sipTrunkHost: dbNumber.sip_trunk_host,
+        sipUsername: `omni_${dbNumber.e164.replace(/\D/g, '').slice(-6) || '000000'}`,
+        sipPassword: dbNumber.sip_trunk_id ? `trunk:${dbNumber.sip_trunk_id}` : 'managed-by-livekit-sip',
+      }
+    : fallbackNumber;
+
   if (!number) {
     return Response.json(
       {
@@ -106,27 +132,63 @@ export async function POST(request: Request): Promise<Response> {
   const roundTrip = stt + llm + tts;
   const mos = Math.max(28, Math.min(45, 45 - Math.round(jitter / 3) - loss * 2));
 
-  const session = await recordSipSession({
-    agencyId: number.id,
-    workspaceId: workspace.id,
-    numberId: number.id,
-    roomName,
-    callerNumber: callerNumber || null,
-    dialedNumber: prettyDanishNumber(number.e164),
-    state,
-    codec: number.codec,
-    ringDelayMs,
-    sttLatencyMs: stt,
-    llmFirstTokenMs: llm,
-    ttsFirstByteMs: tts,
-    roundTripMs: roundTrip,
-    jitterMs: jitter,
-    packetLossPct: loss,
-    mos,
-    transcriptPreview: readString(body, "transcriptPreview") || "Live inbound call — greeting dispatched to the SIP participant.",
-    startedAt: new Date().toISOString(),
-    endedAt: state === "connected" || state === "ringing" ? null : new Date().toISOString(),
-  });
+  const transcriptPreview =
+    readString(body, "transcriptPreview") ||
+    "Live inbound call — greeting dispatched to the SIP participant.";
+
+  const dbSession =
+    sessionUser?.isAgency && dbNumber
+      ? await createSimulatedCallSessionDb(sessionUser.userId, {
+          tenantId: workspace.id,
+          roomName,
+          state,
+          transcriptPreview,
+        }).catch(() => null)
+      : null;
+
+  const session = dbSession
+    ? {
+        id: dbSession.id,
+        roomName,
+        callerNumber: callerNumber || null,
+        dialedNumber: prettyDanishNumber(number.e164),
+        workspaceName: workspace.name,
+        agentName: workspace.agentName,
+        state: state === "connected" ? "connected" : state,
+        codec: number.codec,
+        ringDelayMs,
+        sttLatencyMs: stt,
+        llmFirstTokenMs: llm,
+        ttsFirstByteMs: tts,
+        roundTripMs: roundTrip,
+        jitterMs: jitter,
+        packetLossPct: loss,
+        mos,
+        transcriptPreview,
+        startedAt: dbSession.created_at,
+        endedAt: state === "connected" || state === "ringing" ? null : dbSession.updated_at,
+      }
+    : await recordSipSession({
+        agencyId: number.id,
+        workspaceId: workspace.id,
+        numberId: number.id,
+        roomName,
+        callerNumber: callerNumber || null,
+        dialedNumber: prettyDanishNumber(number.e164),
+        state,
+        codec: number.codec,
+        ringDelayMs,
+        sttLatencyMs: stt,
+        llmFirstTokenMs: llm,
+        ttsFirstByteMs: tts,
+        roundTripMs: roundTrip,
+        jitterMs: jitter,
+        packetLossPct: loss,
+        mos,
+        transcriptPreview,
+        startedAt: new Date().toISOString(),
+        endedAt: state === "connected" || state === "ringing" ? null : new Date().toISOString(),
+      });
 
   const dispatchRuleId = number.dispatchRuleId ?? `SDR_${number.e164.replace(/\D/g, "").slice(-6)}`;
   const agency = await getAgencyWorkspace();

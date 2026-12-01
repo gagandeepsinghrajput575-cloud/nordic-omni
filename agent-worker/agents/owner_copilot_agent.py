@@ -56,19 +56,22 @@ class OwnerCopilotAgent(Agent):
             """,
             str(self.tenant["id"]),
         )
+        if not rows:
+            return "No pipeline records found for this workspace."
         r = rows[0]
         return (
-            f"{r['leads']} leads, total pipeline {int(r['value'])} DKK, "
-            f"{r['booked']} booked, {r['dire']} open emergencies."
+            f"{int(r['leads'] or 0)} leads, total pipeline {int(r['value'] or 0)} DKK, "
+            f"{int(r['booked'] or 0)} booked, {int(r['dire'] or 0)} open emergencies."
         )
 
     @function_tool()
     async def set_broadcast(self, context: RunContext, message: str) -> str:
-        """Set the operational notice shown to customers and used by the agent.
+        """Set or clear the operational notice shown to customers and used by the agent.
 
         Args:
-            message: The notice to publish. Keep it under 200 characters.
+            message: The notice to publish (keep under 200 characters; empty string clears notice).
         """
+        cleaned = (message or "").strip()[:200] or None
         await self.db.pool.execute(
             """
             UPDATE tenants
@@ -76,11 +79,11 @@ class OwnerCopilotAgent(Agent):
              WHERE id = $1
             """,
             str(self.tenant["id"]),
-            message,
+            cleaned,
         )
         await self.db.emit_event(
             str(self.tenant["id"]),
             "PULSE_METRIC",
-            {"metricId": "broadcast_update", "message": message},
+            {"metricId": "broadcast_update", "message": cleaned or ""},
         )
-        return "Broadcast updated."
+        return "Broadcast cleared." if cleaned is None else "Broadcast updated."

@@ -75,7 +75,7 @@ export const BusinessHoursSchema = z.object({
   sun: BusinessDayHoursSchema,
 });
 
-export const EstimateModelSchema = z.enum(['fixed', 'per_square_meter']);
+export const EstimateModelSchema = z.enum(['fixed', 'per_square_meter', 'per_hour', 'callout']);
 
 export const PricingItemSchema = z
   .object({
@@ -87,6 +87,7 @@ export const PricingItemSchema = z
     estimate_model: EstimateModelSchema.optional(),
     estimate_min_dkk: z.number().finite().positive().optional(),
     estimate_max_dkk: z.number().finite().positive().optional(),
+    vat_included: z.boolean().optional(),
   })
   .superRefine((item, ctx) => {
     if (item.estimate_model) {
@@ -171,6 +172,15 @@ export const ProjectEstimateSchema = z
     estimated_max_dkk: z.number().finite().nonnegative(),
     estimated_value_dkk: z.number().finite().nonnegative(),
     followup_notes: z.string().default(''),
+    calculation_id: z.string().uuid().nullable().optional(),
+    estimated_hours_min: z.number().finite().nonnegative().nullable().optional(),
+    estimated_hours_max: z.number().finite().nonnegative().nullable().optional(),
+    calendar_days_min: z.number().int().nonnegative().nullable().optional(),
+    calendar_days_max: z.number().int().nonnegative().nullable().optional(),
+    contingency_min_dkk: z.number().finite().nonnegative().nullable().optional(),
+    contingency_max_dkk: z.number().finite().nonnegative().nullable().optional(),
+    risk_factors_json: z.array(z.record(z.string(), z.unknown())).optional(),
+    vat_included: z.boolean().optional(),
     created_at: z.string(),
   })
   .refine((estimate) => estimate.estimated_max_dkk >= estimate.estimated_min_dkk, {

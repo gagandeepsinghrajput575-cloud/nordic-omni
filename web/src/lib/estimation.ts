@@ -11,6 +11,7 @@ export interface Estimate {
   maximum: number;
   midpoint: number;
   squareMeters: number | null;
+  vatIncluded: boolean;
 }
 
 export class EstimateError extends Error {}
@@ -38,6 +39,14 @@ function legacyBracket(unit: string): [number, number] | null {
   return low !== null && high !== null && low <= high ? [low, high] : null;
 }
 
+function inferVatIncluded(item: CatalogItem): boolean {
+  if (typeof item.vat_included === 'boolean') return item.vat_included;
+  if (/ekskl\.?\s*moms/i.test(item.unit) && !/inkl\.?\s*moms/i.test(item.unit)) {
+    return false;
+  }
+  return /inkl\.?\s*moms/i.test(item.unit);
+}
+
 export function calculateEstimate(
   catalog: readonly CatalogItem[],
   catalogItemId: string,
@@ -60,8 +69,15 @@ export function calculateEstimate(
     throw new EstimateError('No valid estimate bracket is configured for this project.');
   }
 
-  const model = item.estimate_model ??
-    (/kvadratmeter|m²/i.test(item.unit) ? 'per_square_meter' : 'fixed');
+  const inferredModel =
+    /kvadratmeter|m²/i.test(item.unit)
+      ? 'per_square_meter'
+      : /pr\.?\s*time|timetakst|\bhour\b/i.test(item.unit)
+        ? 'per_hour'
+        : /udrykningsgebyr|call-out|udrykning/i.test(item.unit)
+          ? 'callout'
+          : 'fixed';
+  const model = item.estimate_model ?? inferredModel;
 
   let scope: number | null = null;
   if (squareMeters !== null && squareMeters !== undefined) {
@@ -78,8 +94,16 @@ export function calculateEstimate(
     if (!Number.isFinite(low) || !Number.isFinite(high)) {
       throw new EstimateError('The estimate exceeds the supported numeric range.');
     }
+  } else if (model === 'per_hour') {
+    const hours = scope ?? 4;
+    low *= hours;
+    high *= hours;
+    scope = hours;
+    if (!Number.isFinite(low) || !Number.isFinite(high)) {
+      throw new EstimateError('The estimate exceeds the supported numeric range.');
+    }
   } else {
-    // Scope can be useful dialogue context, but is not part of a fixed price.
+    // Scope can be useful dialogue context, but is not part of a fixed/callout price.
     scope = null;
   }
 
@@ -90,5 +114,6 @@ export function calculateEstimate(
     maximum: high,
     midpoint: Math.round((low + high) / 2),
     squareMeters: scope,
+    vatIncluded: inferVatIncluded(item),
   };
 }

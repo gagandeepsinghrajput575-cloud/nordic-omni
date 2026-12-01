@@ -356,7 +356,7 @@ export function ShowcaseExperience({
                 />
               </div>
               <div className="pointer-events-none absolute inset-x-0 bottom-14 flex justify-center">
-                <div className="rounded-full border border-[var(--el-line)] bg-[rgba(5,5,7,0.74)] px-3 py-1.5 backdrop-blur">
+                <div className="rounded-full border border-[var(--el-line)] bg-[var(--panel)] px-3 py-1.5 backdrop-blur">
                   <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--el-ink-secondary)]">
                     {stateLabel[status]}
                   </span>

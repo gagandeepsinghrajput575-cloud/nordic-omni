@@ -286,8 +286,13 @@ export async function executeClientAiCommand(prompt: string): Promise<AiCommandR
         if (wantsSettings) navigateTo = '/portal/settings';
         break;
       } else if (timeMatch) {
-        const hour = timeMatch[1].padStart(2, '0');
-        const min = (timeMatch[2] || '00').padStart(2, '0');
+        const hourNum = Number(timeMatch[1]);
+        const minNum = Number(timeMatch[2] || '0');
+        if (!Number.isInteger(hourNum) || hourNum < 0 || hourNum > 23 || !Number.isInteger(minNum) || minNum < 0 || minNum > 59) {
+          continue;
+        }
+        const hour = String(hourNum).padStart(2, '0');
+        const min = String(minNum).padStart(2, '0');
         const timeStr = `${hour}:${min}`;
 
         if (isClosing) {

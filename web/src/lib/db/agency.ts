@@ -24,10 +24,21 @@ export async function listWorkspaceMembers(userId: string, tenantId: string): Pr
 export async function setWorkspaceControls(userId: string, tenantId: string, status: string, mode: string, did: string | null) {
   return withUser(userId, async (tx) => {
     const rows = await tx`update tenants set status = ${status}, reception_mode = ${mode},
-      flynumber_did = ${did}, updated_at = now() where id = ${tenantId} returning id`;
+      flynumber_did = ${did}, updated_at = now() where id = ${tenantId} returning id, name, telephony_mode::text as telephony_mode`;
     if (!rows[0]) throw new Error('Workspace not found.');
     if (status !== 'active') await tx`delete from sessions where user_id in
       (select user_id from tenant_members where tenant_id = ${tenantId})`;
+    await tx`update public.telephony_numbers set tenant_id = null, status = 'pool', updated_at = now()
+      where tenant_id = ${tenantId}::uuid and (${did}::text is null or e164 <> ${did})`.catch(() => undefined);
+    if (did) {
+      await tx`update public.tenants set flynumber_did = null, updated_at = now()
+        where id <> ${tenantId}::uuid and flynumber_did = ${did}`;
+      const numMode = rows[0].telephony_mode === 'paid_sip_trunk' ? 'sip' : 'webrtc';
+      const numStatus = status === 'active' ? 'active' : 'paused';
+      await tx`insert into public.telephony_numbers (e164, label, tenant_id, mode, status)
+        values (${did}, ${`${String(rows[0].name)} · Primary DID`}, ${tenantId}::uuid, ${numMode}, ${numStatus})
+        on conflict (e164) do update set tenant_id = excluded.tenant_id, status = excluded.status, updated_at = now()`.catch(() => undefined);
+    }
   });
 }
 
