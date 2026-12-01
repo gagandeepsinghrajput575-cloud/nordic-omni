@@ -13,10 +13,13 @@ export const metadata = {
 };
 
 const VOICE_MODELS: { key: PersonaVoiceModel; label: string; model: string; engine: string; latencyMs: number }[] = [
-  { key: 'azure-christel', label: 'Azure Christel', model: 'da-DK-ChristelNeural', engine: 'Azure Neural', latencyMs: 168 },
-  { key: 'azure-jeppe', label: 'Azure Jeppe', model: 'da-DK-JeppeNeural', engine: 'Azure Neural', latencyMs: 172 },
+  { key: 'google-leda', label: 'Google Leda (Chirp 3 HD · DA)', model: 'da-DK-Chirp3-HD-Leda', engine: 'Google Cloud TTS', latencyMs: 148 },
+  { key: 'google-orus', label: 'Google Orus (Chirp 3 HD · DA)', model: 'da-DK-Chirp3-HD-Orus', engine: 'Google Cloud TTS', latencyMs: 152 },
+  { key: 'google-aoede', label: 'Google Aoede (Chirp 3 HD · EN)', model: 'en-US-Chirp3-HD-Aoede', engine: 'Google Cloud TTS', latencyMs: 145 },
+  { key: 'azure-christel', label: 'Azure Christel (Legacy)', model: 'da-DK-ChristelNeural', engine: 'Azure Neural', latencyMs: 168 },
+  { key: 'azure-jeppe', label: 'Azure Jeppe (Legacy)', model: 'da-DK-JeppeNeural', engine: 'Azure Neural', latencyMs: 172 },
   { key: 'elevenlabs-turbo-da', label: 'ElevenLabs Turbo v2.5 DA', model: 'eleven_turbo_v2_5', engine: 'ElevenLabs', latencyMs: 214 },
-  { key: 'azure-sofie', label: 'Azure Sofie', model: 'da-DK-SofieNeural', engine: 'Azure Neural', latencyMs: 165 },
+  { key: 'azure-sofie', label: 'Azure Sofie (Legacy)', model: 'da-DK-SofieNeural', engine: 'Azure Neural', latencyMs: 165 },
 ];
 
 const EQ_PROFILES = [

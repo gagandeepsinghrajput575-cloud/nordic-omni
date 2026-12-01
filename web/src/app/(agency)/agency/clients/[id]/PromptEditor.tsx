@@ -29,15 +29,14 @@ interface PromptEditorProps {
 }
 
 const VOICES = [
-  { id: 'azure:da-DK-ChristelNeural', provider: 'Microsoft Azure', name: 'Christel Neural', lang: 'Dansk', gender: 'Female', style: 'Warm, articulate Danish receptionist. Switches to English when the caller does.', recommended: true },
-  { id: 'azure:en-US-NovaTurboMultilingualNeural', provider: 'Microsoft Azure', name: 'Nova Turbo', lang: 'Dansk / English', gender: 'Female', style: 'A lively, multilingual voice for Danish and international callers.' },
-  { id: 'azure:da-DK-JeppeNeural', provider: 'Microsoft Azure', name: 'Jeppe Neural', lang: 'Dansk', gender: 'Male', style: 'A calm, clear Danish voice for service and dispatch conversations.' },
-  { id: 'azure:en-US-JennyNeural', provider: 'Microsoft Azure', name: 'Jenny Neural', lang: 'English · US', gender: 'Female', style: 'Friendly customer service with clear enunciation.' },
-  { id: 'azure:en-US-GuyNeural', provider: 'Microsoft Azure', name: 'Guy Neural', lang: 'English · US', gender: 'Male', style: 'A confident, conversational voice for everyday business.' },
-  { id: 'azure:en-US-AriaNeural', provider: 'Microsoft Azure', name: 'Aria Neural', lang: 'English · US', gender: 'Female', style: 'An expressive voice for clinics and customer care.' },
-  { id: 'cartesia:sonic-3', provider: 'Cartesia', name: 'Sonic-3 Stream', lang: 'Dansk / English', gender: 'Neural', style: 'Streaming neural voice with Danish and English support.' },
+  { id: 'google:da-DK-Chirp3-HD-Leda', provider: 'Google Cloud TTS', name: 'Leda (Chirp 3 HD)', lang: 'Dansk', gender: 'Female', style: 'Natural, warm Danish receptionist powered by Google Cloud Chirp 3 HD.', recommended: true },
+  { id: 'google:da-DK-Chirp3-HD-Orus', provider: 'Google Cloud TTS', name: 'Orus (Chirp 3 HD)', lang: 'Dansk', gender: 'Male', style: 'Calm, grounded Danish male voice for trades and dispatch.' },
+  { id: 'google:en-US-Chirp3-HD-Aoede', provider: 'Google Cloud TTS', name: 'Aoede (Chirp 3 HD)', lang: 'English · US', gender: 'Female', style: 'Clear, natural English receptionist powered by Google Cloud Chirp 3 HD.' },
+  { id: 'google:da-DK-Wavenet-A', provider: 'Google Cloud TTS', name: 'Danish WaveNet A', lang: 'Dansk', gender: 'Female', style: 'Fast, lightweight Google Cloud WaveNet Danish voice.' },
+  { id: 'azure:da-DK-ChristelNeural', provider: 'Microsoft Azure (Legacy)', name: 'Christel Neural', lang: 'Dansk', gender: 'Female', style: 'Legacy Azure Danish voice (only used if Azure keys are configured).' },
+  { id: 'cartesia:sonic-3', provider: 'Cartesia', name: 'Sonic-3 Stream', lang: 'Dansk / English', gender: 'Neural', style: 'Streaming neural voice fallback with Danish and English support.' },
 ];
-const DEFAULT_VOICE = 'azure:da-DK-ChristelNeural';
+const DEFAULT_VOICE = 'google:da-DK-Chirp3-HD-Leda';
 type StudioTab = 'prompt' | 'voice' | 'simulator' | 'embed';
 
 export function PromptEditor({ tenantId, tenantSlug = 'tenant', tenantName = 'Client workspace', defaultLanguage = 'da-DK', contactId, contactName = 'Caller', initial }: PromptEditorProps) {
@@ -119,7 +118,7 @@ export function PromptEditor({ tenantId, tenantSlug = 'tenant', tenantName = 'Cl
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-2.5"><Bot size={20} strokeWidth={1.6} className="text-[var(--accent-primary)]" aria-hidden /><div><h3 className="text-[15px] font-semibold tracking-[-0.02em]">Agent studio</h3><p className="mt-0.5 text-[12px] text-[var(--muted)]">Voice provider: {provider === 'azure' ? 'Microsoft Azure' : provider === 'cartesia' ? 'Cartesia' : provider}</p></div></div><Badge tone="neutral"><ShieldCheck size={12} />Agency only</Badge></div>
+      <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-2.5"><Bot size={20} strokeWidth={1.6} className="text-[var(--accent-primary)]" aria-hidden /><div><h3 className="text-[15px] font-semibold tracking-[-0.02em]">Agent studio</h3><p className="mt-0.5 text-[12px] text-[var(--muted)]">Voice provider: {provider === 'google' ? 'Google Cloud TTS' : provider === 'azure' ? 'Microsoft Azure (Legacy)' : provider === 'cartesia' ? 'Cartesia' : provider}</p></div></div><Badge tone="neutral"><ShieldCheck size={12} />Agency only</Badge></div>
       <Tabs id="agent-studio" items={tabs} value={activeTab} onChange={setActiveTab} label="Agent studio sections" />
       <form onSubmit={handleSubmit} className="space-y-6" aria-busy={isPending}>
         <div key="prompt" {...tabPanelProps('agent-studio', activeTab, 'prompt')} className="tab-enter space-y-5">

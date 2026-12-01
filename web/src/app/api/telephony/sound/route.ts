@@ -11,10 +11,13 @@ import type { PersonaVoiceModel, SoundProfile } from '@/lib/types';
 export const dynamic = 'force-dynamic';
 
 const VOICE_MODELS: Record<PersonaVoiceModel, { label: string; model: string; engine: string; latencyMs: number }> = {
-  'azure-christel': { label: 'Azure Christel', model: 'da-DK-ChristelNeural', engine: 'Azure Christel Neural', latencyMs: 168 },
-  'azure-jeppe': { label: 'Azure Jeppe', model: 'da-DK-JeppeNeural', engine: 'Azure Christel Neural', latencyMs: 172 },
+  'google-leda': { label: 'Google Leda (Chirp 3 HD · DA)', model: 'da-DK-Chirp3-HD-Leda', engine: 'Google Cloud TTS', latencyMs: 148 },
+  'google-orus': { label: 'Google Orus (Chirp 3 HD · DA)', model: 'da-DK-Chirp3-HD-Orus', engine: 'Google Cloud TTS', latencyMs: 152 },
+  'google-aoede': { label: 'Google Aoede (Chirp 3 HD · EN)', model: 'en-US-Chirp3-HD-Aoede', engine: 'Google Cloud TTS', latencyMs: 145 },
+  'azure-christel': { label: 'Azure Christel (Legacy)', model: 'da-DK-ChristelNeural', engine: 'Azure Neural', latencyMs: 168 },
+  'azure-jeppe': { label: 'Azure Jeppe (Legacy)', model: 'da-DK-JeppeNeural', engine: 'Azure Neural', latencyMs: 172 },
   'elevenlabs-turbo-da': { label: 'ElevenLabs Turbo v2.5 DA', model: 'eleven_turbo_v2_5', engine: 'ElevenLabs Custom', latencyMs: 214 },
-  'azure-sofie': { label: 'Azure Sofie', model: 'da-DK-SofieNeural', engine: 'Azure Christel Neural', latencyMs: 165 },
+  'azure-sofie': { label: 'Azure Sofie (Legacy)', model: 'da-DK-SofieNeural', engine: 'Azure Neural', latencyMs: 165 },
 };
 
 const EQ_PROFILES: Record<string, { lowShelf: string; mid: string; highShelf: string; notes: string }> = {
@@ -87,7 +90,7 @@ export async function PUT(request: Request): Promise<Response> {
   const eqKey = readString(body, 'telephonyEq', 'warm-mid');
   const comfort = typeof body.comfortNoise === 'boolean' ? body.comfortNoise : true;
 
-  const validVoiceModel = voiceModel in VOICE_MODELS ? voiceModel : 'azure-christel';
+  const validVoiceModel = voiceModel in VOICE_MODELS ? voiceModel : 'google-leda';
   const eq = EQ_PROFILES[eqKey] ?? EQ_PROFILES['warm-mid'];
 
   const updatedProfile: SoundProfile = {

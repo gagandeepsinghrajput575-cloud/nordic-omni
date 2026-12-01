@@ -45,7 +45,10 @@ class Config:
     # Shared HMAC secret matching web SESSION_SECRET for signed upload/review tokens
     session_secret: str
 
-    # Microsoft Azure Speech credentials (optional)
+    # Google Cloud Text-to-Speech credentials path (preferred primary TTS)
+    google_application_credentials: Optional[str] = None
+
+    # Microsoft Azure Speech credentials (optional legacy fallback)
     azure_speech_key: Optional[str] = None
     azure_speech_region: Optional[str] = None
 
@@ -59,9 +62,14 @@ def load() -> Config:
         session_secret=_require("SESSION_SECRET"),
         stt_model=os.getenv("STT_MODEL") or "deepgram/nova-3",
         llm_model=os.getenv("LLM_MODEL") or "google/gemini-2.5-flash",
-        tts_model=os.getenv("TTS_MODEL") or "cartesia/sonic-3",
+        tts_model=os.getenv("TTS_MODEL") or "google/chirp3-hd",
         # Empty string = let the provider pick a default voice for the language.
-        tts_voice=os.getenv("TTS_VOICE") or "",
+        tts_voice=os.getenv("TTS_VOICE") or "google:da-DK-Chirp3-HD-Leda",
+        google_application_credentials=(
+            os.getenv("GOOGLE_APPLICATION_CREDENTIALS")
+            or os.getenv("GOOGLE_CLOUD_TTS_CREDENTIALS")
+            or None
+        ),
         azure_speech_key=os.getenv("AZURE_SPEECH_KEY") or None,
         azure_speech_region=os.getenv("AZURE_SPEECH_REGION") or None,
     )

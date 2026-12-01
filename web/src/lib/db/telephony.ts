@@ -24,7 +24,7 @@ export const DEFAULT_TRANSFER_CONDITIONS: TransferConditions = {
 };
 
 export const DEFAULT_SOUND_PROFILE: SoundProfile = {
-  voiceModel: 'azure-christel',
+  voiceModel: 'google-leda',
   telephonyEq: 'warm-mid',
   speechRate: 1.0,
   vadThreshold: 65,
@@ -598,6 +598,9 @@ export async function getTenantSoundProfileDb(
 }
 
 const VOICE_MODEL_TO_ID: Record<string, string> = {
+  'google-leda': 'google:da-DK-Chirp3-HD-Leda',
+  'google-orus': 'google:da-DK-Chirp3-HD-Orus',
+  'google-aoede': 'google:en-US-Chirp3-HD-Aoede',
   'azure-christel': 'azure:da-DK-ChristelNeural',
   'azure-jeppe': 'azure:da-DK-JeppeNeural',
   'azure-sofie': 'azure:da-DK-SofieNeural',
@@ -609,7 +612,7 @@ export async function saveTenantSoundProfileDb(
   tenantId: string,
   profile: SoundProfile,
 ): Promise<boolean> {
-  const voiceId = VOICE_MODEL_TO_ID[profile.voiceModel] ?? 'azure:da-DK-ChristelNeural';
+  const voiceId = VOICE_MODEL_TO_ID[profile.voiceModel] ?? 'google:da-DK-Chirp3-HD-Leda';
   return withUser(userId, async (tx) => {
     const rows = await tx`
       update public.tenant_agent_config

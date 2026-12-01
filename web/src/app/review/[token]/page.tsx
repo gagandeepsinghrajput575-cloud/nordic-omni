@@ -59,6 +59,7 @@ export default function NeutralReviewPage({
   const [rating, setRating] = useState<number>(5);
   const [hoverRating, setHoverRating] = useState<number>(0);
   const [feedback, setFeedback] = useState<string>('');
+  const [projectUpdatesOptIn, setProjectUpdatesOptIn] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<NeutralSubmitResult | null>(null);
   const [optingOut, setOptingOut] = useState(false);
@@ -93,7 +94,9 @@ export default function NeutralReviewPage({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           rating,
-          feedbackText: feedback,
+          feedbackText: projectUpdatesOptIn
+            ? `${feedback.trim()}${feedback.trim() ? '\n\n' : ''}[Valgfrit samtykke: Kunden ønsker lejlighedsvise opdateringer med nye færdige projekter til inspiration.]`
+            : feedback,
           platform: 'web',
         }),
       });
@@ -224,10 +227,10 @@ export default function NeutralReviewPage({
             <Star className="w-7 h-7 fill-amber-400" />
           </div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-100">
-            Hvordan var din oplevelse med {info.businessName}?
+            Tusind tak for samarbejdet med {info.businessName}
           </h1>
-          <p className="text-sm text-slate-400 mt-2">
-            {info.customerName ? `Hej ${info.customerName}, del` : 'Del'} gerne din ærlige vurdering af den afsluttede opgave ({info.jobTitle}).
+          <p className="text-sm text-slate-400 mt-2 leading-relaxed">
+            {info.customerName ? `Hej ${info.customerName} — ` : ''}vi håber, du er rigtig glad for resultatet på {info.jobTitle}. Hvis du har et kort øjeblik, vil vi sætte stor pris på din ærlige tilbagemelding.
           </p>
         </div>
 
@@ -275,6 +278,18 @@ export default function NeutralReviewPage({
               className="w-full rounded-xl bg-slate-950 border border-slate-800 p-3.5 text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-slate-500 resize-none h-28"
             />
           </div>
+
+          <label className="flex items-start gap-3 rounded-xl border border-slate-800 bg-slate-950/80 p-3.5 text-left cursor-pointer hover:border-slate-700 transition-colors">
+            <input
+              type="checkbox"
+              checked={projectUpdatesOptIn}
+              onChange={(e) => setProjectUpdatesOptIn(e.target.checked)}
+              className="mt-0.5 h-4 w-4 rounded border-slate-700 bg-slate-900"
+            />
+            <span className="text-xs leading-relaxed text-slate-300">
+              <span className="font-medium text-slate-200">Helt frivilligt:</span> Når vi lægger nye færdige projekter og billeder op på vores hjemmeside, må vi så lejlighedsvis sende dig et par eksempler til inspiration? Du kan altid framelde dig igen.
+            </span>
+          </label>
 
           <button
             type="submit"

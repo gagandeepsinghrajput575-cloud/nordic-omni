@@ -139,6 +139,42 @@ def get_voice_privacy_config(sound_profile: Optional[dict[str, Any]] = None) -> 
     return validate_no_emotion_recognition(profile)
 
 
+def _resolve_google_tts_voice(clean_voice: str, language: str) -> str:
+    """Resolve a valid Google Cloud TTS voice name for Danish or English."""
+    if clean_voice and any(
+        token in clean_voice for token in ("Chirp3-HD", "Wavenet", "Neural2", "Standard")
+    ):
+        return clean_voice
+    return "da-DK-Chirp3-HD-Leda" if language.startswith("da") else "en-US-Chirp3-HD-Aoede"
+
+
+def _build_google_tts(
+    *,
+    language: str,
+    voice_name: str,
+    credentials_file: Optional[str] = None,
+) -> Optional[Any]:
+    """Instantiate Google Cloud TTS via livekit-plugins-google when installed & configured."""
+    try:
+        from livekit.plugins import google as lk_google
+    except Exception as exc:
+        logger.warning(
+            "livekit-plugins-google is not installed (%s); install with "
+            "`pip install livekit-plugins-google` to enable Google Cloud TTS.",
+            exc,
+        )
+        return None
+
+    lang_code = "da-DK" if language.startswith("da") else "en-US"
+    tts_kwargs: dict[str, Any] = {
+        "language": lang_code,
+        "voice_name": voice_name,
+    }
+    if credentials_file:
+        tts_kwargs["credentials_file"] = credentials_file
+    return lk_google.TTS(**tts_kwargs)
+
+
 def build_session(
     cfg: Config,
     language: str,
@@ -147,17 +183,35 @@ def build_session(
     voice_override: Optional[str] = None,
     sound_profile: Optional[dict[str, Any]] = None,
 ) -> AgentSession:
-    """STT/LLM/TTS come from LiveKit Inference or Microsoft Azure; language drives accent + accuracy."""
+    """STT/LLM/TTS come from Google Cloud TTS (preferred), LiveKit Inference, or optional Azure fallback."""
     profile = sound_profile if isinstance(sound_profile, dict) else {}
     privacy_policy = get_voice_privacy_config(profile)
     chosen_voice = (voice_override or cfg.tts_voice or "").strip()
     is_cartesia = cfg.tts_model.lower().startswith("cartesia") or chosen_voice.startswith("cartesia")
-    is_azure = not is_cartesia and (
+    is_google = not is_cartesia and (
+        cfg.tts_model.lower().startswith("google")
+        or chosen_voice.startswith("google:")
+        or any(tok in chosen_voice for tok in ("Chirp3-HD", "Wavenet", "Neural2"))
+    )
+    is_azure = not is_cartesia and not is_google and (
         cfg.tts_model.lower().startswith("azure")
         or chosen_voice.startswith("azure:")
         or "Neural" in chosen_voice
     )
-    clean_voice = chosen_voice.replace("azure:", "").replace("cartesia:", "").strip()
+    clean_voice = (
+        chosen_voice.replace("google:", "")
+        .replace("azure:", "")
+        .replace("cartesia:", "")
+        .strip()
+    )
+
+    google_creds = (
+        getattr(cfg, "google_application_credentials", None)
+        or os.getenv("GOOGLE_APPLICATION_CREDENTIALS")
+        or os.getenv("GOOGLE_CLOUD_TTS_CREDENTIALS")
+        or None
+    )
+    has_google_auth = bool(google_creds or os.getenv("GOOGLE_CLOUD_PROJECT"))
 
     has_azure_auth = bool(
         (cfg.azure_speech_key and cfg.azure_speech_region)
@@ -165,8 +219,21 @@ def build_session(
         or os.getenv("AZURE_SPEECH_ENDPOINT")
     )
 
-    # Check for Microsoft Azure TTS selection
-    if is_azure and has_azure_auth:
+    tts_instance: Any = None
+
+    # 1. Preferred: Google Cloud Text-to-Speech (Chirp 3 HD / WaveNet / Neural2)
+    if is_google and has_google_auth:
+        google_voice = _resolve_google_tts_voice(clean_voice, language)
+        tts_instance = _build_google_tts(
+            language=language,
+            voice_name=google_voice,
+            credentials_file=google_creds,
+        )
+        if tts_instance is not None:
+            logger.info("Using Google Cloud TTS voice: %s", google_voice)
+
+    # 2. Optional legacy fallback: Microsoft Azure TTS (when explicitly requested & configured)
+    if tts_instance is None and is_azure and has_azure_auth:
         azure_voice = clean_voice or ("da-DK-ChristelNeural" if language.startswith("da") else "en-US-JennyNeural")
         azure_kwargs: dict[str, Any] = {
             "voice": azure_voice,
@@ -181,8 +248,16 @@ def build_session(
 
         logger.info(f"Using Microsoft Azure TTS voice: {azure_voice}")
         tts_instance = SafeAzureTTS(**azure_kwargs)
-    else:
-        if is_azure:
+
+    # 3. Safe fallback: LiveKit Inference TTS (never crashes if cloud credentials are not yet set)
+    if tts_instance is None:
+        if is_google and not has_google_auth:
+            logger.warning(
+                "Google Cloud TTS voice %r was requested, but GOOGLE_APPLICATION_CREDENTIALS "
+                "is absent; falling back to LiveKit Inference.",
+                chosen_voice,
+            )
+        elif is_azure:
             logger.warning(
                 "Azure voice %r was requested, but Azure Speech credentials are absent; "
                 "using LiveKit Inference %s instead.",
@@ -191,9 +266,21 @@ def build_session(
             )
         lang_code = language.split("-")[0].lower() if "-" in language else language.lower()
         tts_kwargs: dict[str, Any] = {"language": lang_code}
-        if clean_voice and not clean_voice.endswith("Neural") and "azure" not in chosen_voice.lower() and "cartesia" not in clean_voice:
+        if (
+            clean_voice
+            and not clean_voice.endswith("Neural")
+            and "Chirp3-HD" not in clean_voice
+            and "Wavenet" not in clean_voice
+            and "azure" not in chosen_voice.lower()
+            and "google" not in chosen_voice.lower()
+            and "cartesia" not in clean_voice
+        ):
             tts_kwargs["voice"] = clean_voice
-        model_name = cfg.tts_model if (cfg.tts_model and not cfg.tts_model.startswith("azure")) else "cartesia/sonic-3"
+        model_name = (
+            cfg.tts_model
+            if (cfg.tts_model and not cfg.tts_model.startswith(("azure", "google")))
+            else "cartesia/sonic-3"
+        )
         logger.info(f"Using LiveKit Inference TTS model={model_name} kwargs={tts_kwargs}")
         tts_instance = inference.TTS(model_name, **tts_kwargs)
 

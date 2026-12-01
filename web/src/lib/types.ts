@@ -72,6 +72,9 @@ export type RingBehavior = "immediate" | "one-ring" | "two-rings";
 export type SipCodec = "PCMA" | "PCMU" | "OPUS" | "AMR-WB";
 export type SipSessionState = "ringing" | "connected" | "completed" | "failed" | "missed";
 export type PersonaVoiceModel =
+  | "google-leda"
+  | "google-orus"
+  | "google-aoede"
   | "azure-christel"
   | "azure-jeppe"
   | "elevenlabs-turbo-da"
