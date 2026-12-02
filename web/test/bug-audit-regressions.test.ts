@@ -1,5 +1,6 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { deflateSync, inflateSync } from 'node:zlib';
 import { adminSql } from '../src/lib/db/client';
@@ -981,4 +982,44 @@ test('Tier 1 PWA, 1-tap Magic Link, AI-first 1-time confirmation, Offline Queue 
 
   // 5. Spouse / second-caller confirmation triggers only after same street address
   assert.match(read('src/lib/ai/prompts.ts'), /SPOUSE \/ SECOND CALLER AT SAME ADDRESS/);
+
+  // 6. Real execution wiring: verbal booking -> calendar_bookings, pause -> ai_auto_reply_default, 6-tool LLM router
+  const childScript = `
+    import assert from 'node:assert/strict';
+    import { ContractorToolRouteSchema, parseScheduleBlockWindow } from './src/lib/copilot/tenant-actions.ts';
+    const fixedNow = new Date('2026-12-03T09:00:00.000Z');
+    const parsedWindow = parseScheduleBlockWindow('I verbally booked Tuesday 10:00-12:00 with Henrik', fixedNow);
+    assert.ok(parsedWindow, 'should parse weekday + time range');
+    assert.match(parsedWindow.label, /Tuesday 10:00–12:00/);
+    assert.ok(new Date(parsedWindow.endIso).getTime() > new Date(parsedWindow.startIso).getTime());
+
+    const validRoute = ContractorToolRouteSchema.safeParse({
+      tool: 'block_calendar_time',
+      note: 'Henrik Tuesday 10-12',
+      outcomeEn: 'Tuesday 10:00-12:00 will be blocked on your live calendar.',
+    });
+    assert.equal(validRoute.success, true);
+  `;
+  execFileSync(
+    process.execPath,
+    [
+      '--conditions=react-server',
+      ...process.execArgv.filter((arg) => arg !== '--test' && !arg.startsWith('--test-')),
+      '--input-type=module',
+      '-e',
+      childScript,
+    ],
+    { cwd: process.cwd(), encoding: 'utf8' },
+  );
+
+  const actionsSrc = read('src/lib/copilot/tenant-actions.ts');
+  assert.doesNotMatch(actionsSrc, /adminSql/);
+  assert.match(actionsSrc, /insertBooking\(/);
+  assert.match(actionsSrc, /ai_auto_reply_default = false/);
+  assert.match(actionsSrc, /routeMessyContractorIntentWithLlm/);
+
+  // 7. Review page provides 1-tap copy-my-review & open Google helper (48px tap target)
+  const reviewPage = read('src/app/review/[token]/page.tsx');
+  assert.match(reviewPage, /navigator\.clipboard\.writeText\(feedback\.trim\(\)\)/);
+  assert.match(reviewPage, /min-h-\[48px\]/);
 });

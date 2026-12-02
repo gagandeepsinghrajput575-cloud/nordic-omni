@@ -11,6 +11,8 @@ import {
   ShieldCheck,
   Info,
   BellOff,
+  Copy,
+  Check,
 } from 'lucide-react';
 
 interface ReviewDisclosures {
@@ -64,6 +66,7 @@ export default function NeutralReviewPage({
   const [result, setResult] = useState<NeutralSubmitResult | null>(null);
   const [optingOut, setOptingOut] = useState(false);
   const [optedOutDone, setOptedOutDone] = useState(false);
+  const [copiedForGoogle, setCopiedForGoogle] = useState(false);
 
   useEffect(() => {
     async function fetchInfo() {
@@ -199,15 +202,56 @@ export default function NeutralReviewPage({
               <p className="text-xs text-slate-400">
                 Ønsker du også at dele din oplevelse offentligt på Google? Det er helt frivilligt og åbner i en ny fane.
               </p>
-              <a
-                href={result.googleUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center justify-center gap-2 w-full py-3.5 px-4 rounded-xl bg-slate-100 hover:bg-white text-slate-950 font-medium text-sm transition-all"
-              >
-                <span>Gå til Google Anmeldelser (valgfrit)</span>
-                <ExternalLink className="w-4 h-4" />
-              </a>
+              {feedback.trim() ? (
+                <div className="space-y-3">
+                  <div className="rounded-xl bg-slate-950 border border-slate-800 p-3 text-left text-xs text-slate-300 line-clamp-3">
+                    {feedback.trim()}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(feedback.trim());
+                        setCopiedForGoogle(true);
+                      } catch {
+                        setCopiedForGoogle(false);
+                      }
+                      if (result.googleUrl) {
+                        window.open(result.googleUrl, '_blank', 'noopener,noreferrer');
+                      }
+                    }}
+                    className="inline-flex items-center justify-center gap-2 w-full min-h-[48px] py-3.5 px-4 rounded-xl bg-slate-100 hover:bg-white text-slate-950 font-medium text-sm transition-all"
+                  >
+                    {copiedForGoogle ? (
+                      <>
+                        <Check className="w-4 h-4 text-emerald-700 shrink-0" />
+                        <span>Tekst kopieret — åbn Google igen</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-4 h-4 shrink-0" />
+                        <span>Kopiér din tekst &amp; åbn Google Anmeldelser</span>
+                      </>
+                    )}
+                    <ExternalLink className="w-4 h-4 shrink-0" />
+                  </button>
+                  <p className="text-xs text-slate-400 leading-relaxed">
+                    {copiedForGoogle
+                      ? 'Din tekst er kopieret! Vælg blot stjerner på Google, tryk i tekstfeltet og vælg Indsæt.'
+                      : '1. Klik på knappen — din tekst kopieres automatisk. 2. På Google skal du blot trykke Indsæt i tekstfeltet.'}
+                  </p>
+                </div>
+              ) : (
+                <a
+                  href={result.googleUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-2 w-full min-h-[48px] py-3.5 px-4 rounded-xl bg-slate-100 hover:bg-white text-slate-950 font-medium text-sm transition-all"
+                >
+                  <span>Gå til Google Anmeldelser (valgfrit)</span>
+                  <ExternalLink className="w-4 h-4" />
+                </a>
+              )}
             </div>
           ) : (
             <p className="text-xs text-slate-400 pt-2">

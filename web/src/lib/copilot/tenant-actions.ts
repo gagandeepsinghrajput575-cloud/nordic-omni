@@ -1,7 +1,11 @@
+import { randomUUID } from 'node:crypto';
+import { z } from 'zod';
 import { withUser } from '@/lib/db/client';
+import { insertBooking } from '@/lib/db/calendar';
 import { updateContact } from '@/lib/db/mutations';
 import { signMediaUploadToken } from '@/lib/media/tokens';
 import { dispatchWebhookEvent } from '@/lib/webhooks';
+import { inferenceJson, isLiveKitInferenceConfigured } from '@/lib/ai/inference';
 import {
   buildContractorQuoteExplanation,
   type QuoteExplanationLineItem,
@@ -55,6 +59,132 @@ function detectTargetStage(text: string): { stage: PipelineStage; da: string; en
   return null;
 }
 
+export const ContractorToolRouteSchema = z.object({
+  tool: z.enum([
+    'block_calendar_time',
+    'set_availability_notice',
+    'toggle_auto_reply',
+    'update_rate_or_hours',
+    'move_lead_stage',
+    'save_pricing_rule',
+    'none',
+  ]),
+  note: z.string().max(400).optional(),
+  startIso: z.string().optional(),
+  endIso: z.string().optional(),
+  label: z.string().max(120).optional(),
+  autoReplyEnabled: z.boolean().optional(),
+  contactName: z.string().max(120).optional(),
+  stage: z.string().max(40).optional(),
+  outcomeEn: z.string().max(300).optional(),
+  outcomeDa: z.string().max(300).optional(),
+});
+export type ContractorToolRoute = z.infer<typeof ContractorToolRouteSchema>;
+
+const WEEKDAY_MAP: Record<string, number> = {
+  sunday: 0, søndag: 0,
+  monday: 1, mandag: 1,
+  tuesday: 2, tirsdag: 2,
+  wednesday: 3, onsdag: 3,
+  thursday: 4, torsdag: 4,
+  friday: 5, fredag: 5,
+  saturday: 6, lørdag: 6,
+};
+
+export function parseScheduleBlockWindow(
+  text: string,
+  now: Date = new Date(),
+): { startIso: string; endIso: string; label: string } | null {
+  const lower = text.toLowerCase();
+  const rangeMatch = lower.match(
+    /(?:kl\.?\s*|at\s+)?(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)?\s*(?:-|–|to|til)\s*(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)?/i,
+  );
+  const singleMatch = !rangeMatch
+    ? lower.match(/(?:kl\.?\s*|at\s+)(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)?/i)
+    : null;
+
+  if (!rangeMatch && !singleMatch) return null;
+
+  const to24h = (rawH: string, meridiem?: string): number => {
+    let h = Number(rawH);
+    if (meridiem?.toLowerCase() === 'pm' && h < 12) h += 12;
+    if (meridiem?.toLowerCase() === 'am' && h === 12) h = 0;
+    return h;
+  };
+
+  const startH = to24h((rangeMatch ?? singleMatch)![1], (rangeMatch ?? singleMatch)![3]);
+  const startM = Number((rangeMatch ?? singleMatch)![2] ?? '0');
+  const endH = rangeMatch ? to24h(rangeMatch[4], rangeMatch[6]) : Math.min(23, startH + 1);
+  const endM = rangeMatch ? Number(rangeMatch[5] ?? '0') : startM;
+
+  if (
+    !Number.isInteger(startH) || startH < 0 || startH > 23 ||
+    !Number.isInteger(endH) || endH < 0 || endH > 23 ||
+    startM < 0 || startM > 59 || endM < 0 || endM > 59
+  ) {
+    return null;
+  }
+
+  const target = new Date(now.getTime());
+  let dayLabel = 'Today';
+
+  if (/\b(tomorrow|i\s+morgen)\b/i.test(lower)) {
+    target.setDate(target.getDate() + 1);
+    dayLabel = 'Tomorrow';
+  } else if (/\b(today|i\s+dag)\b/i.test(lower)) {
+    dayLabel = 'Today';
+  } else {
+    for (const [word, dow] of Object.entries(WEEKDAY_MAP)) {
+      if (new RegExp(`\\b${word}\\b`, 'i').test(lower)) {
+        const delta = (dow - target.getDay() + 7) % 7 || 7;
+        target.setDate(target.getDate() + delta);
+        dayLabel = word.charAt(0).toUpperCase() + word.slice(1);
+        break;
+      }
+    }
+  }
+
+  const startDate = new Date(target.getTime());
+  startDate.setHours(startH, startM, 0, 0);
+  const endDate = new Date(target.getTime());
+  endDate.setHours(endH, endM, 0, 0);
+  if (endDate <= startDate) {
+    endDate.setTime(startDate.getTime() + 60 * 60_000);
+  }
+
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const label = `${dayLabel} ${pad(startH)}:${pad(startM)}–${pad(endDate.getHours())}:${pad(endDate.getMinutes())}`;
+  return {
+    startIso: startDate.toISOString(),
+    endIso: endDate.toISOString(),
+    label,
+  };
+}
+
+async function routeMessyContractorIntentWithLlm(
+  message: string,
+  nowIso: string,
+): Promise<ContractorToolRoute | null> {
+  if (!isLiveKitInferenceConfigured() || message.length < 8) return null;
+  try {
+    const raw = await inferenceJson({
+      system:
+        `You route a contractor's natural message (English or Danish) to ONE strict tool. Current UTC time: ${nowIso}.\n` +
+        'Allowed tools: block_calendar_time, set_availability_notice, toggle_auto_reply, update_rate_or_hours, move_lead_stage, save_pricing_rule, none.\n' +
+        'Return ONLY JSON matching { tool, note, startIso, endIso, label, autoReplyEnabled, contactName, stage, outcomeEn, outcomeDa }. Use tool="none" if it is normal chat or a question.',
+      user: message,
+      maxTokens: 350,
+      temperature: 0.1,
+      timeoutMs: 8000,
+    });
+    const parsed = ContractorToolRouteSchema.safeParse(raw);
+    if (!parsed.success || parsed.data.tool === 'none') return null;
+    return parsed.data;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Strictly tenant-scoped (RLS via withUser) personal AI actions for the client portal.
  * Uses only RLS-enforced user connections and can never read or modify agency-level tables or other tenants.
@@ -97,18 +227,65 @@ export async function tryHandleTenantCopilotAction(input: {
 
     if (pendingRows[0]) {
       const pending = pendingRows[0];
-      let payload: { kind?: string; note?: string; outcome?: string } = {};
+      let payload: {
+        kind?: string;
+        note?: string;
+        outcome?: string;
+        startIso?: string;
+        endIso?: string;
+        label?: string;
+      } = {};
       try {
-        payload = JSON.parse(pending.content) as { kind?: string; note?: string; outcome?: string };
+        payload = JSON.parse(pending.content) as typeof payload;
       } catch {
         payload = { kind: 'routine_note', note: pending.content, outcome: pending.title };
       }
 
+      let calendarBlocked = false;
+      if (payload.kind === 'verbal_booking_block' && payload.startIso && payload.endIso) {
+        const blockId = randomUUID();
+        await insertBooking(input.userId, {
+          id: blockId,
+          tenantId: input.tenantId,
+          contactId: input.contactId,
+          callLogId: null,
+          provider: 'ics_universal',
+          startIso: payload.startIso,
+          endIso: payload.endIso,
+          label: payload.label ?? 'Owner blocked slot',
+          topic: `Owner booking: ${(payload.note ?? pending.title).slice(0, 140)}`,
+          attendeeName: 'Owner Verbal Booking',
+          attendeeEmail: null,
+          attendeePhone: null,
+          icsUid: `owner-block-${blockId}@nordic-omni.local`,
+        }).then(() => {
+          calendarBlocked = true;
+        }).catch(() => {
+          calendarBlocked = false;
+        });
+      }
+
       await withUser(input.userId, async (tx) => {
-        if (payload.kind === 'holiday_or_booked' || payload.kind === 'pause_workspace') {
+        if (payload.kind === 'holiday_or_booked') {
           await tx`
             update public.tenants
                set active_broadcast_message = ${payload.note ?? pending.title},
+                   updated_at = now()
+             where id = ${input.tenantId}::uuid
+          `;
+        } else if (payload.kind === 'pause_workspace') {
+          await tx`
+            update public.tenants
+               set ai_auto_reply_default = false,
+                   active_broadcast_message = ${payload.note ?? 'Temporarily paused — we will follow up shortly.'},
+                   updated_at = now()
+             where id = ${input.tenantId}::uuid
+          `;
+        } else if (payload.kind === 'resume_workspace') {
+          await tx`
+            update public.tenants
+               set ai_auto_reply_default = true,
+                   active_broadcast_message = null,
                    updated_at = now()
              where id = ${input.tenantId}::uuid
           `;
@@ -117,7 +294,7 @@ export async function tryHandleTenantCopilotAction(input: {
             insert into public.knowledge_items (tenant_id, title, content, category, priority)
             values (
               ${input.tenantId}::uuid,
-              ${`Active Schedule Block: ${(payload.note ?? pending.title).slice(0, 80)}`},
+              ${`Active Schedule Block: ${(payload.label ?? payload.note ?? pending.title).slice(0, 80)}`},
               ${payload.note ?? pending.title},
               'owner_schedule_block',
               10
@@ -132,42 +309,58 @@ export async function tryHandleTenantCopilotAction(input: {
         `;
       });
 
+      const extraNote = calendarBlocked
+        ? t(' (Tidspunktet er nu blokeret direkte i din live kalender.)', ' (That slot is now blocked directly in your live calendar.)')
+        : '';
+
       return {
         handled: true,
         intent: 'routine_confirmed',
         replyBody: t(
-          `Udført: ${payload.outcome ?? payload.note ?? pending.title}`,
-          `Done: ${payload.outcome ?? payload.note ?? pending.title}`,
+          `Udført: ${payload.outcome ?? payload.note ?? pending.title}${extraNote}`,
+          `Done: ${payload.outcome ?? payload.note ?? pending.title}${extraNote}`,
         ),
         attachments: [],
       };
     }
   }
 
-  // 0a-0b. AI-First Routine Controls (Holiday / Fully Booked / Pause / Owner Verbal Booking) -> 1-time outcome confirmation
+  // 0a-0b. AI-First Routine Controls (Holiday / Fully Booked / Pause / Resume / Owner Verbal Booking) -> 1-time outcome confirmation
   const isHolidayOrBooked = /\b(holiday|vacation|ferie|fully\s+booked|fuldt\s+booket|booked\s+out|lukket\s+indtil|out\s+of\s+office)\b/i.test(text);
   const isPauseWorkspace = /\b(pause\s+(?:our\s+|my\s+)?(?:workspace|ai|calls|receptionist)|stop\s+taking\s+(?:new\s+)?calls|sæt\s+på\s+pause|stop\s+nye\s+opkald)\b/i.test(text);
+  const isResumeWorkspace = /\b(resume\s+(?:our\s+|my\s+)?(?:workspace|ai|calls|receptionist)|turn\s+ai\s+back\s+on|genoptag\s+ai|tænd\s+ai)\b/i.test(text);
   const isVerbalBooking = /\b(verbally\s+booked|booked\s+(?:a\s+)?(?:job|visit|meeting|slot)|block\s+(?:off\s+)?|don'?t\s+book\s+anything|jeg\s+har\s+booket|spær\s+tid|book\s+ikke\s+noget)\b/i.test(text);
 
-  if (isHolidayOrBooked || isPauseWorkspace || isVerbalBooking) {
-    const kind = isPauseWorkspace
-      ? 'pause_workspace'
-      : isHolidayOrBooked
-        ? 'holiday_or_booked'
-        : 'verbal_booking_block';
+  if (isHolidayOrBooked || isPauseWorkspace || isResumeWorkspace || isVerbalBooking) {
+    const kind = isResumeWorkspace
+      ? 'resume_workspace'
+      : isPauseWorkspace
+        ? 'pause_workspace'
+        : isHolidayOrBooked
+          ? 'holiday_or_booked'
+          : 'verbal_booking_block';
     const cleanNote = text.slice(0, 400);
+    const parsedWindow = kind === 'verbal_booking_block' ? parseScheduleBlockWindow(text) : null;
     const outcomeEn =
-      kind === 'pause_workspace'
-        ? 'Your AI receptionist will pause taking new bookings and politely let callers know you will follow up when you resume.'
-        : kind === 'holiday_or_booked'
-          ? `Your AI receptionist will inform callers about your availability (${cleanNote}) and stop promising earlier slots.`
-          : `That time slot (${cleanNote}) will be blocked so your AI receptionist will not book anyone else over your verbal appointment.`;
+      kind === 'resume_workspace'
+        ? 'Your AI receptionist will turn auto-replies back on and clear the pause notice.'
+        : kind === 'pause_workspace'
+          ? 'Your AI receptionist will turn off auto-replies and inform callers you are temporarily paused.'
+          : kind === 'holiday_or_booked'
+            ? `Your AI receptionist will inform callers about your availability (${cleanNote}) and stop promising earlier slots.`
+            : parsedWindow
+              ? `${parsedWindow.label} will be blocked directly on your live calendar so no customer is booked over your appointment.`
+              : `That appointment (${cleanNote}) will be saved so your AI receptionist avoids double-booking it.`;
     const outcomeDa =
-      kind === 'pause_workspace'
-        ? 'Din AI-receptionist sætter nye bookinger på pause og giver kunderne pænt besked om, at I vender tilbage.'
-        : kind === 'holiday_or_booked'
-          ? `Din AI-receptionist oplyser kunderne om jeres kalender (${cleanNote}) og stopper med at love tidligere tider.`
-          : `Tidsrummet (${cleanNote}) spærres, så din AI-receptionist ikke booker nogen oven i din egen aftale.`;
+      kind === 'resume_workspace'
+        ? 'Din AI-receptionist slår automatiske svar til igen og fjerner pausebeskeden.'
+        : kind === 'pause_workspace'
+          ? 'Din AI-receptionist slår automatiske svar fra og giver kunderne besked om, at I holder midlertidig pause.'
+          : kind === 'holiday_or_booked'
+            ? `Din AI-receptionist oplyser kunderne om jeres kalender (${cleanNote}) og stopper med at love tidligere tider.`
+            : parsedWindow
+              ? `${parsedWindow.label} spærres direkte i din live kalender, så ingen kunder bookes oven i din egen aftale.`
+              : `Tidsrummet (${cleanNote}) gemmes, så din AI-receptionist undgår dobbeltbooking.`;
 
     await withUser(input.userId, async (tx) => {
       await tx`
@@ -182,7 +375,12 @@ export async function tryHandleTenantCopilotAction(input: {
         values (
           ${input.tenantId}::uuid,
           ${`Pending confirmation: ${kind}`},
-          ${JSON.stringify({ kind, note: cleanNote, outcome: t(outcomeDa, outcomeEn) })},
+          ${JSON.stringify({
+            kind,
+            note: cleanNote,
+            outcome: t(outcomeDa, outcomeEn),
+            ...(parsedWindow ?? {}),
+          })},
           'pending_ai_confirmation',
           9
         )
@@ -965,6 +1163,65 @@ export async function tryHandleTenantCopilotAction(input: {
         `Here are your latest workspace files and documents (${costDocs.length} cost sheets, ${knowledgeDocs.length} documents, ${mediaFiles.length} media files, ${offers.length} offers). Say "update document Name: new text" or "move Name to qualified" if you want me to edit anything for you.`,
       ),
       attachments: attachments.slice(0, 10),
+    };
+  }
+
+  // 4. Hybrid fallback: strict 6-tool LLM intent router for messy natural-language requests
+  const routed = await routeMessyContractorIntentWithLlm(text, new Date().toISOString());
+  if (routed) {
+    const mappedKind =
+      routed.tool === 'block_calendar_time'
+        ? 'verbal_booking_block'
+        : routed.tool === 'toggle_auto_reply'
+          ? routed.autoReplyEnabled === false
+            ? 'pause_workspace'
+            : 'resume_workspace'
+          : 'holiday_or_booked';
+    const fallbackWindow =
+      mappedKind === 'verbal_booking_block' && (!routed.startIso || !routed.endIso)
+        ? parseScheduleBlockWindow(text)
+        : null;
+    const startIso = routed.startIso ?? fallbackWindow?.startIso;
+    const endIso = routed.endIso ?? fallbackWindow?.endIso;
+    const label = routed.label ?? fallbackWindow?.label;
+    const outcomeText = t(
+      routed.outcomeDa ?? `Jeg opdaterer din profil ud fra din besked: "${text.slice(0, 180)}".`,
+      routed.outcomeEn ?? `I will apply this update to your live workspace: "${text.slice(0, 180)}".`,
+    );
+
+    await withUser(input.userId, async (tx) => {
+      await tx`
+        update public.knowledge_items
+           set is_active = false, updated_at = now()
+         where tenant_id = ${input.tenantId}::uuid
+           and category = 'pending_ai_confirmation'
+           and is_active = true
+      `;
+      await tx`
+        insert into public.knowledge_items (tenant_id, title, content, category, priority)
+        values (
+          ${input.tenantId}::uuid,
+          ${`Pending confirmation: ${mappedKind}`},
+          ${JSON.stringify({
+            kind: mappedKind,
+            note: (routed.note ?? text).slice(0, 400),
+            outcome: outcomeText,
+            ...(startIso && endIso ? { startIso, endIso, label } : {}),
+          })},
+          'pending_ai_confirmation',
+          9
+        )
+      `;
+    });
+
+    return {
+      handled: true,
+      intent: 'routine_confirm_request',
+      replyBody: t(
+        `${outcomeText}\n\nSvar blot "Bekræft", så udfører jeg det med det samme.`,
+        `${outcomeText}\n\nJust reply "Confirm" and I will apply this right away.`,
+      ),
+      attachments: [],
     };
   }
 
