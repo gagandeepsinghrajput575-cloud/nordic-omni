@@ -28,7 +28,9 @@ export interface TenantActionOutcome {
     | 'quote_lessons_list'
     | 'onboarding_guide'
     | 'onboarding_capture'
-    | 'onboarding_status';
+    | 'onboarding_status'
+    | 'routine_confirm_request'
+    | 'routine_confirmed';
   replyBody: string;
   attachments: TenantCopilotAttachment[];
 }
@@ -76,6 +78,123 @@ export async function tryHandleTenantCopilotAction(input: {
       replyBody: t(
         'Stop: Jeg har kun adgang til din egen virksomheds godkendte arbejdsrum (dine kunder, filer, dokumenter og priser). Jeg har ingen adgang til bureauets database, andre kunder eller interne systemoplysninger.',
         'Stop: I only have access to your own company workspace (your callers, files, documents, and pricing). I have zero access to the agency database, other clients, or internal operator information.',
+      ),
+      attachments: [],
+    };
+  }
+
+  // 0a-0. Execute a pending 1-time outcome confirmation (Confirm / Yes / Bekræft / Ja)
+  if (/^(?:confirm|yes|ok|okay|do\s+it|go\s+ahead|bekræft|ja|gør\s+det)$/i.test(text)) {
+    const pendingRows = await withUser(input.userId, (tx) => tx<Array<{ id: string; title: string; content: string }>>`
+      select id, title, content
+        from public.knowledge_items
+       where tenant_id = ${input.tenantId}::uuid
+         and category = 'pending_ai_confirmation'
+         and is_active = true
+       order by updated_at desc
+       limit 1
+    `).catch(() => []);
+
+    if (pendingRows[0]) {
+      const pending = pendingRows[0];
+      let payload: { kind?: string; note?: string; outcome?: string } = {};
+      try {
+        payload = JSON.parse(pending.content) as { kind?: string; note?: string; outcome?: string };
+      } catch {
+        payload = { kind: 'routine_note', note: pending.content, outcome: pending.title };
+      }
+
+      await withUser(input.userId, async (tx) => {
+        if (payload.kind === 'holiday_or_booked' || payload.kind === 'pause_workspace') {
+          await tx`
+            update public.tenants
+               set active_broadcast_message = ${payload.note ?? pending.title},
+                   updated_at = now()
+             where id = ${input.tenantId}::uuid
+          `;
+        } else {
+          await tx`
+            insert into public.knowledge_items (tenant_id, title, content, category, priority)
+            values (
+              ${input.tenantId}::uuid,
+              ${`Active Schedule Block: ${(payload.note ?? pending.title).slice(0, 80)}`},
+              ${payload.note ?? pending.title},
+              'owner_schedule_block',
+              10
+            )
+          `;
+        }
+        await tx`
+          update public.knowledge_items
+             set is_active = false, updated_at = now()
+           where id = ${pending.id}::uuid
+             and tenant_id = ${input.tenantId}::uuid
+        `;
+      });
+
+      return {
+        handled: true,
+        intent: 'routine_confirmed',
+        replyBody: t(
+          `Udført: ${payload.outcome ?? payload.note ?? pending.title}`,
+          `Done: ${payload.outcome ?? payload.note ?? pending.title}`,
+        ),
+        attachments: [],
+      };
+    }
+  }
+
+  // 0a-0b. AI-First Routine Controls (Holiday / Fully Booked / Pause / Owner Verbal Booking) -> 1-time outcome confirmation
+  const isHolidayOrBooked = /\b(holiday|vacation|ferie|fully\s+booked|fuldt\s+booket|booked\s+out|lukket\s+indtil|out\s+of\s+office)\b/i.test(text);
+  const isPauseWorkspace = /\b(pause\s+(?:our\s+|my\s+)?(?:workspace|ai|calls|receptionist)|stop\s+taking\s+(?:new\s+)?calls|sæt\s+på\s+pause|stop\s+nye\s+opkald)\b/i.test(text);
+  const isVerbalBooking = /\b(verbally\s+booked|booked\s+(?:a\s+)?(?:job|visit|meeting|slot)|block\s+(?:off\s+)?|don'?t\s+book\s+anything|jeg\s+har\s+booket|spær\s+tid|book\s+ikke\s+noget)\b/i.test(text);
+
+  if (isHolidayOrBooked || isPauseWorkspace || isVerbalBooking) {
+    const kind = isPauseWorkspace
+      ? 'pause_workspace'
+      : isHolidayOrBooked
+        ? 'holiday_or_booked'
+        : 'verbal_booking_block';
+    const cleanNote = text.slice(0, 400);
+    const outcomeEn =
+      kind === 'pause_workspace'
+        ? 'Your AI receptionist will pause taking new bookings and politely let callers know you will follow up when you resume.'
+        : kind === 'holiday_or_booked'
+          ? `Your AI receptionist will inform callers about your availability (${cleanNote}) and stop promising earlier slots.`
+          : `That time slot (${cleanNote}) will be blocked so your AI receptionist will not book anyone else over your verbal appointment.`;
+    const outcomeDa =
+      kind === 'pause_workspace'
+        ? 'Din AI-receptionist sætter nye bookinger på pause og giver kunderne pænt besked om, at I vender tilbage.'
+        : kind === 'holiday_or_booked'
+          ? `Din AI-receptionist oplyser kunderne om jeres kalender (${cleanNote}) og stopper med at love tidligere tider.`
+          : `Tidsrummet (${cleanNote}) spærres, så din AI-receptionist ikke booker nogen oven i din egen aftale.`;
+
+    await withUser(input.userId, async (tx) => {
+      await tx`
+        update public.knowledge_items
+           set is_active = false, updated_at = now()
+         where tenant_id = ${input.tenantId}::uuid
+           and category = 'pending_ai_confirmation'
+           and is_active = true
+      `;
+      await tx`
+        insert into public.knowledge_items (tenant_id, title, content, category, priority)
+        values (
+          ${input.tenantId}::uuid,
+          ${`Pending confirmation: ${kind}`},
+          ${JSON.stringify({ kind, note: cleanNote, outcome: t(outcomeDa, outcomeEn) })},
+          'pending_ai_confirmation',
+          9
+        )
+      `;
+    });
+
+    return {
+      handled: true,
+      intent: 'routine_confirm_request',
+      replyBody: t(
+        `${outcomeDa}\n\nSvar blot "Bekræft", så aktiverer jeg det med det samme.`,
+        `${outcomeEn}\n\nJust reply "Confirm" and I will activate this right away.`,
       ),
       attachments: [],
     };

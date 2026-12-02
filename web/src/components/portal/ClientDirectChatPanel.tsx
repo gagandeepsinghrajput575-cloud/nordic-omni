@@ -9,11 +9,13 @@ import {
   Image as ImageIcon,
   Loader2,
   Paperclip,
+  RefreshCw,
   Send,
   Sparkles,
   Store,
   UserRound,
   Video,
+  WifiOff,
 } from 'lucide-react';
 import type { AgencyClientMessage, ChatState } from '@/contracts/schemas';
 
@@ -70,8 +72,23 @@ export function ClientDirectChatPanel({
   const [uploading, setUploading] = useState(false);
   const [thinking, setThinking] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [isOffline, setIsOffline] = useState(false);
+  const [offlineQueue, setOfflineQueue] = useState<string[]>([]);
   const endRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    setIsOffline(!window.navigator.onLine);
+    const goOffline = () => setIsOffline(true);
+    const goOnline = () => setIsOffline(false);
+    window.addEventListener('offline', goOffline);
+    window.addEventListener('online', goOnline);
+    return () => {
+      window.removeEventListener('offline', goOffline);
+      window.removeEventListener('online', goOnline);
+    };
+  }, []);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: 'end', behavior: reduceMotion ? 'auto' : 'smooth' });
@@ -126,8 +143,15 @@ export function ClientDirectChatPanel({
         });
       } catch (cause) {
         setMessages((current) => current.filter((message) => message.id !== optimistic.id));
-        setDraft(body);
-        setError(cause instanceof Error ? cause.message : 'Beskeden kunne ikke sendes');
+        const networkDown = typeof window !== 'undefined' && !window.navigator.onLine;
+        if (networkDown || cause instanceof TypeError) {
+          setIsOffline(true);
+          setOfflineQueue((q) => (q.includes(body) ? q : [...q, body]));
+          setError(null);
+        } else {
+          setDraft(body);
+          setError(cause instanceof Error ? cause.message : 'Beskeden kunne ikke sendes');
+        }
       } finally {
         setPending(false);
         setThinking(false);
@@ -309,6 +333,38 @@ export function ClientDirectChatPanel({
         ) : null}
         <div ref={endRef} />
       </div>
+
+      {isOffline || offlineQueue.length > 0 ? (
+        <div
+          role="status"
+          className="mx-3 mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)] px-3 py-2 text-[12px] text-[var(--text)]"
+        >
+          <span className="inline-flex items-center gap-2">
+            <WifiOff size={14} className="shrink-0 text-[var(--danger)]" aria-hidden />
+            <span>
+              {offlineQueue.length > 0
+                ? `${offlineQueue.length} unsent message${offlineQueue.length === 1 ? '' : 's'} saved locally (weak/no signal).`
+                : 'No signal detected — messages will queue until connection returns.'}
+            </span>
+          </span>
+          {offlineQueue.length > 0 ? (
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => {
+                const next = offlineQueue[0];
+                if (!next) return;
+                setOfflineQueue((q) => q.slice(1));
+                void sendMessageText(next);
+              }}
+              className="inline-flex min-h-[48px] items-center gap-1.5 rounded-lg border border-[var(--accent-line)] bg-[var(--accent-soft)] px-3 text-[12px] font-medium text-[var(--accent-primary)]"
+            >
+              <RefreshCw size={13} aria-hidden />
+              Retry now
+            </button>
+          ) : null}
+        </div>
+      ) : null}
 
       {error ? (
         <p role="alert" className="flex items-start gap-2 px-4 pb-1 text-[11.5px] text-[var(--danger)]">

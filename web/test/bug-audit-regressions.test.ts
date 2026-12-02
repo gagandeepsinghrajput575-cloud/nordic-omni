@@ -941,3 +941,44 @@ test('Zen Mode Client App vs Agency Console separation regressions (VAL-SEP-001.
   assert.match(read('src/app/(client)/portal/escalation-actions.ts'), /resolvePortalTenant/);
   assert.match(read('src/app/(client)/portal/ai-actions.ts'), /resolvePortalTenant/);
 });
+
+test('Tier 1 PWA, 1-tap Magic Link, AI-first 1-time confirmation, Offline Queue & 48px Call UX regressions', () => {
+  // 1. Per-client dynamic PWA manifest & icon route (zero adminSql)
+  const pwaManifest = read('src/app/c/[slug]/manifest.webmanifest/route.ts');
+  assert.doesNotMatch(pwaManifest, /adminSql/);
+  assert.match(pwaManifest, /application\/manifest\+json/);
+  assert.match(pwaManifest, /display:\s*'standalone'/);
+  const pwaIcon = read('src/app/api/pwa/icon/route.ts');
+  assert.doesNotMatch(pwaIcon, /adminSql/);
+  assert.match(pwaIcon, /image\/svg\+xml/);
+  const pwaPrompt = read('src/components/portal/PwaInstallPrompt.tsx');
+  assert.doesNotMatch(pwaPrompt, /#[0-9a-fA-F]{3,8}\b/);
+  assert.match(read('src/app/(client)/portal/layout.tsx'), /PwaInstallPrompt/);
+
+  // 2. 1-tap Magic Login Link (zero new adminSql files)
+  const magicRoute = read('src/app/api/auth/magic/route.ts');
+  assert.doesNotMatch(magicRoute, /adminSql/);
+  assert.match(magicRoute, /apiRequireAgency/);
+  assert.match(magicRoute, /redeemMagicLoginToken/);
+  assert.match(read('src/components/agency/TeamManager.tsx'), /Copy magic link/);
+
+  // 3. AI-first routine controls with 1-time outcome confirmation (no buttons)
+  const tenantActions = read('src/lib/copilot/tenant-actions.ts');
+  assert.doesNotMatch(tenantActions, /adminSql/);
+  assert.match(tenantActions, /routine_confirm_request/);
+  assert.match(tenantActions, /routine_confirmed/);
+  assert.match(tenantActions, /owner_schedule_block/);
+
+  // 4. Dead-signal offline queue + 48px glove-friendly 1-tap Call button (zero raw hex)
+  const chatPanel = read('src/components/portal/ClientDirectChatPanel.tsx');
+  assert.doesNotMatch(chatPanel, /#[0-9a-fA-F]{3,8}\b/);
+  assert.match(chatPanel, /offlineQueue/);
+  assert.match(chatPanel, /Retry now/);
+  const callerDir = read('src/components/portal/CallerDirectory.tsx');
+  assert.doesNotMatch(callerDir, /#[0-9a-fA-F]{3,8}\b/);
+  assert.match(callerDir, /min-h-\[48px\]/);
+  assert.match(callerDir, /href=\{`tel:\$\{contact\.phone_number\}`\}/);
+
+  // 5. Spouse / second-caller confirmation triggers only after same street address
+  assert.match(read('src/lib/ai/prompts.ts'), /SPOUSE \/ SECOND CALLER AT SAME ADDRESS/);
+});

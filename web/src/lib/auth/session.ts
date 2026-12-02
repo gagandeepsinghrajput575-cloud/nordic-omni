@@ -153,3 +153,83 @@ export async function verifyUserPassword(userId: string, candidate: string): Pro
   return verifyPassword(candidate, rows[0].password_hash as string);
 }
 
+/**
+ * Generates a tamper-evident, time-limited 1-tap Magic Login Link token for a
+ * specific client user + tenant slug (no extra DB table required).
+ */
+export function signMagicLoginToken(
+  userId: string,
+  tenantSlug: string,
+  ttlSeconds = 60 * 60 * 24,
+): string {
+  const exp = Math.floor(Date.now() / 1000) + Math.max(60, Math.min(ttlSeconds, 60 * 60 * 24 * 7));
+  const payload = Buffer.from(JSON.stringify({ uid: userId, slug: tenantSlug, exp }), 'utf8').toString('base64url');
+  const mac = sign(`magic:${payload}`);
+  return `${payload}.${mac}`;
+}
+
+/**
+ * Verifies a Magic Login Link token, confirms the user is still active and
+ * belongs to the active tenant matching `slug`, and creates a real DB session.
+ */
+export async function redeemMagicLoginToken(
+  token: string,
+  userAgent?: string,
+): Promise<{ ok: true; userId: string; tenantSlug: string } | { ok: false; error: string }> {
+  const dot = token.lastIndexOf('.');
+  if (dot < 1) return { ok: false, error: 'Invalid sign-in link.' };
+  const payloadB64 = token.slice(0, dot);
+  const mac = token.slice(dot + 1);
+  if (mac.length !== 64) return { ok: false, error: 'Invalid sign-in link.' };
+
+  const expected = sign(`magic:${payloadB64}`);
+  try {
+    const a = Buffer.from(mac, 'hex');
+    const b = Buffer.from(expected, 'hex');
+    if (a.length !== b.length || !timingSafeEqual(a, b)) {
+      return { ok: false, error: 'Invalid sign-in link.' };
+    }
+  } catch {
+    return { ok: false, error: 'Invalid sign-in link.' };
+  }
+
+  let parsed: { uid?: string; slug?: string; exp?: number };
+  try {
+    parsed = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8')) as {
+      uid?: string;
+      slug?: string;
+      exp?: number;
+    };
+  } catch {
+    return { ok: false, error: 'Malformed sign-in link.' };
+  }
+
+  if (!parsed.uid || !parsed.slug || !parsed.exp || parsed.exp < Math.floor(Date.now() / 1000)) {
+    return { ok: false, error: 'This sign-in link has expired. Ask your admin for a fresh link.' };
+  }
+
+  const rows = await adminSql`
+    select u.id
+      from users u
+      join tenant_members tm on tm.user_id = u.id
+      join tenants t on t.id = tm.tenant_id
+     where u.id = ${parsed.uid}::uuid
+       and u.is_active = true
+       and t.slug = ${parsed.slug}
+       and t.status = 'active'
+     limit 1
+  `;
+  if (!rows[0]) {
+    return { ok: false, error: 'Account is no longer active for this workspace.' };
+  }
+
+  await adminSql`
+    update user_security
+       set must_change_password = false, updated_at = now()
+     where user_id = ${parsed.uid}::uuid
+  `.catch(() => null);
+
+  await createSession(parsed.uid, userAgent);
+  return { ok: true, userId: parsed.uid, tenantSlug: parsed.slug };
+}
+

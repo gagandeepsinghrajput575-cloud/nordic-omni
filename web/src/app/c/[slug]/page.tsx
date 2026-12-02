@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { AudioLines, MessagesSquare, ShieldCheck } from 'lucide-react';
 import { getSession } from '@/lib/auth/session';
@@ -8,6 +9,20 @@ import { LocaleSwitcher } from '@/components/i18n/LocaleSwitcher';
 import { getServerLocale } from '@/lib/i18n/server';
 
 export const dynamic = 'force-dynamic';
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  const tenant = await getTenantBySlugRecord(slug);
+  const name = tenant ? String(tenant.name ?? slug) : 'Sign in';
+  return {
+    title: `${name} · Sign in`,
+    manifest: `/c/${encodeURIComponent(slug)}/manifest.webmanifest`,
+  };
+}
 
 function companyInitials(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);

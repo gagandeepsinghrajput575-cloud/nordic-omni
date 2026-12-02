@@ -1,7 +1,7 @@
 'use client';
 
 import { useActionState, useState } from 'react';
-import { KeyRound, Plus, ShieldCheck, UserRoundCog } from 'lucide-react';
+import { Check, KeyRound, Link2, Loader2, Plus, ShieldCheck, UserRoundCog } from 'lucide-react';
 import type { WorkspaceMember } from '@/lib/db/agency';
 import { memberAction, provisionMemberAction } from '@/app/(agency)/agency/control-actions';
 import { EMPTY_STATE, type ActionState } from '@/lib/actions/types';
@@ -36,6 +36,50 @@ function AccessButton({ tenantId, member, action: verb }: { tenantId: string; me
   </form>;
 }
 
+function MagicLinkButton({ tenantId, member }: { tenantId: string; member: WorkspaceMember }) {
+  const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  async function handleCopy() {
+    if (busy || !member.is_active) return;
+    setBusy(true);
+    setErr(null);
+    try {
+      const res = await fetch('/api/auth/magic', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tenantId, memberId: member.id, ttlHours: 24 }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { magicUrl?: string; error?: string };
+      if (!res.ok || !data.magicUrl) throw new Error(data.error ?? 'Could not create link');
+      await navigator.clipboard.writeText(data.magicUrl);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch (cause) {
+      setErr(cause instanceof Error ? cause.message : 'Failed');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <span className="inline-flex flex-col gap-1">
+      <button
+        type="button"
+        onClick={() => void handleCopy()}
+        disabled={busy || !member.is_active}
+        className={buttonClass('secondary', 'sm')}
+        aria-label={`Copy 1-tap magic login link for ${member.email}`}
+      >
+        {busy ? <Loader2 size={13} className="animate-spin" /> : copied ? <Check size={13} /> : <Link2 size={13} />}
+        <span>{copied ? 'Magic link copied' : 'Copy magic link'}</span>
+      </button>
+      {err ? <span role="alert" className="text-[11px] text-[var(--danger)]">{err}</span> : null}
+    </span>
+  );
+}
+
 export function TeamManager({ tenantId, members }: { tenantId: string; members: WorkspaceMember[] }) {
   const [open, setOpen] = useState(false);
   const [state, action] = useActionState(provisionMemberAction, EMPTY_STATE);
@@ -43,7 +87,7 @@ export function TeamManager({ tenantId, members }: { tenantId: string; members: 
     <Card className="overflow-hidden">
       <CardHeader title="Client logins" hint="Only this workspace. Passwords are never visible to the agency after provisioning." action={<button type="button" onClick={() => setOpen(true)} className={buttonClass('primary', 'sm')}><Plus size={14} />Provision login</button>} />
       {!members.length ? <EmptyState icon={<UserRoundCog size={22} />} title="No client logins yet" description="Create an owner or staff account for this business." /> : <div className="overflow-x-auto"><table className="data-table"><caption className="sr-only">Team accounts for this client workspace</caption><thead><tr><th scope="col">Account</th><th scope="col">Role</th><th scope="col">Access</th><th scope="col">Account controls</th></tr></thead><tbody>
-        {members.map((member) => <tr key={member.id}><td><p className="font-medium">{member.full_name || 'Team member'}</p><p className="mt-1 text-[12px] text-[var(--muted)]">{member.email}</p></td><td data-label="Role"><Badge tone={member.role === 'owner' ? 'accent' : 'neutral'}>{member.role}</Badge></td><td data-label="Access"><Badge tone={member.is_active ? 'success' : 'warning'} dot>{member.is_active ? member.must_change_password ? 'Password change required' : 'Active' : 'Suspended'}</Badge></td><td><div className="flex flex-wrap items-center gap-2"><MemberReset tenantId={tenantId} member={member} /><AccessButton tenantId={tenantId} member={member} action={member.is_active ? 'suspend' : 'reactivate'} /></div></td></tr>)}
+        {members.map((member) => <tr key={member.id}><td><p className="font-medium">{member.full_name || 'Team member'}</p><p className="mt-1 text-[12px] text-[var(--muted)]">{member.email}</p></td><td data-label="Role"><Badge tone={member.role === 'owner' ? 'accent' : 'neutral'}>{member.role}</Badge></td><td data-label="Access"><Badge tone={member.is_active ? 'success' : 'warning'} dot>{member.is_active ? member.must_change_password ? 'Password change required' : 'Active' : 'Suspended'}</Badge></td><td><div className="flex flex-wrap items-center gap-2"><MagicLinkButton tenantId={tenantId} member={member} /><MemberReset tenantId={tenantId} member={member} /><AccessButton tenantId={tenantId} member={member} action={member.is_active ? 'suspend' : 'reactivate'} /></div></td></tr>)}
       </tbody></table></div>}
       <div className="table-footer"><span>{members.length} {members.length === 1 ? 'account' : 'accounts'}</span><span className="flex items-center gap-1.5"><ShieldCheck size={13} />Tenant isolated</span></div>
     </Card>

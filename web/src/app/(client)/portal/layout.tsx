@@ -4,6 +4,7 @@ import { requireUser } from '@/lib/auth/guard';
 import { resolvePortalTenant } from '@/lib/auth/portal-context';
 import { getTenantFacts } from '@/lib/db/queries';
 import { AppShell, type NavItem } from '@/components/shell/AppShell';
+import { PwaInstallPrompt } from '@/components/portal/PwaInstallPrompt';
 import { Badge } from '@/components/ui/core';
 import { getServerLocale } from '@/lib/i18n/server';
 import { getDictionary } from '@/lib/i18n/locale';
@@ -47,33 +48,39 @@ export default async function ClientLayout({ children }: { children: React.React
   ) : undefined;
 
   return (
-    <AppShell
-      nav={nav}
-      whiteLabel
-      banner={previewBanner}
-      brandEyebrow={isDanish ? 'Virksomhedsapp' : 'Business App'}
-      brandName={tenant.name}
-      brandHref="/portal"
-      accountEmail={session.email}
-      toolbar={
-        <Badge tone="success" dot>
-          {isDanish ? 'AI-receptionist aktiv' : 'AI Receptionist Live'}
-        </Badge>
-      }
-      footer={
-        <div className="flex items-center gap-2 text-[12px] text-[var(--text-secondary)]">
-          {tenant.flynumber_did ? (
-            <Phone size={14} strokeWidth={1.7} aria-hidden />
-          ) : (
-            <PhoneOff size={14} strokeWidth={1.7} aria-hidden />
-          )}
-          <span className="truncate">
-            {tenant.flynumber_did || dict.shell.browserCallsOnly}
-          </span>
-        </div>
-      }
-    >
-      {children}
-    </AppShell>
+    <>
+      <link rel="manifest" href={`/c/${encodeURIComponent(tenant.slug)}/manifest.webmanifest`} />
+      <AppShell
+        nav={nav}
+        whiteLabel
+        banner={previewBanner}
+        brandEyebrow={isDanish ? 'Virksomhedsapp' : 'Business App'}
+        brandName={tenant.name}
+        brandHref="/portal"
+        accountEmail={session.email}
+        toolbar={
+          <div className="flex items-center gap-2">
+            <PwaInstallPrompt appName={tenant.name} isDanish={isDanish} />
+            <Badge tone="success" dot>
+              {isDanish ? 'AI-receptionist aktiv' : 'AI Receptionist Live'}
+            </Badge>
+          </div>
+        }
+        footer={
+          <div className="flex items-center gap-2 text-[12px] text-[var(--text-secondary)]">
+            {tenant.flynumber_did ? (
+              <Phone size={14} strokeWidth={1.7} aria-hidden />
+            ) : (
+              <PhoneOff size={14} strokeWidth={1.7} aria-hidden />
+            )}
+            <span className="truncate">
+              {tenant.flynumber_did || dict.shell.browserCallsOnly}
+            </span>
+          </div>
+        }
+      >
+        {children}
+      </AppShell>
+    </>
   );
 }

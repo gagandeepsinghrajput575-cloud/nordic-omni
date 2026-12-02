@@ -2,7 +2,7 @@
 
 import { useId, useMemo, useState, useTransition } from 'react';
 import Link from 'next/link';
-import { ArrowRight, Kanban, List, Plus, Search, SearchX, Users } from 'lucide-react';
+import { ArrowRight, Kanban, List, Phone, Plus, Search, SearchX, Users } from 'lucide-react';
 import type { ContactRow } from '@/lib/db/queries';
 import { STAGES } from '@/lib/pipeline';
 import { moveCallerStageAction } from '@/app/(client)/portal/leads/actions';
@@ -246,6 +246,16 @@ export function CallerDirectory({ contacts, isDanish }: { contacts: ContactRow[]
                           <p className="mt-1 truncate text-[11px] text-[var(--muted)]">
                             {contact.phone_number || contact.email || t('Ingen kontaktinfo', 'No contact info')}
                           </p>
+                          {contact.phone_number ? (
+                            <a
+                              href={`tel:${contact.phone_number}`}
+                              className="mt-2.5 flex min-h-[48px] w-full items-center justify-center gap-1.5 rounded-lg border border-[var(--accent-line)] bg-[var(--accent-soft)] px-2.5 text-[12px] font-semibold text-[var(--accent-primary)] transition-opacity hover:opacity-90"
+                              aria-label={`${t('Ring til', 'Call')} ${contact.full_name || contact.phone_number}`}
+                            >
+                              <Phone size={14} aria-hidden />
+                              <span>{t('Ring op', 'Call now')}</span>
+                            </a>
+                          ) : null}
                           <div className="mt-2 flex items-center justify-between gap-2">
                             <Badge tone={contact.ai_auto_reply_enabled ? 'success' : 'warning'} dot>
                               {contact.ai_auto_reply_enabled ? t('AI til', 'AI on') : t('Pauset', 'Paused')}
@@ -259,7 +269,7 @@ export function CallerDirectory({ contacts, isDanish }: { contacts: ContactRow[]
                                   e.target.value as ContactRow['pipeline_stage'],
                                 )
                               }
-                              className="min-h-[44px] max-w-[116px] rounded-md border border-[var(--line)] bg-[var(--panel)] px-1.5 py-1 text-[11px] text-[var(--text)]"
+                              className="min-h-[48px] max-w-[116px] rounded-md border border-[var(--line)] bg-[var(--panel)] px-1.5 py-1 text-[11px] text-[var(--text)]"
                             >
                               {STAGES.map(([optKey, optDa, optEn]) => (
                                 <option key={optKey} value={optKey}>
@@ -331,14 +341,25 @@ export function CallerDirectory({ contacts, isDanish }: { contacts: ContactRow[]
                     </Badge>
                   </td>
                   <td>
-                    <Link
-                      href={`/portal/leads/${contact.id}`}
-                      className={buttonClass('ghost', 'sm')}
-                      aria-label={`${t('Åbn', 'Open')} ${contact.full_name || t('kunde', 'caller')}`}
-                    >
-                      <span className="hidden sm:inline">{t('Åbn', 'Open')}</span>
-                      <ArrowRight size={14} aria-hidden />
-                    </Link>
+                    <div className="flex items-center justify-end gap-1.5">
+                      {contact.phone_number ? (
+                        <a
+                          href={`tel:${contact.phone_number}`}
+                          className={`${buttonClass('secondary', 'sm')} min-h-[48px] min-w-[48px]`}
+                          aria-label={`${t('Ring til', 'Call')} ${contact.full_name || contact.phone_number}`}
+                        >
+                          <Phone size={15} aria-hidden />
+                        </a>
+                      ) : null}
+                      <Link
+                        href={`/portal/leads/${contact.id}`}
+                        className={`${buttonClass('ghost', 'sm')} min-h-[48px]`}
+                        aria-label={`${t('Åbn', 'Open')} ${contact.full_name || contact.phone_number}`}
+                      >
+                        <span className="hidden sm:inline">{t('Åbn', 'Open')}</span>
+                        <ArrowRight size={14} aria-hidden />
+                      </Link>
+                    </div>
                   </td>
                 </tr>
               ))}
