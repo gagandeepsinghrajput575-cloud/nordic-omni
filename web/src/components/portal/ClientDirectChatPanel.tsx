@@ -2,7 +2,19 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
-import { AlertTriangle, Loader2, Send, Sparkles, Store, UserRound } from 'lucide-react';
+import {
+  AlertTriangle,
+  FileSpreadsheet,
+  FileText,
+  Image as ImageIcon,
+  Loader2,
+  Paperclip,
+  Send,
+  Sparkles,
+  Store,
+  UserRound,
+  Video,
+} from 'lucide-react';
 import type { AgencyClientMessage, ChatState } from '@/contracts/schemas';
 
 interface ClientDirectChatPanelProps {
@@ -18,6 +30,21 @@ const clockOf = (iso: string): string => {
   if (Number.isNaN(date.getTime())) return '';
   return date.toLocaleTimeString('da-DK', { hour: '2-digit', minute: '2-digit' });
 };
+
+function renderAttachmentIcon(type: string) {
+  switch (type) {
+    case 'csv':
+    case 'cost_sheet':
+      return <FileSpreadsheet size={13} className="shrink-0 text-[var(--accent-primary)]" aria-hidden />;
+    case 'image':
+    case 'photo':
+      return <ImageIcon size={13} className="shrink-0 text-[var(--accent-primary)]" aria-hidden />;
+    case 'video':
+      return <Video size={13} className="shrink-0 text-[var(--accent-primary)]" aria-hidden />;
+    default:
+      return <FileText size={13} className="shrink-0 text-[var(--accent-primary)]" aria-hidden />;
+  }
+}
 
 /**
  * The client's own conversation with their agency.
@@ -40,69 +67,125 @@ export function ClientDirectChatPanel({
   const [state, setState] = useState<ChatState>(initialState);
   const [draft, setDraft] = useState('');
   const [pending, setPending] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [thinking, setThinking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: 'end', behavior: reduceMotion ? 'auto' : 'smooth' });
   }, [messages.length, thinking, reduceMotion]);
 
-  const send = useCallback(async () => {
-    const body = draft.trim();
-    if (!body || pending) return;
+  const sendMessageText = useCallback(
+    async (rawText: string) => {
+      const body = rawText.trim();
+      if (!body || pending || uploading) return;
 
-    setPending(true);
-    setThinking(true);
-    setError(null);
+      setPending(true);
+      setThinking(true);
+      setError(null);
 
-    const optimistic: AgencyClientMessage = {
-      id: `optimistic-${Date.now()}`,
-      tenantId,
-      senderRole: 'client',
-      senderRef: null,
-      channel: 'web_chat',
-      kind: 'message',
-      body,
-      delegationId: null,
-      attachments: [],
-      metadata: { optimistic: true },
-      createdAt: new Date().toISOString(),
-    };
-    setMessages((current) => [...current, optimistic]);
-    setDraft('');
-
-    try {
-      const response = await fetch('/api/portal/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ tenantId, contactId, body }),
-      });
-      if (!response.ok) {
-        const payload = (await response.json().catch(() => ({}))) as { error?: string };
-        throw new Error(payload.error ?? 'Beskeden kunne ikke sendes');
-      }
-      const data = (await response.json()) as {
-        message: AgencyClientMessage;
-        reply?: AgencyClientMessage;
-        state: ChatState;
+      const optimistic: AgencyClientMessage = {
+        id: `optimistic-${Date.now()}`,
+        tenantId,
+        senderRole: 'client',
+        senderRef: null,
+        channel: 'web_chat',
+        kind: 'message',
+        body,
+        delegationId: null,
+        attachments: [],
+        metadata: { optimistic: true },
+        createdAt: new Date().toISOString(),
       };
-      setState(data.state);
-      // Replace the optimistic row with the server's copy of record, then append
-      // the co-pilot's reply if one was generated.
-      setMessages((current) => {
-        const withoutOptimistic = current.filter((message) => message.id !== optimistic.id);
-        return data.reply ? [...withoutOptimistic, data.message, data.reply] : [...withoutOptimistic, data.message];
-      });
-    } catch (cause) {
-      setMessages((current) => current.filter((message) => message.id !== optimistic.id));
-      setDraft(body);
-      setError(cause instanceof Error ? cause.message : 'Beskeden kunne ikke sendes');
-    } finally {
-      setPending(false);
-      setThinking(false);
-    }
-  }, [draft, pending, tenantId, contactId]);
+      setMessages((current) => [...current, optimistic]);
+      setDraft('');
+
+      try {
+        const response = await fetch('/api/portal/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ tenantId, contactId, body }),
+        });
+        if (!response.ok) {
+          const payload = (await response.json().catch(() => ({}))) as { error?: string };
+          throw new Error(payload.error ?? 'Beskeden kunne ikke sendes');
+        }
+        const data = (await response.json()) as {
+          message: AgencyClientMessage;
+          reply?: AgencyClientMessage;
+          state: ChatState;
+        };
+        setState(data.state);
+        setMessages((current) => {
+          const withoutOptimistic = current.filter((message) => message.id !== optimistic.id);
+          return data.reply
+            ? [...withoutOptimistic, data.message, data.reply]
+            : [...withoutOptimistic, data.message];
+        });
+      } catch (cause) {
+        setMessages((current) => current.filter((message) => message.id !== optimistic.id));
+        setDraft(body);
+        setError(cause instanceof Error ? cause.message : 'Beskeden kunne ikke sendes');
+      } finally {
+        setPending(false);
+        setThinking(false);
+      }
+    },
+    [pending, uploading, tenantId, contactId],
+  );
+
+  const send = useCallback(() => sendMessageText(draft), [draft, sendMessageText]);
+
+  const handleFileUpload = useCallback(
+    async (fileList: FileList | null) => {
+      if (!fileList || fileList.length === 0 || pending || uploading) return;
+
+      setUploading(true);
+      setThinking(true);
+      setError(null);
+
+      const formData = new FormData();
+      formData.append('tenantId', tenantId);
+      if (contactId) formData.append('contactId', contactId);
+      if (draft.trim()) formData.append('note', draft.trim());
+
+      Array.from(fileList)
+        .slice(0, 5)
+        .forEach((file) => {
+          formData.append('files', file);
+        });
+
+      try {
+        const response = await fetch('/api/portal/chat/upload', {
+          method: 'POST',
+          body: formData,
+        });
+        if (!response.ok) {
+          const payload = (await response.json().catch(() => ({}))) as { error?: string };
+          throw new Error(payload.error ?? 'Filen kunne ikke uploades');
+        }
+        const data = (await response.json()) as {
+          message: AgencyClientMessage;
+          reply?: AgencyClientMessage | null;
+          state: ChatState;
+        };
+        setDraft('');
+        setState(data.state);
+        setMessages((current) =>
+          data.reply ? [...current, data.message, data.reply] : [...current, data.message],
+        );
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : 'Filen kunne ikke uploades');
+      } finally {
+        if (fileInputRef.current) fileInputRef.current.value = '';
+        setUploading(false);
+        setThinking(false);
+      }
+    },
+    [pending, uploading, tenantId, contactId, draft],
+  );
 
   return (
     <section
@@ -130,12 +213,14 @@ export function ClientDirectChatPanel({
       <div className="flex-1 space-y-3 overflow-y-auto px-3 py-4">
         {messages.length === 0 ? (
           <p className="px-3 py-10 text-center text-[12.5px] text-[var(--text-muted)]">
-            Skriv din første besked — vi vender tilbage hurtigst muligt.
+            Skriv din første besked, klik &ldquo;Start onboarding&rdquo;, eller upload prisliste (CSV/PDF), billeder eller video.
           </p>
         ) : (
           messages.map((message) => {
             const mine = message.senderRole === 'client';
             const isCopilot = message.senderRole === 'ai_copilot';
+            const attachments = Array.isArray(message.attachments) ? message.attachments : [];
+
             return (
               <motion.div
                 key={message.id}
@@ -169,9 +254,36 @@ export function ClientDirectChatPanel({
                     </p>
                   ) : null}
                   <p className="whitespace-pre-wrap text-[13px] leading-relaxed">{message.body}</p>
-                  <p
-                    className="mt-1 text-right text-[10px] text-[var(--text-muted)]"
-                  >
+
+                  {attachments.length > 0 ? (
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {attachments.map((att, index) => {
+                        const name = typeof att.name === 'string' ? att.name : 'Vedhæftning';
+                        const type = typeof att.type === 'string' ? att.type : 'document';
+                        const url = typeof att.url === 'string' ? att.url : '';
+                        const chipClass =
+                          'inline-flex max-w-full items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-raised)] px-2.5 py-1 text-[11px] text-[var(--text)] transition-colors hover:border-[var(--accent-primary)]';
+
+                        return url ? (
+                          <a
+                            key={`${message.id}-att-${index}`}
+                            href={url}
+                            className={chipClass}
+                          >
+                            {renderAttachmentIcon(type)}
+                            <span className="truncate">{name}</span>
+                          </a>
+                        ) : (
+                          <span key={`${message.id}-att-${index}`} className={chipClass}>
+                            {renderAttachmentIcon(type)}
+                            <span className="truncate">{name}</span>
+                          </span>
+                        );
+                      })}
+                    </div>
+                  ) : null}
+
+                  <p className="mt-1 text-right text-[10px] text-[var(--text-muted)]">
                     {clockOf(message.createdAt)}
                   </p>
                 </div>
@@ -192,7 +304,7 @@ export function ClientDirectChatPanel({
                 />
               ))}
             </span>
-            Assistenten skriver…
+            {uploading ? 'Uploader og gennemgår filer…' : 'Assistenten skriver…'}
           </div>
         ) : null}
         <div ref={endRef} />
@@ -206,12 +318,54 @@ export function ClientDirectChatPanel({
       ) : null}
 
       <div className="border-t border-[var(--border-subtle)] p-3">
+        <div className="mb-2 flex flex-wrap gap-1.5">
+          <button
+            type="button"
+            disabled={pending || uploading}
+            onClick={() => void sendMessageText('Start onboarding')}
+            className="min-h-[34px] rounded-full border border-[var(--border-subtle)] bg-[var(--surface-raised)] px-3 py-1 text-[11.5px] font-medium text-[var(--text)] transition-colors hover:border-[var(--accent-primary)] disabled:opacity-50"
+          >
+            Start onboarding
+          </button>
+          <button
+            type="button"
+            disabled={pending || uploading}
+            onClick={() => void sendMessageText('Onboarding status')}
+            className="min-h-[34px] rounded-full border border-[var(--border-subtle)] bg-[var(--surface-raised)] px-3 py-1 text-[11.5px] font-medium text-[var(--text)] transition-colors hover:border-[var(--accent-primary)] disabled:opacity-50"
+          >
+            Onboarding status
+          </button>
+        </div>
+
+        <input
+          ref={fileInputRef}
+          type="file"
+          multiple
+          accept=".csv,.pdf,.jpg,.jpeg,.png,.webp,.heic,.mp4,.mov,.webm"
+          className="hidden"
+          onChange={(event) => void handleFileUpload(event.target.files)}
+        />
+
         <div className="flex items-end gap-2">
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={pending || uploading}
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)] text-[var(--text-muted)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--text)] disabled:opacity-50"
+            aria-label="Upload filer (CSV, PDF, billeder eller video)"
+            title="Upload CSV, PDF, billeder eller video"
+          >
+            {uploading ? (
+              <Loader2 size={16} className="animate-spin" aria-hidden />
+            ) : (
+              <Paperclip size={16} aria-hidden />
+            )}
+          </button>
           <textarea
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             rows={1}
-            placeholder="Skriv en besked…"
+            placeholder="Skriv en besked eller fortæl om dine priser, tider og områder…"
             aria-label="Din besked"
             className="max-h-32 min-h-[44px] flex-1 resize-none rounded-xl border border-[var(--border-subtle)] bg-[var(--input)] px-3 py-2.5 text-[13px] text-[var(--text)] outline-none transition-[border-color,box-shadow] focus:border-[var(--accent-primary)] focus:shadow-[0_0_0_3px_var(--focus-ring)]"
             onKeyDown={(event) => {
@@ -224,7 +378,7 @@ export function ClientDirectChatPanel({
           <button
             type="button"
             onClick={() => void send()}
-            disabled={pending || draft.trim().length === 0}
+            disabled={pending || uploading || draft.trim().length === 0}
             className="btn btn-accent flex h-11 w-11 shrink-0 items-center justify-center rounded-xl p-0 disabled:opacity-50"
             aria-label="Send besked"
           >

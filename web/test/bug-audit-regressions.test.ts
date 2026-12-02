@@ -8,7 +8,12 @@ import {
   EuPrivacyPreprocessingError,
   preprocessMediaForEuInspection,
 } from '../src/lib/media/privacy-scrub';
-import { analyzeCustomerMediaBufferWithKimi } from '../src/lib/ai/video-inspector';
+import {
+  analyzeCustomerMediaBufferWithKimi,
+  evaluateDiscrepanciesAndClarification,
+  evaluateInspectionSafetyGates,
+  extractPriorClaimsFromConversation,
+} from '../src/lib/ai/video-inspector';
 import type { EuZdrInferencePolicyConfig } from '../src/lib/ai/inference';
 import {
   buildFormalOfferConfirmationArtifact,
@@ -821,4 +826,67 @@ test('Round 2 Weird & Real-Life Edge-Case regressions: 112, sort arbejde, 2025 a
   assert.match(read('src/lib/db/trusted-records.ts'), /cfg\.greeting_script, cfg\.voice_id/);
   assert.match(read('src/lib/data.ts'), /data\.knowledge_items/);
   assert.match(read('src/components/showcase/ShowcaseExperience.tsx'), /callSavedRef\.current/);
+});
+
+test('Context-aware photo/video inspection discrepancies, post-1990 respect & contractor self-onboarding regressions', () => {
+  // 1. Extract prior claims from conversation including uncertainty
+  const claims = extractPriorClaimsFromConversation({
+    recentCustomerMessages: [
+      'Det er et badeværelse på 4 m2 i et hus bygget i 2016. Jeg ved ikke så meget, se hvad du kan gøre.',
+    ],
+  });
+  assert.equal(claims.areaM2, 4);
+  assert.equal(claims.buildingYear, 2016);
+  assert.equal(claims.roomType, 'badeværelse');
+  assert.equal(claims.customerUncertainty, true);
+
+  // 2. Deterministic area mismatch (>= 45% diff) produces polite humble Danish question
+  const baseBath = VideoInspectionResultSchema.parse({
+    detected_project_category: 'Badeværelse',
+    catalog_item_id: 'proj-bath',
+    estimated_scope_value: 10,
+    scope_unit: 'm2',
+    complexity_factor: 1.0,
+    recommended_contingency_pct: 0.12,
+    visible_observations: ['Moderne fliser i pæn stand'],
+    occluded_risk_flags: [],
+    active_emergency_detected: false,
+    emergency_reason: null,
+    danish_customer_summary: 'Moderne badeværelse ser pænt ud.',
+    confidence: 0.85,
+  });
+  const diff = evaluateDiscrepanciesAndClarification({ baseInspection: baseBath, priorClaims: claims });
+  assert.equal(diff.needs_clarification, true);
+  assert.equal(diff.discrepancies.length, 1);
+  assert.equal(diff.discrepancies[0].field, 'area_m2');
+  assert.match(diff.gentle_followup_da ?? '', /vinklen der snyder/i);
+
+  // 3. Confirmed post-1990 build with clean modern visuals does NOT falsely fire pre-1990 asbestos gate
+  const enrichedModern = evaluateInspectionSafetyGates({
+    baseInspection: baseBath,
+    context: { constructionYear: 2016, priorClaims: claims },
+  });
+  assert.equal(enrichedModern.asbestos_gate.gateActive, false);
+  assert.equal(enrichedModern.needs_clarification, true);
+  assert.match(enrichedModern.danish_customer_summary, /vinklen der snyder/i);
+
+  // 4. Portal chat multi-file upload route is strictly RLS-scoped (zero adminSql)
+  const uploadRoute = read('src/app/api/portal/chat/upload/route.ts');
+  assert.doesNotMatch(uploadRoute, /adminSql/);
+  assert.match(uploadRoute, /apiRequireTenant/);
+  assert.match(uploadRoute, /withUser/);
+
+  // 5. ClientDirectChatPanel has zero raw hex colors and includes onboarding pills & file upload
+  const chatPanel = read('src/components/portal/ClientDirectChatPanel.tsx');
+  assert.doesNotMatch(chatPanel, /#[0-9a-fA-F]{3,8}\b/);
+  assert.match(chatPanel, /Start onboarding/);
+  assert.match(chatPanel, /Onboarding status/);
+  assert.match(chatPanel, /\/api\/portal\/chat\/upload/);
+
+  // 6. tenant-actions.ts supports guided self-onboarding, capture, and status with zero adminSql
+  const tenantActions = read('src/lib/copilot/tenant-actions.ts');
+  assert.doesNotMatch(tenantActions, /adminSql/);
+  assert.match(tenantActions, /onboarding_guide/);
+  assert.match(tenantActions, /onboarding_capture/);
+  assert.match(tenantActions, /onboarding_status/);
 });

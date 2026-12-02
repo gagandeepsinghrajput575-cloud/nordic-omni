@@ -2600,3 +2600,46 @@ export async function recordShowcaseCallRecord(input: {
     callLogId: callRow?.id ? String(callRow.id) : null,
   };
 }
+
+/**
+ * Loads prior conversation memory and recent customer messages for a contact
+ * so multimodal photo/video inspection has full property context and can
+ * politely check contrasts against what the customer previously claimed.
+ */
+export async function getContactConversationContextRecord(
+  tenantId: string,
+  contactId: string,
+): Promise<{
+  sharedMemorySummary: string;
+  recentCustomerMessages: string[];
+}> {
+  if (!UUID_RE.test(tenantId) || !UUID_RE.test(contactId)) {
+    return { sharedMemorySummary: '', recentCustomerMessages: [] };
+  }
+  const [contactRows, messageRows] = await Promise.all([
+    adminSql`
+      select shared_memory_summary
+        from public.contacts
+       where id = ${contactId}::uuid
+         and tenant_id = ${tenantId}::uuid
+       limit 1
+    `.catch(() => []),
+    adminSql`
+      select content
+        from public.messages
+       where tenant_id = ${tenantId}::uuid
+         and contact_id = ${contactId}::uuid
+         and sender = 'customer'
+       order by created_at desc
+       limit 6
+    `.catch(() => []),
+  ]);
+
+  return {
+    sharedMemorySummary: String(contactRows[0]?.shared_memory_summary ?? ''),
+    recentCustomerMessages: (messageRows as unknown as Array<Record<string, unknown>>)
+      .map((r) => String(r.content ?? '').trim())
+      .filter(Boolean)
+      .reverse(),
+  };
+}

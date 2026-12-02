@@ -25,7 +25,10 @@ export interface TenantActionOutcome {
     | 'boundary_refusal'
     | 'quote_explanation'
     | 'quote_lesson_saved'
-    | 'quote_lessons_list';
+    | 'quote_lessons_list'
+    | 'onboarding_guide'
+    | 'onboarding_capture'
+    | 'onboarding_status';
   replyBody: string;
   attachments: TenantCopilotAttachment[];
 }
@@ -73,6 +76,191 @@ export async function tryHandleTenantCopilotAction(input: {
       replyBody: t(
         'Stop: Jeg har kun adgang til din egen virksomheds godkendte arbejdsrum (dine kunder, filer, dokumenter og priser). Jeg har ingen adgang til bureauets database, andre kunder eller interne systemoplysninger.',
         'Stop: I only have access to your own company workspace (your callers, files, documents, and pricing). I have zero access to the agency database, other clients, or internal operator information.',
+      ),
+      attachments: [],
+    };
+  }
+
+  // 0a-1. Contractor Self-Onboarding: Start guided 6-step interview
+  if (/^(?:start\s+onboarding|opsæt\s+min\s+virksomhed|onboard\s+mig|hjælp\s+med\s+opsætning|onboard\s+my\s+company)$/i.test(text)) {
+    return {
+      handled: true,
+      intent: 'onboarding_guide',
+      replyBody: t(
+        'Lad os hurtigt sætte din virksomhed op! Svar bare naturligt her i chatten — jeg gemmer dine svar automatisk og deler dem med dit agentur:\n\n' +
+          '1. Virksomhedsinfo & autorisationer (CVR, hovedfag, evt. VVS/El/Asbest-autorisation)\n' +
+          '2. Køreområde & åbningstider (f.eks. "Vi dækker København og Nordsjælland, åbent man-fre 07-16")\n' +
+          '3. Timepris & udkørsel (f.eks. "Vi tager 695 kr i timen og 450 kr i udkørsel")\n' +
+          '4. Typiske opgaver & priser (eller upload CSV/PDF med papirclips-knappen nedenfor)\n' +
+          '5. Garantiordning & Google-anmeldelseslink (f.eks. Byg Garanti + dit https://g.page/... link)\n' +
+          '6. Referencebilleder eller korte videoer (brug papirclips-knappen herunder)\n\n' +
+          'Start bare med din timepris og dit køreområde — eller skriv "Onboarding status" når du vil se din tjekliste.',
+        'Let us get your company set up! Just reply naturally here in chat — I will save your answers automatically and share them live with your agency:\n\n' +
+          '1. Company basics & licenses (CVR, main trade, VVS/Electrical/Asbestos authorizations)\n' +
+          '2. Service area & hours (e.g. "We cover Copenhagen & North Zealand, open Mon-Fri 07-16")\n' +
+          '3. Hourly rate & callout fee (e.g. "Hourly rate 695 kr, callout fee 450 kr")\n' +
+          '4. Common job prices (or upload a CSV/PDF using the paperclip button below)\n' +
+          '5. Guarantee scheme & Google Review link (e.g. Byg Garanti + your https://g.page/... link)\n' +
+          '6. Reference photos or short videos (use the paperclip button below)\n\n' +
+          'Just start by telling me your hourly rate and service area — or type "Onboarding status" anytime.',
+      ),
+      attachments: [],
+    };
+  }
+
+  // 0a-2. Contractor Self-Onboarding: Status & Agency Handoff Summary
+  if (/^(?:onboarding\s+status|onboarding\s+opsummering|onboarding\s+summary|opsætningsstatus)$/i.test(text)) {
+    const [tenantRows, kbRows, costDocs] = await withUser(input.userId, (tx) =>
+      Promise.all([
+        tx<Array<{ name: string; owner_name: string | null; owner_phone: string | null; google_review_url: string | null }>>`
+          select name, owner_name, owner_phone, google_review_url
+            from public.tenants
+           where id = ${input.tenantId}::uuid
+           limit 1
+        `.catch(() => []),
+        tx<Array<{ title: string; content: string; category: string | null }>>`
+          select title, content, category
+            from public.knowledge_items
+           where tenant_id = ${input.tenantId}::uuid
+             and is_active = true
+           order by updated_at desc
+           limit 40
+        `.catch(() => []),
+        tx<Array<{ file_name: string }>>`
+          select file_name
+            from public.tenant_cost_documents
+           where tenant_id = ${input.tenantId}::uuid
+           limit 10
+        `.catch(() => []),
+      ]),
+    );
+
+    const tenantInfo = tenantRows[0];
+    const kbBlob = kbRows.map((k) => `${k.title} ${k.content}`).join(' ').toLowerCase();
+    const hasBasics = Boolean(tenantInfo?.name && tenantInfo?.owner_phone);
+    const hasAreaOrHours = /(?:dækker|kører\s+i|postnum|åbningstid|åbent|service\s+area|opening\s+hours)/i.test(kbBlob);
+    const hasRates = /(?:timepris|i\s+timen|udkørsel|servicevogn|hourly\s+rate|callout)/i.test(kbBlob);
+    const hasUploads =
+      costDocs.length > 0 || kbRows.some((k) => k.category === 'onboarding_upload');
+    const hasReviewOrGuarantee =
+      Boolean(tenantInfo?.google_review_url) || /(?:byg\s+garanti|tekniq|garanti|google.*review|g\.page)/i.test(kbBlob);
+    const hasPrices = hasRates || hasUploads || /(?:prisliste|tilbud|kr\.|dkk)/i.test(kbBlob);
+
+    const steps = [
+      { done: hasBasics, label: t('1. Virksomhedsinfo & ejertelefon', '1. Company basics & owner phone') },
+      { done: hasAreaOrHours, label: t('2. Køreområde & åbningstider', '2. Service area & opening hours') },
+      { done: hasRates, label: t('3. Timepris & udkørselsgebyr', '3. Hourly rate & callout fee') },
+      { done: hasPrices, label: t('4. Typiske opgaver / prisliste', '4. Common job prices / price list') },
+      { done: hasReviewOrGuarantee, label: t('5. Garantiordning & Google-anmeldelseslink', '5. Guarantee scheme & Google Review link') },
+      { done: hasUploads, label: t('6. Uploadet filer (CSV, PDF, billeder eller video)', '6. Uploaded files (CSV, PDF, images, or video)') },
+    ];
+    const doneCount = steps.filter((s) => s.done).length;
+    const checklist = steps.map((s) => `${s.done ? '✅' : '⬜'} ${s.label}`).join('\n');
+
+    return {
+      handled: true,
+      intent: 'onboarding_status',
+      replyBody: t(
+        `Onboarding-status (${doneCount}/6 færdig) — delt live med dit agentur:\n\n${checklist}\n\nUploadede onboarding-filer: ${kbRows.filter((k) => k.category === 'onboarding_upload').length + costDocs.length}. Skriv blot de manglende oplysninger her i chatten eller brug papirclips-knappen til at uploade filer.`,
+        `Onboarding Status (${doneCount}/6 complete) — shared live with your agency:\n\n${checklist}\n\nUploaded onboarding files: ${kbRows.filter((k) => k.category === 'onboarding_upload').length + costDocs.length}. Just reply with any missing details here in chat or use the paperclip button to upload files.`,
+      ),
+      attachments: [],
+    };
+  }
+
+  // 0a-3. Contractor Self-Onboarding: Natural-language capture of rates, area, hours, guarantees, and Google Review URL
+  const capturedFacts: Array<{ title: string; content: string; reviewUrl?: string }> = [];
+  const hourlyMatch = text.match(
+    /(?:timepris(?:en)?\s*(?:er)?|vi\s+tager|hourly\s+rate(?:\s+is)?)\s*(?:ca\.?\s*)?(\d{3,5})\s*(?:kr\.?|dkk)?(?:\s*(?:i\s+timen|pr\.?\s*time|\/?\s*t(?:ime)?|\/hr|per\s+hour))?/i,
+  );
+  if (hourlyMatch && /(?:timepris|i\s+timen|pr\.?\s*time|hourly|per\s+hour)/i.test(text)) {
+    capturedFacts.push({
+      title: 'Onboarding: Timepris',
+      content: `Registreret timepris fra ejer: ${hourlyMatch[1]} kr. (${text.slice(0, 240)})`,
+    });
+  }
+
+  const calloutMatch = text.match(
+    /(?:udkørsel(?:sgebyr)?|servicevogn(?:stillæg)?|opstartsgebyr|callout(?:\s+fee)?)\s*(?:er|på|:)?\s*(?:ca\.?\s*)?(\d{2,5})\s*(?:kr\.?|dkk)?/i,
+  );
+  if (calloutMatch) {
+    capturedFacts.push({
+      title: 'Onboarding: Udkørsel & servicevogn',
+      content: `Registreret udkørsels-/servicevognsgebyr: ${calloutMatch[1]} kr. (${text.slice(0, 240)})`,
+    });
+  }
+
+  if (/(?:vi\s+dækker|vi\s+kører\s+i|køreområde|service\s+area|we\s+cover)/i.test(text)) {
+    capturedFacts.push({
+      title: 'Onboarding: Køreområde',
+      content: text.slice(0, 500),
+    });
+  }
+
+  if (/(?:åbningstid|vi\s+har\s+åbent|opening\s+hours|we\s+are\s+open)/i.test(text)) {
+    capturedFacts.push({
+      title: 'Onboarding: Åbningstider',
+      content: text.slice(0, 500),
+    });
+  }
+
+  const reviewUrlMatch = text.match(
+    /(https?:\/\/(?:g\.page|search\.google\.com|maps\.app\.goo\.gl|www\.google\.com\/maps)[^\s]+)/i,
+  );
+  if (reviewUrlMatch) {
+    capturedFacts.push({
+      title: 'Onboarding: Google-anmeldelseslink',
+      content: `Google Review URL: ${reviewUrlMatch[1]}`,
+      reviewUrl: reviewUrlMatch[1],
+    });
+  }
+
+  if (/(?:byg\s+garanti|tekniq\s+garanti|garantiordning)/i.test(text)) {
+    capturedFacts.push({
+      title: 'Onboarding: Garantiordning',
+      content: text.slice(0, 500),
+    });
+  }
+
+  if (capturedFacts.length > 0) {
+    await withUser(input.userId, async (tx) => {
+      for (const fact of capturedFacts) {
+        const existing = await tx<Array<{ id: string }>>`
+          select id
+            from public.knowledge_items
+           where tenant_id = ${input.tenantId}::uuid
+             and lower(title) = ${fact.title.toLowerCase()}
+           limit 1
+        `;
+        if (existing.length > 0) {
+          await tx`
+            update public.knowledge_items
+               set content = ${fact.content}, updated_at = now()
+             where id = ${existing[0].id} and tenant_id = ${input.tenantId}::uuid
+          `;
+        } else {
+          await tx`
+            insert into public.knowledge_items (tenant_id, title, content, category, priority)
+            values (${input.tenantId}::uuid, ${fact.title}, ${fact.content}, 'onboarding_profile', 7)
+          `;
+        }
+        if (fact.reviewUrl) {
+          await tx`
+            update public.tenants
+               set google_review_url = ${fact.reviewUrl}, updated_at = now()
+             where id = ${input.tenantId}::uuid
+          `.catch(() => null);
+        }
+      }
+    });
+
+    const savedList = capturedFacts.map((f) => `• ${f.title.replace('Onboarding: ', '')}`).join('\n');
+    return {
+      handled: true,
+      intent: 'onboarding_capture',
+      replyBody: t(
+        `Perfekt — jeg har gemt følgende oplysninger i din profil og delt dem med dit agentur:\n${savedList}\n\nDu kan fortsætte med flere detaljer (f.eks. typiske opgavepriser eller uploade CSV/PDF med papirclips-knappen), eller skrive "Onboarding status" for at se din samlede tjekliste.`,
+        `Got it — I saved the following details to your profile and shared them live with your agency:\n${savedList}\n\nFeel free to share more details (like common job prices or upload a CSV/PDF using the paperclip button), or type "Onboarding status" to see your checklist.`,
       ),
       attachments: [],
     };

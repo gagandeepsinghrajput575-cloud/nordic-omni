@@ -10,7 +10,9 @@ import {
 import {
   VideoInspectionResultSchema,
   type BuildingType,
+  type InspectionDiscrepancy,
   type InspectionPassStage,
+  type PriorClaims,
   type PropertyEra,
   type RecaptureRequestObject,
   type SuspectedHazardObject,
@@ -18,6 +20,7 @@ import {
   type VideoInspectionResult,
 } from '@/contracts/unit-economics';
 import {
+  getContactConversationContextRecord,
   getContactMediaFileRecord,
   getTenantAndContactForMediaEscalationRecord,
   listRecentContactMediaInspectionsRecord,
@@ -217,6 +220,7 @@ export interface InspectionContextInput {
     approvedBy: string;
     notes?: string;
   } | null;
+  priorClaims?: PriorClaims | null;
   professionalVerification?: {
     asbestosLabAssay?: AsbestosProfessionalAction | null;
     structuralReview?: StructuralReviewVerification | null;
@@ -346,11 +350,12 @@ export function buildKimiInspectionSystemPrompt(availableCatalogIds: readonly st
 NEVER invent or output DKK prices or final krone quotes. Only classify the job, estimate physical scope/dimensions visible, assess site complexity, detect emergencies, log concrete evidence gaps for Pass 2 recapture, and flag hidden risks that could increase final cost once walls/floors/roofs are opened.
 
 MANDATORY EPISTEMIC & REGULATORY RULES (DANISH BR18 / SBi 252 / BEK 1002 / BEK 1082):
-1. Pre-1990 or unknown-age surfaces (eternit, tiles, pipe insulation, boards) can NEVER be cleared as asbestos-free visually or by OCR alone.
+1. Pre-1990 or unknown-age surfaces (eternit, tiles, pipe insulation, boards) can NEVER be cleared as asbestos-free visually or by OCR alone. However, do NOT blindly assume a home is pre-1990 or damaged when prior_claims confirm a post-1990 build and the visuals look modern and clean.
 2. Apartment interior wall removals can NEVER be cleared as non-load-bearing from video/photos alone; official drawings (weblager.dk / public.filarkiv.dk) and a certified structural engineer are required.
 3. Grounded 3-hole DK or Schuko socket faceplates in pre-1975 or unknown-age buildings NEVER prove protective earth (PE) continuity.
 4. Any suspected ægte hussvamp (Serpula lacrymans) markers (rusty fruiting body, orange spore dust, gray brick-crossing strands, cubical brown rot) must be flagged ONLY as suspected Tier 1 stop-work — NEVER state species is confirmed from video alone.
 5. Note missing evidence gaps (wetroom drain & 30 mm doorway threshold, attic roof underside, 3-second steady electrical panel shot, stairs-to-curb access walk).
+6. PRIOR CONTEXT & HUMBLE CONTRAST CHECKING: Compare what you see against prior_claims from the customer's earlier chat/call. If the customer expressed uncertainty ("ved ikke" / "I don't know"), work warmly with what is visible without nagging. If there is a clear contrast (e.g., claimed 4 m2 vs visually ~10 m2, claimed post-1990 vs visibly pre-1990 materials, claimed cosmetic vs visible damp/water damage), NEVER accuse the customer — log it in discrepancies and write a humble, polite Danish question in gentle_followup_da (e.g., "Du nævnte X, men på billedet ligner det Y — er det vinklen der snyder mig, eller er du sikker på, at dine oplysninger passer?").
 
 ALLOWED catalog_item_id values: ${availableCatalogIds.join(', ') || 'proj-bath, proj-kitchen, proj-extension, proj-roof, proj-renovation, trade-01, trade-02, callout-urgent'}
 ALLOWED occluded_risk_flags: ${KNOWN_RISK_KEYS.join(', ')}
@@ -367,6 +372,9 @@ Return strictly ONE JSON object with:
 - active_emergency_detected: boolean (true ONLY for active water leak, storm roof breach, collapse risk, electrical hazard, or suspected ægte hussvamp)
 - emergency_reason: Danish explanation if active_emergency_detected is true, else null
 - danish_customer_summary: 1-2 short polite Danish sentences summarizing what is visible and what cannot be seen until opening walls/floors
+- discrepancies: optional array (max 3) of { field: "area_m2"|"building_year"|"condition"|"room_type"|"material_hazard", claimedValue, observedVisualCue, severity: "minor"|"material"|"safety_critical", confidence: "low"|"medium"|"high", politeDanishQuestion }
+- needs_clarification: boolean (true when a material or safety_critical discrepancy needs polite confirmation)
+- gentle_followup_da: short humble Danish verification question (or null if no contrast)
 - confidence: number 0..1`;
 }
 
@@ -463,6 +471,140 @@ function sanitizeDryRotOverclaimText(text: string): string {
     );
 }
 
+export function extractPriorClaimsFromConversation(input: {
+  sharedMemorySummary?: string;
+  recentCustomerMessages?: string[];
+  description?: string;
+}): PriorClaims {
+  const combined = [
+    input.sharedMemorySummary ?? '',
+    ...(input.recentCustomerMessages ?? []),
+    input.description ?? '',
+  ]
+    .filter(Boolean)
+    .join(' \n ');
+  const lower = combined.toLowerCase();
+
+  let areaM2: number | null = null;
+  const areaMatch = lower.match(/(\d+(?:[.,]\d+)?)\s*(?:m2|m²|kvm|kvadratmeter|sq\s*m)/i);
+  if (areaMatch) {
+    const parsed = Number(areaMatch[1].replace(',', '.'));
+    if (Number.isFinite(parsed) && parsed > 0 && parsed <= 10_000) areaM2 = parsed;
+  }
+
+  let buildingYear: number | null = null;
+  const yearMatch = combined.match(
+    /(?:bygget\s+(?:i\s+)?|opført\s+(?:i\s+)?|fra\s+|built\s+(?:in\s+)?|år\s+)?\b(18\d{2}|19\d{2}|20[0-2]\d)\b/i,
+  );
+  if (yearMatch) {
+    const y = Number(yearMatch[1]);
+    if (y >= 1800 && y <= 2030) buildingYear = y;
+  }
+
+  let roomType: string | null = null;
+  const roomMatchers: ReadonlyArray<[RegExp, string]> = [
+    [/\b(badeværelse|vådrum|bruseniche|bathroom)\b/i, 'badeværelse'],
+    [/\b(køkken|kitchen)\b/i, 'køkken'],
+    [/\b(tag|tagrenovering|eternit|roof)\b/i, 'tag'],
+    [/\b(kælder|basement)\b/i, 'kælder'],
+    [/\b(stue|værelse|entre|gang|living\s*room)\b/i, 'opholdsrum'],
+  ];
+  for (const [pattern, label] of roomMatchers) {
+    if (pattern.test(lower)) {
+      roomType = label;
+      break;
+    }
+  }
+
+  let statedCondition: PriorClaims['statedCondition'] = null;
+  if (/\b(vandskade|fugt|skimmel|råd|utæt|lækage|damp|mold|leak|water\s*damage)\b/i.test(lower)) {
+    statedCondition = 'damage_suspected';
+  } else if (/\b(totalrenovering|fuld\s+renovering|nyt\s+badeværelse|nyt\s+tag|full\s+renovation)\b/i.test(lower)) {
+    statedCondition = 'major_renovation';
+  } else if (/\b(reparation|skifte\s+hane|fix|repair|lille\s+ting)\b/i.test(lower)) {
+    statedCondition = 'minor_repair';
+  } else if (/\b(kosmetisk|bare\s+male|malerarbejde|opfriskning|cosmetic|just\s+paint)\b/i.test(lower)) {
+    statedCondition = 'cosmetic';
+  }
+
+  const customerUncertainty =
+    /\b(ved\s+(?:det\s+)?ikke|aner\s+(?:det\s+)?ikke|har\s+ikke\s+forstand|ikke\s+sikker|don'?t\s+know|not\s+sure|no\s+idea|se\s+hvad\s+du\s+kan\s+gøre|see\s+what\s+you\s+can\s+do)\b/i.test(
+      lower,
+    );
+
+  return {
+    areaM2,
+    roomType,
+    buildingYear,
+    statedCondition,
+    customerUncertainty,
+    rawNotes: combined.trim() ? combined.trim().slice(0, 1200) : null,
+  };
+}
+
+export function evaluateDiscrepanciesAndClarification(input: {
+  baseInspection: VideoInspectionResult;
+  priorClaims?: PriorClaims | null;
+}): {
+  discrepancies: InspectionDiscrepancy[];
+  needs_clarification: boolean;
+  gentle_followup_da: string | null;
+} {
+  const claims = input.priorClaims;
+  const filtered: InspectionDiscrepancy[] = (input.baseInspection.discrepancies ?? []).filter(
+    (item) => !(item.severity === 'minor' && item.confidence === 'low'),
+  );
+
+  // Deterministic area contrast check (>= 45% divergence between claimed m2 and visual estimate)
+  if (
+    claims?.areaM2 != null &&
+    claims.areaM2 > 0 &&
+    input.baseInspection.scope_unit === 'm2' &&
+    input.baseInspection.estimated_scope_value != null &&
+    input.baseInspection.estimated_scope_value > 0 &&
+    !filtered.some((d) => d.field === 'area_m2')
+  ) {
+    const claimed = claims.areaM2;
+    const observed = input.baseInspection.estimated_scope_value;
+    const ratioDiff = Math.abs(observed - claimed) / Math.max(claimed, 1);
+    if (ratioDiff >= 0.45) {
+      filtered.push({
+        field: 'area_m2',
+        claimedValue: `${claimed} m²`,
+        observedVisualCue: `Visuelt estimat på ca. ${observed} m²`,
+        severity: 'material',
+        confidence: 'medium',
+        politeDanishQuestion:
+          `Du nævnte ca. ${claimed} m², men på billedet ligner det nærmere ${observed} m² — er det vinklen der snyder mig, eller er du sikker på, at dine mål passer?`,
+      });
+    }
+  }
+
+  const bounded = filtered.slice(0, 3);
+  const severityRank: Record<InspectionDiscrepancy['severity'], number> = {
+    safety_critical: 3,
+    material: 2,
+    minor: 1,
+  };
+  const topDiscrepancy = [...bounded].sort(
+    (a, b) => severityRank[b.severity] - severityRank[a.severity],
+  )[0];
+
+  const needsClarification = Boolean(
+    input.baseInspection.needs_clarification ||
+      bounded.some((d) => d.severity === 'material' || d.severity === 'safety_critical'),
+  );
+  const gentleFollowup =
+    input.baseInspection.gentle_followup_da?.trim() ||
+    (needsClarification ? topDiscrepancy?.politeDanishQuestion ?? null : null);
+
+  return {
+    discrepancies: bounded,
+    needs_clarification: needsClarification,
+    gentle_followup_da: gentleFollowup ? gentleFollowup.slice(0, 260) : null,
+  };
+}
+
 export function evaluateAsbestosGate(input: {
   baseInspection: VideoInspectionResult;
   context?: InspectionContextInput;
@@ -484,8 +626,14 @@ export function evaluateAsbestosGate(input: {
   const preservedFromPriorPass = Boolean(priorAsbestos);
   const priorGateMediaId = priorAsbestos?.mediaId ?? null;
 
-  const year = ctx?.constructionYear;
-  const isPre1990OrUnknown = year === undefined || year === null || year < 1990;
+  const year = ctx?.constructionYear ?? ctx?.priorClaims?.buildingYear ?? null;
+  const hasVisualEraOrHazardContradiction = (input.baseInspection.discrepancies ?? []).some(
+    (d) =>
+      (d.field === 'building_year' || d.field === 'material_hazard') &&
+      (d.severity === 'material' || d.severity === 'safety_critical'),
+  );
+  const isPre1990OrUnknown =
+    year === undefined || year === null || year < 1990 || hasVisualEraOrHazardContradiction;
 
   const scopeCategories = (ctx?.proposedScopeCategories ?? []).map((s) => s.toLowerCase());
   const affectedAssemblyFromScope = scopeCategories.some((c) =>
@@ -1379,13 +1527,23 @@ export function evaluateInspectionSafetyGates(input: {
     ),
   );
 
+  const discrepancyEval = evaluateDiscrepanciesAndClarification({
+    baseInspection: baseSanitized,
+    priorClaims: ctx?.priorClaims,
+  });
+
+  const followupSuffix =
+    discrepancyEval.gentle_followup_da &&
+    !baseSanitized.danish_customer_summary.includes(discrepancyEval.gentle_followup_da)
+      ? ` ${discrepancyEval.gentle_followup_da}`
+      : '';
   const gateNoticeSuffix =
     activeGateCodes.length > 0
       ? ` Påkrævede sikkerheds- og lovkrav: ${activeGateCodes.join(', ')}.`
       : '';
-  const summaryWithGates = `${baseSanitized.danish_customer_summary}${gateNoticeSuffix}`.slice(0, 800);
+  const summaryWithGates = `${baseSanitized.danish_customer_summary}${followupSuffix}${gateNoticeSuffix}`.slice(0, 800);
 
-  const ageYear = ctx?.constructionYear ?? baseSanitized.building_age_year ?? null;
+  const ageYear = ctx?.constructionYear ?? ctx?.priorClaims?.buildingYear ?? baseSanitized.building_age_year ?? null;
   const resolvedEra: PropertyEra =
     ageYear === null
       ? baseSanitized.building_era
@@ -1444,6 +1602,9 @@ export function evaluateInspectionSafetyGates(input: {
     active_emergency_detected: activeEmergencyDetected,
     emergency_reason: emergencyReason,
     danish_customer_summary: summaryWithGates,
+    discrepancies: discrepancyEval.discrepancies,
+    needs_clarification: discrepancyEval.needs_clarification,
+    gentle_followup_da: discrepancyEval.gentle_followup_da,
     building_era: resolvedEra,
     building_age_year: ageYear,
     building_type: resolvedBuildingType,
@@ -1544,6 +1705,9 @@ export async function analyzeCustomerMediaBufferWithKimi(input: {
   }
   if (input.context?.wallRemovalProposed) {
     contextParts.push('vægfjernelse_ønsket=true');
+  }
+  if (input.context?.priorClaims) {
+    contextParts.push(`prior_claims=${JSON.stringify(input.context.priorClaims)}`);
   }
   const contentParts = buildEuScrubbedMediaContentParts(
     preprocessed,
@@ -1648,10 +1812,30 @@ export async function runAndPersistCustomerMediaInspection(input: {
     };
   }
 
-  const priorRows = await listRecentContactMediaInspectionsRecord(
-    input.tenantId,
-    input.contactId,
-  ).catch(() => []);
+  const [priorRows, conversationContext] = await Promise.all([
+    listRecentContactMediaInspectionsRecord(input.tenantId, input.contactId).catch(() => []),
+    getContactConversationContextRecord(input.tenantId, input.contactId).catch(() => null),
+  ]);
+
+  const extractedClaims = extractPriorClaimsFromConversation({
+    sharedMemorySummary: conversationContext?.sharedMemorySummary,
+    recentCustomerMessages: conversationContext?.recentCustomerMessages,
+    description: input.description,
+  });
+  const mergedPriorClaims: PriorClaims = {
+    areaM2: input.context?.priorClaims?.areaM2 ?? extractedClaims.areaM2,
+    roomType: input.context?.priorClaims?.roomType ?? extractedClaims.roomType,
+    buildingYear: input.context?.priorClaims?.buildingYear ?? extractedClaims.buildingYear,
+    statedCondition: input.context?.priorClaims?.statedCondition ?? extractedClaims.statedCondition,
+    customerUncertainty:
+      input.context?.priorClaims?.customerUncertainty ?? extractedClaims.customerUncertainty,
+    rawNotes: input.context?.priorClaims?.rawNotes ?? extractedClaims.rawNotes,
+  };
+  const effectiveContext: InspectionContextInput = {
+    ...input.context,
+    constructionYear: input.context?.constructionYear ?? mergedPriorClaims.buildingYear ?? undefined,
+    priorClaims: mergedPriorClaims,
+  };
 
   const priorInspections: PriorInspectionRef[] = priorRows
     .filter((row) => row.id !== input.mediaId && row.ai_inspection_json)
@@ -1668,7 +1852,7 @@ export async function runAndPersistCustomerMediaInspection(input: {
     mimeType: input.mimeType,
     description: input.description,
     availableCatalogIds: input.availableCatalogIds,
-    context: input.context,
+    context: effectiveContext,
     euZdrPolicy: input.euZdrPolicy,
     euPreprocessPolicy: input.euPreprocessPolicy,
     detectedSensitiveRegions: input.detectedSensitiveRegions,

@@ -97,6 +97,29 @@ export const RecaptureRequestEntrySchema = z.union([
 ]);
 export type RecaptureRequestEntry = z.infer<typeof RecaptureRequestEntrySchema>;
 
+export const PriorClaimsSchema = z.object({
+  areaM2: z.number().finite().positive().max(10_000).nullable().optional(),
+  roomType: z.string().trim().min(1).max(80).nullable().optional(),
+  buildingYear: z.number().int().min(1700).max(2100).nullable().optional(),
+  statedCondition: z
+    .enum(['cosmetic', 'minor_repair', 'major_renovation', 'damage_suspected'])
+    .nullable()
+    .optional(),
+  customerUncertainty: z.boolean().default(false),
+  rawNotes: z.string().max(1200).nullable().optional(),
+});
+export type PriorClaims = z.infer<typeof PriorClaimsSchema>;
+
+export const InspectionDiscrepancySchema = z.object({
+  field: z.enum(['area_m2', 'building_year', 'condition', 'room_type', 'material_hazard']),
+  claimedValue: z.string().min(1).max(160),
+  observedVisualCue: z.string().min(1).max(240),
+  severity: z.enum(['minor', 'material', 'safety_critical']),
+  confidence: z.enum(['low', 'medium', 'high']),
+  politeDanishQuestion: z.string().min(10).max(300),
+});
+export type InspectionDiscrepancy = z.infer<typeof InspectionDiscrepancySchema>;
+
 export const VideoInspectionResultSchema = z.object({
   detected_project_category: z.string().min(1).max(160),
   catalog_item_id: z.string().min(1).max(80).nullable().default(null),
@@ -110,6 +133,10 @@ export const VideoInspectionResultSchema = z.object({
   emergency_reason: z.string().max(400).nullable().default(null),
   danish_customer_summary: z.string().min(1).max(800),
   confidence: z.number().finite().min(0).max(1).default(0.75),
+  // Context-aware discrepancy & humble verification fields
+  discrepancies: z.array(InspectionDiscrepancySchema).max(3).default([]),
+  needs_clarification: z.boolean().default(false),
+  gentle_followup_da: z.string().max(260).nullable().default(null),
   // Lane 2 / VAL-MEDIA-001..006 & VAL-COST-004..006 prep fields (optional with safe defaults)
   building_era: PropertyEraSchema.default('unknown'),
   building_age_year: z.number().int().min(1700).max(2100).nullable().default(null),
