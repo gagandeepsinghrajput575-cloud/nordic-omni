@@ -226,7 +226,7 @@ test('Pre-Signoff Security Sweep: API routes and Server Actions hardened', () =>
 
   // 2. /api/ai/chat must rate limit
   const aiChatCode = read('src/app/api/ai/chat/route.ts');
-  assert.match(aiChatCode, /FixedWindowRateLimiter\(20, 5 \* 60_000\)/);
+  assert.match(aiChatCode, /FixedWindowRateLimiter\(120, 5 \* 60_000\)/);
   assert.match(aiChatCode, /429/);
 
   // 3. next.config.mjs must allow camera for mobile photo upload

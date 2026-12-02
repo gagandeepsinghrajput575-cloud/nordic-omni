@@ -70,6 +70,7 @@ export function ShowcaseExperience({
   /** Anchor for the playground's "hear the real voice" jump. */
   const consoleRef = useRef<HTMLDivElement | null>(null);
   const sessionStartedAt = useRef<number | null>(null);
+  const showcaseSessionIdRef = useRef<string>(`sc_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`);
   const conversationCounted = useRef(false);
   const speakRef = useRef<(text: string, spokenLanguage?: Language) => Promise<void>>(async () => undefined);
 
@@ -105,10 +106,11 @@ export function ShowcaseExperience({
           channel: "browser",
           callerName: leadName || undefined,
           callerPhone: leadPhone || undefined,
+          sessionId: showcaseSessionIdRef.current,
           onDelta: (delta) => setStreamingText((previous) => previous + delta),
           onTool: (name, summary) => {
             setToolNotes((previous) => [...previous.slice(-3), `${name} · ${summary}`]);
-            if (name === "capture_lead" && /saved|captured|already/i.test(summary)) {
+            if (name === "capture_lead" && /saved|captured|already|live in crm/i.test(summary)) {
               setLeadCaptured(true);
             }
           },
@@ -202,6 +204,7 @@ export function ShowcaseExperience({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           workspaceSlug,
+          sessionId: showcaseSessionIdRef.current,
           callerName: leadName.trim() || "Browser visitor",
           callerPhone: leadPhone.trim() || undefined,
           language,
@@ -249,6 +252,7 @@ export function ShowcaseExperience({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           workspaceSlug,
+          sessionId: showcaseSessionIdRef.current,
           name: leadName,
           phone: leadPhone,
           channel: leadChannel,

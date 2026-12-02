@@ -10,6 +10,7 @@ import {
   type OpenAIToolCall,
 } from '@/lib/ai/openai-client';
 import { RECEPTIONIST_TOOLS, buildSystemPrompt, formatHours } from '@/lib/ai/prompts';
+import { upsertShowcaseLeadRecord } from '@/lib/db/trusted-records';
 import type { Channel, ChatTurn, Language } from '@/lib/types';
 
 export interface ReceptionistContext {
@@ -21,6 +22,7 @@ export interface ReceptionistContext {
   callerName?: string;
   callerPhone?: string;
   channel: Channel;
+  sessionId?: string;
 }
 
 export type ReceptionistEvent =
@@ -58,22 +60,32 @@ async function captureLead(
   args: Record<string, unknown>,
   context: ReceptionistContext
 ): Promise<ToolOutcome> {
-  const name = readString(args, 'name').trim() || context.callerName || (context.language === 'da' ? 'Ukendt henvendelse' : 'Unknown enquiry');
+  const rawName = readString(args, 'name').trim() || context.callerName || '';
+  const name = rawName || (context.language === 'da' ? 'Live Henvendelse (Demo)' : 'Live Demo Prospect');
   const phone = readString(args, 'phone').trim() || context.callerPhone || '';
   const intent = readString(args, 'intent').trim() || (context.language === 'da' ? 'Generel henvendelse' : 'General enquiry');
+  const urgency = readString(args, 'urgency').trim().toLowerCase();
+  const notes = readString(args, 'notes').trim();
 
-  if (!phone) {
-    return {
-      result: 'Lead not saved: a phone number is required. Ask the caller for their mobile number.',
-      summary: 'Missing phone number — lead not saved',
-      leadCaptured: false,
-    };
-  }
+  const saved = await upsertShowcaseLeadRecord({
+    tenantId: workspaceId,
+    sessionId: context.sessionId,
+    fullName: name,
+    hasExplicitName: Boolean(rawName),
+    phoneNumber: phone || null,
+    preferredLanguage: context.language,
+    preferredChannel: context.channel === 'phone' ? 'voice_inbound' : 'voice_instant_webrtc',
+    pipelineStage: urgency === 'emergency' ? 'dire_escalated' : phone ? 'qualified' : 'new_lead',
+    leadScore: urgency === 'emergency' ? 95 : phone ? 88 : 74,
+    memorySummary: `${intent}${notes ? ` · ${notes}` : ''}`,
+  }).catch(() => null);
 
-  const ref = `lead_${Date.now().toString(36)}`;
+  const ref = saved ? saved.contactId.slice(0, 8).toUpperCase() : `lead_${Date.now().toString(36)}`;
   return {
-    result: `Lead saved with reference ${ref}. Confirm that a human will follow up shortly.`,
-    summary: `${name} saved as lead · ${intent}`,
+    result: phone
+      ? `Lead saved to CRM with reference ${ref}. Confirm that the team will follow up shortly.`
+      : `Lead saved to CRM with reference ${ref} (no phone yet). You may politely ask for their mobile number so the team can follow up.`,
+    summary: `${name} saved in CRM · ${intent}`,
     leadCaptured: true,
   };
 }

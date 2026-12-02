@@ -8,6 +8,7 @@ export interface ChatStreamOptions {
   channel: Channel;
   callerName?: string;
   callerPhone?: string;
+  sessionId?: string;
   onDelta: (text: string) => void;
   onTool?: (name: string, summary: string) => void;
   onMeta?: (mode: "live" | "local", provider: string, model: string) => void;
@@ -37,6 +38,7 @@ export async function streamReceptionistChat(options: ChatStreamOptions): Promis
       channel: options.channel,
       callerName: options.callerName,
       callerPhone: options.callerPhone,
+      sessionId: options.sessionId,
     }),
     signal: options.signal,
   });

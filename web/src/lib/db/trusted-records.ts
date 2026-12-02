@@ -2409,3 +2409,160 @@ export async function runPrivacyRetentionPurgeRecord(
     consent_grants_purged: Number(row?.consent_grants_purged ?? 0),
   };
 }
+
+// ---------------------------------------------------------------------------
+// Public Showcase Auto-Lead Capture & Call Persistence
+// ---------------------------------------------------------------------------
+
+export async function upsertShowcaseLeadRecord(input: {
+  tenantId: string;
+  sessionId?: string;
+  fullName: string;
+  hasExplicitName: boolean;
+  phoneNumber: string | null;
+  preferredLanguage: 'da' | 'en';
+  preferredChannel?: string;
+  pipelineStage: 'new_lead' | 'contacted' | 'qualified' | 'dire_escalated';
+  leadScore: number;
+  memorySummary: string;
+}): Promise<{ contactId: string; fullName: string; pipelineStage: string; leadScore: number }> {
+  if (!UUID_RE.test(input.tenantId)) {
+    throw new Error('Invalid tenantId');
+  }
+  const sessionTag = input.sessionId ? `[session:${input.sessionId.slice(0, 48)}]` : null;
+  const cleanSummary =
+    sessionTag && !input.memorySummary.includes(sessionTag)
+      ? `${sessionTag} ${input.memorySummary}`.slice(0, 4000)
+      : input.memorySummary.slice(0, 4000);
+
+  let existingId: string | null = null;
+  if (sessionTag) {
+    const bySession = await adminSql`
+      select id from public.contacts
+       where tenant_id = ${input.tenantId}::uuid
+         and coalesce(shared_memory_summary, '') like ${`%${sessionTag}%`}
+       order by updated_at desc
+       limit 1
+    `;
+    existingId = (bySession[0]?.id as string | undefined) ?? null;
+  }
+  if (!existingId && input.phoneNumber) {
+    const byPhone = await adminSql`
+      select id from public.contacts
+       where tenant_id = ${input.tenantId}::uuid
+         and phone_number = ${input.phoneNumber}
+       order by updated_at desc
+       limit 1
+    `;
+    existingId = (byPhone[0]?.id as string | undefined) ?? null;
+  }
+
+  if (existingId) {
+    const [updated] = await adminSql`
+      update public.contacts
+         set full_name = case
+               when ${input.hasExplicitName} then ${input.fullName.slice(0, 120)}
+               else coalesce(nullif(full_name, ''), ${input.fullName.slice(0, 120)})
+             end,
+             phone_number = coalesce(${input.phoneNumber}, phone_number),
+             pipeline_stage = case
+               when ${input.pipelineStage} = 'dire_escalated' then 'dire_escalated'::pipeline_stage
+               when pipeline_stage in ('new_lead', 'contacted') and ${input.pipelineStage} = 'qualified' then 'qualified'::pipeline_stage
+               when pipeline_stage = 'new_lead' and ${input.pipelineStage} = 'contacted' then 'contacted'::pipeline_stage
+               else pipeline_stage
+             end,
+             lead_score = greatest(coalesce(lead_score, 0), ${input.leadScore}),
+             shared_memory_summary = left(${cleanSummary}, 12000),
+             updated_at = now()
+       where id = ${existingId}::uuid
+         and tenant_id = ${input.tenantId}::uuid
+      returning id, full_name, pipeline_stage::text as pipeline_stage, lead_score
+    `;
+    return {
+      contactId: String(updated.id),
+      fullName: String(updated.full_name ?? input.fullName),
+      pipelineStage: String(updated.pipeline_stage ?? input.pipelineStage),
+      leadScore: Number(updated.lead_score ?? input.leadScore),
+    };
+  }
+
+  const [inserted] = await adminSql`
+    insert into public.contacts (
+      tenant_id, full_name, phone_number, preferred_language, preferred_channel,
+      pipeline_stage, lead_score, shared_memory_summary
+    ) values (
+      ${input.tenantId}::uuid,
+      ${input.fullName.slice(0, 120)},
+      ${input.phoneNumber},
+      ${input.preferredLanguage},
+      ${input.preferredChannel ?? 'voice_instant_webrtc'},
+      ${input.pipelineStage}::pipeline_stage,
+      ${input.leadScore},
+      ${cleanSummary}
+    )
+    returning id, full_name, pipeline_stage::text as pipeline_stage, lead_score
+  `;
+
+  return {
+    contactId: String(inserted.id),
+    fullName: String(inserted.full_name ?? input.fullName),
+    pipelineStage: String(inserted.pipeline_stage ?? input.pipelineStage),
+    leadScore: Number(inserted.lead_score ?? input.leadScore),
+  };
+}
+
+export async function recordShowcaseCallRecord(input: {
+  tenantId: string;
+  tenantSlug: string;
+  sessionId?: string;
+  fullName: string;
+  hasExplicitName: boolean;
+  phoneNumber: string | null;
+  preferredLanguage: 'da' | 'en';
+  pipelineStage: 'new_lead' | 'contacted' | 'qualified' | 'dire_escalated';
+  leadScore: number;
+  memorySummary: string;
+  durationSeconds: number;
+  summary: string;
+  transcript: unknown[];
+}): Promise<{ contactId: string; callLogId: string | null }> {
+  const lead = await upsertShowcaseLeadRecord({
+    tenantId: input.tenantId,
+    sessionId: input.sessionId,
+    fullName: input.fullName,
+    hasExplicitName: input.hasExplicitName,
+    phoneNumber: input.phoneNumber,
+    preferredLanguage: input.preferredLanguage,
+    pipelineStage: input.pipelineStage,
+    leadScore: input.leadScore,
+    memorySummary: input.memorySummary,
+  });
+
+  const roomName = `showcase_${input.tenantSlug}_${(input.sessionId || Date.now().toString(36)).slice(0, 32)}`;
+  const [callRow] = await adminSql`
+    insert into public.call_logs (
+      tenant_id, contact_id, room_name, channel, status,
+      duration_seconds, summary, transcript_full
+    ) values (
+      ${input.tenantId}::uuid,
+      ${lead.contactId}::uuid,
+      ${roomName},
+      'voice_instant_webrtc',
+      'completed'::call_status,
+      ${input.durationSeconds},
+      ${input.summary.slice(0, 1500)},
+      ${jsonb(input.transcript as postgres.JSONValue)}::jsonb
+    )
+    on conflict (room_name) do update
+      set duration_seconds = excluded.duration_seconds,
+          summary = excluded.summary,
+          transcript_full = excluded.transcript_full,
+          updated_at = now()
+    returning id
+  `.catch(() => []);
+
+  return {
+    contactId: lead.contactId,
+    callLogId: callRow?.id ? String(callRow.id) : null,
+  };
+}

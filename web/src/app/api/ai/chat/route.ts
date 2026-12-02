@@ -1,12 +1,14 @@
 import { getHours, getKnowledge, getPortalWorkspace, getWorkspaceBySlug } from "@/lib/data";
 import { describeProviderError, streamReceptionistReply, type ReceptionistEvent } from "@/lib/ai/service";
+import { extractShowcaseLeadFromTurns } from "@/lib/ai/showcase-lead-extractor";
 import { isLanguage, isRecord, jsonError, readJson, readString } from "@/lib/api-utils";
+import { upsertShowcaseLeadRecord } from "@/lib/db/trusted-records";
 import { FixedWindowRateLimiter } from "@/lib/livekit/policy";
 import type { ChatTurn, Channel, Language } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
-const chatLimiter = new FixedWindowRateLimiter(20, 5 * 60_000);
+const chatLimiter = new FixedWindowRateLimiter(120, 5 * 60_000);
 
 function parseHistory(value: unknown): ChatTurn[] {
   if (!Array.isArray(value)) return [];
@@ -50,6 +52,32 @@ export async function POST(request: Request): Promise<Response> {
   const language: Language = isLanguage(languageValue) ? languageValue : "da";
   const channelValue = readString(body, "channel", "browser");
   const channel: Channel = channelValue === "phone" ? "phone" : "browser";
+  const callerName = readString(body, "callerName").slice(0, 120) || undefined;
+  const callerPhone = readString(body, "callerPhone").slice(0, 40) || undefined;
+  const sessionId = readString(body, "sessionId").trim().slice(0, 64) || undefined;
+
+  // Turn-1 Auto-Lead Capture: the moment a prospect starts speaking or typing,
+  // immediately create/enrich a real PostgreSQL CRM contact so /portal/leads
+  // reflects them live without requiring any pre-call form submission.
+  const extracted = extractShowcaseLeadFromTurns({
+    turns: history,
+    callerName,
+    callerPhone,
+    language,
+    sessionId,
+  });
+  const autoLeadPromise = upsertShowcaseLeadRecord({
+    tenantId: workspace.id,
+    sessionId,
+    fullName: extracted.fullName,
+    hasExplicitName: extracted.hasExplicitName,
+    phoneNumber: extracted.phoneNumber,
+    preferredLanguage: language,
+    preferredChannel: channel === "phone" ? "voice_inbound" : "voice_instant_webrtc",
+    pipelineStage: extracted.pipelineStage,
+    leadScore: extracted.leadScore,
+    memorySummary: extracted.memorySummary,
+  }).catch(() => null);
 
   const [knowledge, hours] = await Promise.all([getKnowledge(workspace.id), getHours(workspace.id)]);
 
@@ -61,15 +89,24 @@ export async function POST(request: Request): Promise<Response> {
       };
 
       try {
+        const autoSaved = await autoLeadPromise;
+        if (autoSaved) {
+          send({
+            type: "tool",
+            name: "capture_lead",
+            summary: `${autoSaved.fullName} live in CRM (${autoSaved.pipelineStage})`,
+          });
+        }
         for await (const event of streamReceptionistReply({
           workspace,
           knowledge,
           hours,
           language,
           history,
-          callerName: readString(body, "callerName").slice(0, 120) || undefined,
-          callerPhone: readString(body, "callerPhone").slice(0, 40) || undefined,
+          callerName: autoSaved?.fullName || callerName,
+          callerPhone: extracted.phoneNumber || callerPhone,
           channel,
+          sessionId,
         })) {
           send(event);
         }

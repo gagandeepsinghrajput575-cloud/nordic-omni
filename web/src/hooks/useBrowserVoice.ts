@@ -95,7 +95,12 @@ export function useBrowserVoice({ language, onUtterance, onBargeIn }: UseBrowser
       setSpeaking(true);
 
       await new Promise<void>((resolve) => {
+        let settled = false;
+        let watchdog: ReturnType<typeof setTimeout> | null = null;
         const finish = (): void => {
+          if (settled) return;
+          settled = true;
+          if (watchdog) clearTimeout(watchdog);
           speakingRef.current = false;
           resolveSpeechRef.current = null;
           setSpeaking(false);
@@ -104,6 +109,9 @@ export function useBrowserVoice({ language, onUtterance, onBargeIn }: UseBrowser
         resolveSpeechRef.current = finish;
         utterance.onend = finish;
         utterance.onerror = finish;
+        // Watchdog guards against Chrome speechSynthesis silently dropping onend on long utterances
+        const maxMs = Math.min(25_000, Math.max(6_000, text.length * 140));
+        watchdog = setTimeout(finish, maxMs);
         try {
           window.speechSynthesis.speak(utterance);
         } catch {

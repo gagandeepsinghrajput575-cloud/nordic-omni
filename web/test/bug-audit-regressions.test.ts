@@ -21,6 +21,7 @@ import {
 } from '../src/lib/quotes/unit-economics-engine';
 import { normalizeDawaAddressPayload, parseDanishFloor } from '../src/lib/quotes/dawa-address';
 import { buildContractorQuoteExplanation } from '../src/lib/quotes/quote-explainer';
+import { extractShowcaseLeadFromTurns } from '../src/lib/ai/showcase-lead-extractor';
 import { VideoInspectionResultSchema } from '../src/contracts/unit-economics';
 
 after(async () => {
@@ -709,4 +710,49 @@ test('Quote formula audit, contractor explainer, and self-learning pricing lesso
   );
   assert.match(explainedDa, /Prisforklaring: Badeværelse/);
   assert.match(explainedDa, /Forventet dækningsbidrag/);
+});
+
+test('Demo Red-Team regressions: Turn-1 auto-lead capture and demo API routes', () => {
+  const turn1 = extractShowcaseLeadFromTurns({
+    turns: [{ role: 'user', content: 'Hej, vi vil gerne have et tilbud på et nyt badeværelse på 6 m2' }],
+    language: 'da',
+    sessionId: 'sc_demo_1',
+  });
+  assert.equal(turn1.fullName, 'Live Henvendelse (Demo)');
+  assert.equal(turn1.hasExplicitName, false);
+  assert.equal(turn1.pipelineStage, 'qualified');
+  assert.ok(turn1.leadScore >= 75);
+
+  const turn2 = extractShowcaseLeadFromTurns({
+    turns: [
+      { role: 'user', content: 'Hej, jeg hedder Henrik Lindholm og skal have lavet badeværelse' },
+      { role: 'user', content: 'Mit nummer er 20 11 22 33' },
+    ],
+    language: 'da',
+    sessionId: 'sc_demo_1',
+  });
+  assert.equal(turn2.fullName, 'Henrik Lindholm');
+  assert.equal(turn2.hasExplicitName, true);
+  assert.equal(turn2.phoneNumber, '+4520112233');
+  assert.equal(turn2.pipelineStage, 'qualified');
+  assert.ok(turn2.leadScore >= 85);
+
+  const emergency = extractShowcaseLeadFromTurns({
+    turns: [{ role: 'user', content: 'Hjælp, vi har et sprængt rør i kælderen!' }],
+    language: 'da',
+  });
+  assert.equal(emergency.pipelineStage, 'dire_escalated');
+  assert.equal(emergency.leadScore, 95);
+
+  for (const rel of [
+    'src/app/api/calls/route.ts',
+    'src/app/api/leads/route.ts',
+    'src/app/api/showcases/route.ts',
+    'src/app/api/ai/chat/route.ts',
+    'src/lib/ai/service.ts',
+  ]) {
+    const src = read(rel);
+    assert.doesNotMatch(src, /adminSql/);
+  }
+  assert.match(read('src/hooks/useBrowserVoice.ts'), /watchdog = setTimeout/);
 });
