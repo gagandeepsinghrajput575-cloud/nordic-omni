@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
 import { requireUser } from '@/lib/auth/guard';
+import { resolvePortalTenant } from '@/lib/auth/portal-context';
 import { getTenantFacts } from '@/lib/db/queries';
 import { PageHeader } from '@/components/ui/feedback';
 import { buttonClass } from '@/components/ui/form';
@@ -14,8 +15,7 @@ export const metadata = { title: 'New caller' };
 
 export default async function NewCallerPage() {
   const session = await requireUser();
-  const tenantId = session.tenantIds[0];
-  if (!tenantId) redirect('/no-access');
+  const { tenantId } = await resolvePortalTenant(session);
   const tenant = await getTenantFacts(session.userId, tenantId);
   if (!tenant) redirect('/no-access');
   if (!isFeatureEnabled(tenant, 'leads_crm')) redirect('/portal');

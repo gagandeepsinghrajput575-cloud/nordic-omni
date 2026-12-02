@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { AlertTriangle, ArrowRight, MessageSquare, Phone, Plus, Users } from 'lucide-react';
 import { requireUser } from '@/lib/auth/guard';
+import { resolvePortalTenant } from '@/lib/auth/portal-context';
 import { getTenantOverview, listContacts, getTenantFacts, listOpenEscalations } from '@/lib/db/queries';
 import { Badge, Card, CardHeader, StagePill, Stat, StatGroup } from '@/components/ui/core';
 import { Avatar, EmptyState, PageHeader, SectionTitle } from '@/components/ui/feedback';
@@ -24,8 +25,7 @@ const STAGE_COLORS: Record<string, string> = {
 
 export default async function PortalOverviewPage() {
   const session = await requireUser();
-  const tenantId = session.tenantIds[0];
-  if (!tenantId) redirect('/no-access');
+  const { tenantId } = await resolvePortalTenant(session);
   const [overview, recent, tenant, all, escalations] = await Promise.all([
     getTenantOverview(session.userId, tenantId), listContacts(session.userId, tenantId, 5),
     getTenantFacts(session.userId, tenantId), listContacts(session.userId, tenantId, 200), listOpenEscalations(session.userId, tenantId, 5),
@@ -74,8 +74,8 @@ export default async function PortalOverviewPage() {
         </Card>
         {showCaller ? (
           <Card className="flex flex-col">
-            <CardHeader title={t('Prøv receptionisten', 'Try the receptionist')} hint={t('Oplev et opkald, som kunden ville gøre.', 'Experience a call the way a customer would.')} action={<Badge tone="neutral">WebRTC</Badge>} />
-            <div className="flex flex-1 flex-col justify-center p-5">{recent.length > 0 ? <CallPanel tenantId={tenant.id} tenantSlug={tenant.slug} contactId={recent[0].id} contactName={recent[0].full_name ?? 'Caller'} isDanish={isDanish} /> : showLeads ? <EmptyState compact icon={<Phone size={20} />} title={t('Klar til den første prøve', 'Ready for a first test')} description={t('Opret en kunde for at prøve AI-receptionisten i browseren.', 'Add a caller to try the AI receptionist in your browser.')} action={<Link href="/portal/leads/new" className={buttonClass('secondary', 'sm')}><Plus size={13} />{t('Opret kunde', 'Create caller')}</Link>} /> : <EmptyState compact icon={<Phone size={20} />} title={t('Ingen kontakter klar', 'No callers yet')} description={t('Kontakt dit bureau for at aktivere prøvekald.', 'Contact your agency to enable test callers.')} />}</div>
+            <CardHeader title={t('Prøv din receptionist', 'Test your receptionist')} hint={t('Oplev et opkald, som dine kunder hører det.', 'Hear a call the way your customers experience it.')} action={<Badge tone="neutral">WebRTC</Badge>} />
+            <div className="flex flex-1 flex-col justify-center p-5">{recent.length > 0 ? <CallPanel tenantId={tenant.id} tenantSlug={tenant.slug} contactId={recent[0].id} contactName={recent[0].full_name ?? 'Caller'} isDanish={isDanish} /> : showLeads ? <EmptyState compact icon={<Phone size={20} />} title={t('Klar til den første prøve', 'Ready for a first test')} description={t('Opret en kunde for at prøve din AI-receptionist i browseren.', 'Add a caller to test your AI receptionist in your browser.')} action={<Link href="/portal/leads/new" className={buttonClass('secondary', 'sm')}><Plus size={13} />{t('Opret kunde', 'Create caller')}</Link>} /> : <EmptyState compact icon={<Phone size={20} />} title={t('Ingen kontakter klar', 'No callers yet')} description={t('Tilføj din første kunde for at afprøve opkald.', 'Add your first caller to run a test call.')} />}</div>
           </Card>
         ) : null}
       </div>

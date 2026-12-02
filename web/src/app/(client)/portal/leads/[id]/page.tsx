@@ -14,6 +14,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { requireUser } from '@/lib/auth/guard';
+import { resolvePortalTenant } from '@/lib/auth/portal-context';
 import {
   getContact,
   getTenantFacts,
@@ -48,8 +49,7 @@ const dkk = (value: number) => value.toLocaleString('da-DK', { maximumFractionDi
 export default async function LeadDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const session = await requireUser();
-  const tenantId = session.tenantIds[0];
-  if (!tenantId) redirect('/no-access');
+  const { tenantId } = await resolvePortalTenant(session);
 
   // RLS decides visibility: a cross-tenant id returns null, not someone else's data.
   const [contact, tenant] = await Promise.all([

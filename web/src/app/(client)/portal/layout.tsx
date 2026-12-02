@@ -1,6 +1,7 @@
-import { Phone, PhoneOff } from 'lucide-react';
+import { ArrowLeft, Eye, Phone, PhoneOff } from 'lucide-react';
 import { redirect } from 'next/navigation';
 import { requireUser } from '@/lib/auth/guard';
+import { resolvePortalTenant } from '@/lib/auth/portal-context';
 import { getTenantFacts } from '@/lib/db/queries';
 import { AppShell, type NavItem } from '@/components/shell/AppShell';
 import { Badge } from '@/components/ui/core';
@@ -10,32 +11,55 @@ import { filterClientNavigation, type FeatureKey } from '@/lib/features/provisio
 
 export default async function ClientLayout({ children }: { children: React.ReactNode }) {
   const session = await requireUser();
-  if (session.isAgency) redirect('/agency');
-  const tenantId = session.tenantIds[0];
-  if (!tenantId) redirect('/no-access');
+  const { tenantId, isAgencyPreview } = await resolvePortalTenant(session);
   const tenant = await getTenantFacts(session.userId, tenantId);
-  if (!tenant) redirect('/no-access');
+  if (!tenant) redirect(isAgencyPreview ? '/agency' : '/no-access');
 
   const tenantDefault = tenant.default_language === 'da-DK' ? 'da' : 'en';
   const locale = await getServerLocale(tenantDefault);
   const dict = getDictionary(locale);
+  const isDanish = locale === 'da';
 
   const allNav: Array<NavItem & { featureKey?: FeatureKey }> = [
-    { href: '/portal', label: dict.portalNav.overview, icon: 'dashboard', exact: true },
-    { href: '/portal/leads', label: dict.portalNav.callers, icon: 'users', featureKey: 'leads_crm' },
-    { href: '/portal/chat', label: dict.portalNav.messages, icon: 'messages', featureKey: 'chatbot' },
-    { href: '/portal/settings', label: dict.portalNav.settings, icon: 'settings', featureKey: 'settings' },
+    { href: '/portal', label: isDanish ? 'I dag' : 'Today', icon: 'dashboard', exact: true },
+    { href: '/portal/leads', label: isDanish ? 'Kunder & Pipeline' : 'Leads & Pipeline', icon: 'users', featureKey: 'leads_crm' },
+    { href: '/portal/chat', label: isDanish ? 'AI Assistent' : 'AI Assistant', icon: 'messages', featureKey: 'chatbot' },
+    { href: '/portal/settings', label: isDanish ? 'Virksomhed & Priser' : 'Business & Pricing', icon: 'settings', featureKey: 'settings' },
   ];
   const nav: NavItem[] = filterClientNavigation(allNav, tenant);
+
+  const previewBanner = isAgencyPreview ? (
+    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--accent-line)] bg-[var(--accent-soft)] px-4 py-2 text-[12px] text-[var(--text)]">
+      <span className="inline-flex items-center gap-2 font-medium">
+        <Eye size={14} className="shrink-0 text-[var(--accent-primary)]" aria-hidden />
+        <span>
+          Agency Preview — Viewing <strong>{tenant.name}</strong>&apos;s standalone client app (/c/{tenant.slug})
+        </span>
+      </span>
+      <a
+        href={`/api/agency/preview-portal?exit=1&returnTo=${tenant.id}`}
+        className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-raised)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--text)] transition-colors hover:border-[var(--accent-primary)]"
+      >
+        <ArrowLeft size={12} aria-hidden />
+        Exit to Agency Console
+      </a>
+    </div>
+  ) : undefined;
 
   return (
     <AppShell
       nav={nav}
-      brandEyebrow={dict.shell.clientEyebrow}
+      whiteLabel
+      banner={previewBanner}
+      brandEyebrow={isDanish ? 'Virksomhedsapp' : 'Business App'}
       brandName={tenant.name}
       brandHref="/portal"
       accountEmail={session.email}
-      toolbar={<Badge tone="neutral">{locale === 'da' ? 'Dansk' : 'English'}</Badge>}
+      toolbar={
+        <Badge tone="success" dot>
+          {isDanish ? 'AI-receptionist aktiv' : 'AI Receptionist Live'}
+        </Badge>
+      }
       footer={
         <div className="flex items-center gap-2 text-[12px] text-[var(--text-secondary)]">
           {tenant.flynumber_did ? (

@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation';
 import { requireUser } from '@/lib/auth/guard';
+import { resolvePortalTenant } from '@/lib/auth/portal-context';
 import { getTenantFacts } from '@/lib/db/queries';
 import { getChatState, listChatMessages } from '@/lib/db/client-chat';
 import { ClientDirectChatPanel } from '@/components/portal/ClientDirectChatPanel';
@@ -7,18 +8,17 @@ import { PageHeader } from '@/components/ui/feedback';
 import { isFeatureEnabled } from '@/lib/features/provisioning';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'Beskeder' };
+export const metadata = { title: 'AI Assistent' };
 
 /**
- * The client's conversation view.
+ * The client's standalone AI Assistant & Self-Onboarding chat view.
  *
- * The tenant is taken from the session (`tenantIds[0]`), never from the URL, so
- * a client cannot point this page at somebody else's workspace.
+ * Non-agency users are always pinned to their own session tenant via
+ * `resolvePortalTenant`, never from the URL.
  */
 export default async function PortalChatPage() {
   const session = await requireUser();
-  const tenantId = session.tenantIds[0];
-  if (!tenantId) redirect('/no-access');
+  const { tenantId } = await resolvePortalTenant(session);
 
   const tenant = await getTenantFacts(session.userId, tenantId);
   if (!tenant) redirect('/no-access');
@@ -39,12 +39,12 @@ export default async function PortalChatPage() {
   return (
     <div className="mx-auto max-w-2xl space-y-5">
       <PageHeader
-        eyebrow={isDanish ? 'Din arbejdsdag' : 'Your workspace'}
-        title={isDanish ? 'Beskeder' : 'Messages'}
+        eyebrow={tenant.name}
+        title={isDanish ? 'Din AI-assistent' : 'Your AI Assistant'}
         description={
           isDanish
-            ? 'Skriv direkte til dit bureau. Assistenten svarer med det samme, og en medarbejder tager over, når der er brug for det.'
-            : 'Write directly to your agency. The assistant answers instantly, and a person takes over when needed.'
+            ? 'Fortæl om dine priser, tider og områder, eller upload prisark (CSV/PDF), billeder og video — assistenten gemmer alt automatisk.'
+            : 'Share your rates, opening hours, and service areas, or drop price sheets (CSV/PDF), photos, and videos — your assistant saves everything automatically.'
         }
       />
       <ClientDirectChatPanel

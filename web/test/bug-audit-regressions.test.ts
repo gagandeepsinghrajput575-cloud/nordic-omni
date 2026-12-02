@@ -890,3 +890,49 @@ test('Context-aware photo/video inspection discrepancies, post-1990 respect & co
   assert.match(tenantActions, /onboarding_capture/);
   assert.match(tenantActions, /onboarding_status/);
 });
+
+test('Zen Mode Client App vs Agency Console separation regressions (VAL-SEP-001..006)', () => {
+  // VAL-SEP-001: Dedicated white-labeled client login URL /c/[slug] with zero agency/Nordic Omni bleed
+  const clientLoginPage = read('src/app/c/[slug]/page.tsx');
+  assert.doesNotMatch(clientLoginPage, /adminSql/);
+  assert.doesNotMatch(clientLoginPage, /Nordic Omni/);
+  assert.doesNotMatch(clientLoginPage, /agency console/i);
+  assert.match(clientLoginPage, /getTenantBySlugRecord/);
+  assert.match(clientLoginPage, /tenantSlug=\{slug\}/);
+
+  const loginRoute = read('src/app/api/auth/login/route.ts');
+  assert.match(loginRoute, /tenantSlug/);
+  assert.match(loginRoute, /t\.slug = \$\{tenantSlug\}/);
+
+  const accessCard = read('src/components/agency/ClientAccessCard.tsx');
+  assert.match(accessCard, /\/c\/\$\{tenantSlug\}/);
+  assert.match(accessCard, /\/api\/agency\/preview-portal\?tenantId=/);
+  assert.doesNotMatch(accessCard, /#[0-9a-fA-F]{3,8}\b/);
+
+  // VAL-SEP-002 & VAL-SEP-003: White-label AppShell and clean client portal copy
+  const appShell = read('src/components/shell/AppShell.tsx');
+  assert.match(appShell, /whiteLabel\s*=\s*false/);
+  assert.match(appShell, /banner\s*\?\?\s*null/);
+
+  const portalLayout = read('src/app/(client)/portal/layout.tsx');
+  assert.match(portalLayout, /whiteLabel/);
+  assert.match(portalLayout, /resolvePortalTenant/);
+  assert.match(portalLayout, /Exit to Agency Console/);
+  assert.doesNotMatch(portalLayout, /#[0-9a-fA-F]{3,8}\b/);
+
+  const portalChat = read('src/app/(client)/portal/chat/page.tsx');
+  assert.doesNotMatch(portalChat, /dit bureau|your agency/i);
+  const portalSettings = read('src/app/(client)/portal/settings/page.tsx');
+  assert.doesNotMatch(portalSettings, /Managed by your agency|Administreres af dit bureau/i);
+
+  // VAL-SEP-004: Agency preview route is strictly apiRequireAgency and portal-context locks non-agency users
+  const previewRoute = read('src/app/api/agency/preview-portal/route.ts');
+  assert.doesNotMatch(previewRoute, /adminSql/);
+  assert.match(previewRoute, /apiRequireAgency/);
+  assert.match(previewRoute, /httpOnly:\s*true/);
+
+  const portalCtx = read('src/lib/auth/portal-context.ts');
+  assert.doesNotMatch(portalCtx, /adminSql/);
+  assert.match(portalCtx, /if \(!session\.isAgency\)/);
+  assert.match(portalCtx, /isAgencyPreview:\s*false/);
+});

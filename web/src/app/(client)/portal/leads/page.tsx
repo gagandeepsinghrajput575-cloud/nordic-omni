@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Plus, TrendingUp, Users, CheckCircle, Clock } from 'lucide-react';
 import { requireUser } from '@/lib/auth/guard';
+import { resolvePortalTenant } from '@/lib/auth/portal-context';
 import { getTenantFacts, listContacts } from '@/lib/db/queries';
 import { PageHeader } from '@/components/ui/feedback';
 import { buttonClass } from '@/components/ui/form';
@@ -16,8 +17,7 @@ const dkk = (value: number) => value.toLocaleString('da-DK', { maximumFractionDi
 
 export default async function PortalLeadsPage() {
   const session = await requireUser();
-  const tenantId = session.tenantIds[0];
-  if (!tenantId) redirect('/no-access');
+  const { tenantId } = await resolvePortalTenant(session);
 
   const [contacts, tenant] = await Promise.all([
     listContacts(session.userId, tenantId, 200),

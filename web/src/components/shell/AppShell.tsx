@@ -22,9 +22,16 @@ export interface NavItem { href: string; label: string; icon: IconKey; exact?: b
 /** The spring the nav tile travels on: the shared vocabulary, not a local copy. */
 const NAV_SPRING = SPRING;
 
-export function AppShell({ nav, brandEyebrow, brandName, brandHref, footer, toolbar, accountEmail, children }: {
+function clientInitials(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return 'CO';
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return `${words[0][0]}${words[1][0]}`.toUpperCase();
+}
+
+export function AppShell({ nav, brandEyebrow, brandName, brandHref, footer, toolbar, accountEmail, whiteLabel = false, banner, children }: {
   nav: NavItem[]; brandEyebrow: string; brandName: string; brandHref: string;
-  footer?: ReactNode; toolbar?: ReactNode; accountEmail?: string; children: ReactNode;
+  footer?: ReactNode; toolbar?: ReactNode; accountEmail?: string; whiteLabel?: boolean; banner?: ReactNode; children: ReactNode;
 }) {
   const pathname = usePathname();
   const reduceMotion = useReducedMotion();
@@ -71,15 +78,30 @@ export function AppShell({ nav, brandEyebrow, brandName, brandHref, footer, tool
     </nav>
   );
 
+  const initials = clientInitials(brandName);
   const sidebarContent = (scope: string) => (
     <>
-      <Link href={brandHref} onClick={close} className="flex min-h-[74px] items-center px-5" aria-label="Nordic Omni home">
-        <BrandLockup eyebrow={dict.shell.brandTagline} />
-      </Link>
-      <div className="mx-3 mb-5 rounded-xl border border-[var(--el-line)] bg-[color-mix(in_srgb,var(--el-elevated)_55%,transparent)] px-3 py-2.5">
-        <div className="mb-1 flex items-center gap-1.5 text-[10.5px] uppercase tracking-[0.1em] text-[var(--el-ink-muted)]"><BrandMark size={12} />{brandEyebrow}</div>
-        <p className="truncate text-[13px] font-semibold tracking-[-0.015em]" title={brandName}>{brandName}</p>
-      </div>
+      {whiteLabel ? (
+        <Link href={brandHref} onClick={close} className="flex min-h-[74px] items-center gap-3 px-5" aria-label={`${brandName} home`}>
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--accent-line)] bg-[var(--accent-soft)] text-[12px] font-bold tracking-tight text-[var(--accent-primary)]" aria-hidden>
+            {initials}
+          </span>
+          <span className="min-w-0">
+            <span className="block truncate text-[14px] font-semibold tracking-[-0.02em] text-[var(--el-ink)]" title={brandName}>{brandName}</span>
+            <span className="block truncate text-[11px] text-[var(--el-ink-muted)]">{brandEyebrow}</span>
+          </span>
+        </Link>
+      ) : (
+        <>
+          <Link href={brandHref} onClick={close} className="flex min-h-[74px] items-center px-5" aria-label="Nordic Omni home">
+            <BrandLockup eyebrow={dict.shell.brandTagline} />
+          </Link>
+          <div className="mx-3 mb-5 rounded-xl border border-[var(--el-line)] bg-[color-mix(in_srgb,var(--el-elevated)_55%,transparent)] px-3 py-2.5">
+            <div className="mb-1 flex items-center gap-1.5 text-[10.5px] uppercase tracking-[0.1em] text-[var(--el-ink-muted)]"><BrandMark size={12} />{brandEyebrow}</div>
+            <p className="truncate text-[13px] font-semibold tracking-[-0.015em]" title={brandName}>{brandName}</p>
+          </div>
+        </>
+      )}
       <p className="mb-2 px-5 text-[10.5px] font-semibold uppercase tracking-[0.1em] text-[var(--el-ink-muted)]">{isAgencyShell ? dict.shell.management : dict.shell.workspace}</p>
       <div className="min-h-0 flex-1 overflow-y-auto pb-6">{navigation(scope)}</div>
       <div className="border-t border-[var(--el-line)] px-4 py-4">
@@ -98,8 +120,18 @@ export function AppShell({ nav, brandEyebrow, brandName, brandHref, footer, tool
           {sidebarContent('desktop')}
         </aside>
         <div className="min-w-0 flex-1">
+          {banner ?? null}
           <header className="el-header sticky top-0 z-30 flex items-center justify-between gap-3 px-4 py-2.5 lg:hidden">
-            <Link href={brandHref} aria-label={`${brandName} overview`}><BrandLockup eyebrow={brandEyebrow} name={brandName} compact /></Link>
+            <Link href={brandHref} aria-label={`${brandName} overview`} className="flex min-w-0 items-center gap-2.5">
+              {whiteLabel ? (
+                <>
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[var(--accent-line)] bg-[var(--accent-soft)] text-[11px] font-bold text-[var(--accent-primary)]" aria-hidden>{initials}</span>
+                  <span className="truncate text-[13px] font-semibold text-[var(--el-ink)]">{brandName}</span>
+                </>
+              ) : (
+                <BrandLockup eyebrow={brandEyebrow} name={brandName} compact />
+              )}
+            </Link>
             <div className="flex items-center gap-2">
               <LocaleSwitcher />
               <ThemeSwitcher />

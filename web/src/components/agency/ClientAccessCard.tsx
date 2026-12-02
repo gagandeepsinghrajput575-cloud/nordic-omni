@@ -2,18 +2,20 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { Check, Copy, ExternalLink, Lock, RefreshCw, Send, Users } from 'lucide-react';
+import { Check, Copy, Eye, ExternalLink, Lock, RefreshCw, Send, Users } from 'lucide-react';
 import { useLocale } from '@/lib/i18n/LocaleContext';
 import { Badge, Card, CardHeader } from '@/components/ui/core';
 import { buttonClass } from '@/components/ui/form';
 
 interface ClientAccessCardProps {
+  tenantId: string;
   tenantName: string;
   tenantSlug: string;
   memberEmails: string[];
 }
 
 export function ClientAccessCard({
+  tenantId,
   tenantName,
   tenantSlug,
   memberEmails,
@@ -27,7 +29,7 @@ export function ClientAccessCard({
     typeof window !== 'undefined'
       ? window.location.origin
       : process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
-  const loginUrl = `${origin}/login`;
+  const loginUrl = `${origin}/c/${tenantSlug}`;
   const primaryEmail = memberEmails[0] ?? '';
 
   async function copy(text: string, onDone: (v: boolean) => void) {
@@ -42,8 +44,8 @@ export function ClientAccessCard({
 
   const inviteText =
     locale === 'da'
-      ? `Hej! Din private kundeportal for ${tenantName} er klar.\n\nLog ind her: ${loginUrl}${primaryEmail ? `\nBrugernavn: ${primaryEmail}` : ''}\n\nHer kan du se dine kundehenvendelser, optagelser, priser og åbningstider i realtid.`
-      : `Hi! Your private client portal for ${tenantName} is ready.\n\nSign in here: ${loginUrl}${primaryEmail ? `\nEmail: ${primaryEmail}` : ''}\n\nYou can view leads, call recordings, pricing, and opening hours in real time.`;
+      ? `Hej! Din egen virksomhedsapp for ${tenantName} er klar.\n\nLog ind her: ${loginUrl}${primaryEmail ? `\nBrugernavn: ${primaryEmail}` : ''}\n\nHer kan du se dine kundehenvendelser, optagelser, priser og åbningstider i realtid.`
+      : `Hi! Your private business app for ${tenantName} is ready.\n\nSign in here: ${loginUrl}${primaryEmail ? `\nEmail: ${primaryEmail}` : ''}\n\nYou can view leads, call recordings, pricing, and opening hours in real time.`;
 
   return (
     <Card className="overflow-hidden">
@@ -84,6 +86,13 @@ export function ClientAccessCard({
               {copiedInvite ? <Check size={13} /> : <Send size={13} />}
               <span>{copiedInvite ? t.copiedOnboardingMsg : t.copyOnboardingMsg}</span>
             </button>
+            <a
+              href={`/api/agency/preview-portal?tenantId=${tenantId}`}
+              className={buttonClass('secondary', 'sm')}
+            >
+              <Eye size={13} />
+              <span>{locale === 'da' ? 'Åbn kundeapp' : 'Preview client app'}</span>
+            </a>
             <Link
               href={`/showcase/${tenantSlug}`}
               target="_blank"

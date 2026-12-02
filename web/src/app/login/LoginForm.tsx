@@ -7,7 +7,7 @@ import { Field, Input, FormAlert, buttonClass } from '@/components/ui/form';
 import { Spinner } from '@/components/ui/SubmitButton';
 import { useLocale } from '@/lib/i18n/LocaleContext';
 
-export function LoginForm({ redirectTo = '/' }: { redirectTo?: string }) {
+export function LoginForm({ redirectTo = '/', tenantSlug }: { redirectTo?: string; tenantSlug?: string }) {
   const router = useRouter();
   const { dict } = useLocale();
   const t = dict.login;
@@ -27,7 +27,7 @@ export function LoginForm({ redirectTo = '/' }: { redirectTo?: string }) {
       const response = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email, password, ...(tenantSlug ? { tenantSlug } : {}) }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {

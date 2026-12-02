@@ -210,9 +210,9 @@ test('a portal session cannot read another tenant because the id comes from the 
   // ...and falls back to the session's own workspace, never an arbitrary id.
   assert.match(portal, /const tenantId = requested \|\| session\.tenantIds\[0\]/);
 
-  // The client page pins the tenant from the session too.
+  // The client page pins the tenant via resolvePortalTenant(session) too.
   const page = source('../src/app/(client)/portal/chat/page.tsx');
-  assert.match(page, /const tenantId = session\.tenantIds\[0\]/);
+  assert.match(page, /resolvePortalTenant\(session\)/);
   assert.doesNotMatch(page, /params|searchParams/);
 });
 

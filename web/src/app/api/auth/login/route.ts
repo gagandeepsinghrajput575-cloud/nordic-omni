@@ -3,11 +3,13 @@ import { z } from 'zod';
 import { adminSql } from '@/lib/db/client';
 import { verifyPassword } from '@/lib/auth/password';
 import { createSession } from '@/lib/auth/session';
+import { AGENCY_PREVIEW_COOKIE } from '@/lib/auth/portal-context';
 import { FixedWindowRateLimiter } from '@/lib/livekit/policy';
 
 const BodySchema = z.object({
   email: z.string().email().max(320),
   password: z.string().min(1).max(256),
+  tenantSlug: z.string().trim().min(1).max(120).optional(),
 });
 
 // Per-process brute-force budgets. The edge/proxy should add a second layer.
@@ -28,7 +30,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Invalid login payload' }, { status: 400 });
   }
 
-  const { email, password } = parsed.data;
+  const { email, password, tenantSlug } = parsed.data;
   const normalizedEmail = email.toLowerCase();
 
   if (!ipLimiter.allow(clientIp(req)) || !emailLimiter.allow(normalizedEmail)) {
@@ -61,13 +63,40 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Invalid email or password' }, { status: 401 });
   }
 
+  let agencyPreviewTenantId: string | null = null;
   if (!user.is_agency) {
-    const active = await adminSql`
-      select 1 from tenant_members tm join tenants t on t.id = tm.tenant_id
-      where tm.user_id = ${user.id} and t.status = 'active' limit 1
-    `;
+    const active = tenantSlug
+      ? await adminSql`
+          select 1 from tenant_members tm join tenants t on t.id = tm.tenant_id
+          where tm.user_id = ${user.id} and t.status = 'active' and t.slug = ${tenantSlug} limit 1
+        `
+      : await adminSql`
+          select 1 from tenant_members tm join tenants t on t.id = tm.tenant_id
+          where tm.user_id = ${user.id} and t.status = 'active' limit 1
+        `;
     if (!active[0]) return NextResponse.json({ error: 'Invalid email or password' }, { status: 401 });
+  } else if (tenantSlug) {
+    const target = await adminSql`
+      select id from tenants where slug = ${tenantSlug} and status = 'active' limit 1
+    `;
+    agencyPreviewTenantId = (target[0]?.id as string | undefined) ?? null;
   }
+
   await createSession(user.id as string, req.headers.get('user-agent') ?? undefined);
-  return NextResponse.json({ success: true, mustChangePassword: Boolean(user.must_change_password) && !user.is_agency });
+  const res = NextResponse.json({
+    success: true,
+    mustChangePassword: Boolean(user.must_change_password) && !user.is_agency,
+  });
+  if (agencyPreviewTenantId) {
+    res.cookies.set(AGENCY_PREVIEW_COOKIE, agencyPreviewTenantId, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
+      path: '/',
+      maxAge: 60 * 60 * 4,
+    });
+  } else {
+    res.cookies.delete(AGENCY_PREVIEW_COOKIE);
+  }
+  return res;
 }
