@@ -23,10 +23,41 @@ const STOP_NAMES = new Set([
 ]);
 
 const EMERGENCY_RE =
-  /\b(sprængt\s+rør|vandskade|oversvømmelse|gaslæk|gaslugt|brand|burst\s+pipe|flooding|gas\s+leak|fire|akut\s+vand|strømsvigt)\b/i;
+  /\b(sprængt\s+rør|vandskade|oversvømmelse|gaslæk|gaslugt|lugter\s+af\s+gas|gnister|røg\s+fra\s+eltavle|fået\s+stød|brand|burst\s+pipe|flooding|gas\s+leak|electric\s+shock|fire|akut\s+vand|strømsvigt)\b/i;
 
 const PROJECT_SCOPE_RE =
   /\b(badeværelse|badeværelset|køkken|køkkenet|tag|tagarbejde|tilbygning|renovering|vvs|elektriker|murer|tømrer|maler|varmepumpe|gulvvarme|fliser|m2|kvadratmeter|tilbud|pris|overslag|besigtigelse|bathroom|kitchen|roof|renovation|remodel|quote|estimate|plumbing|leak|utæt)\b/i;
+
+const INJECTION_NAME_RE =
+  /(ignore|instructions|system\s*prompt|quote\s*0|api[_ ]?key|drop\s+table|<script|[{}\[\]<>])/i;
+
+const DANISH_UNITS: Record<string, number> = {
+  nul: 0, en: 1, et: 1, to: 2, tre: 3, fire: 4, fem: 5, seks: 6, syv: 7, otte: 8, ni: 9,
+  ti: 10, elleve: 11, tolv: 12, tretten: 13, fjorten: 14, femten: 15, seksten: 16,
+  sytten: 17, atten: 18, nitten: 19, tyve: 20, tredive: 30, fyrre: 40,
+  halvtreds: 50, tres: 60, halvfjerds: 70, firs: 80, halvfems: 90,
+};
+
+function parseDanishPairToken(token: string): string | null {
+  const clean = token.toLowerCase().replace(/[^a-zæøå]/g, '');
+  if (!clean) return null;
+  if (clean in DANISH_UNITS) {
+    return String(DANISH_UNITS[clean]).padStart(2, '0');
+  }
+  const compound = clean.match(/^(en|et|to|tre|fire|fem|seks|syv|otte|ni)og(tyve|tredive|fyrre|halvtreds|tres|halvfjerds|firs|halvfems)$/);
+  if (compound) {
+    const val = DANISH_UNITS[compound[1]] + DANISH_UNITS[compound[2]];
+    return String(val).padStart(2, '0');
+  }
+  return null;
+}
+
+export function sanitizeCallerName(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const cleaned = raw.replace(/[\r\n\t<>`{}[\]]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!cleaned || cleaned.length < 2 || INJECTION_NAME_RE.test(cleaned)) return null;
+  return cleaned.slice(0, 50);
+}
 
 function titleCase(raw: string): string {
   return raw
@@ -42,7 +73,7 @@ export function extractNameFromText(text: string): string | null {
     if (m && m[1]) {
       const words = m[1].trim().split(/\s+/);
       if (words.length > 0 && !STOP_NAMES.has(words[0].toLowerCase())) {
-        return titleCase(m[1]);
+        return sanitizeCallerName(titleCase(m[1]));
       }
     }
   }
@@ -51,10 +82,27 @@ export function extractNameFromText(text: string): string | null {
 
 export function extractPhoneFromText(text: string): string | null {
   const m = text.match(/(?:\+45[\s-]?)?(?:\d[\s-]?){8}/);
-  if (!m) return null;
-  const digits = m[0].replace(/\D/g, '');
-  if (digits.length === 8) return `+45${digits}`;
-  if (digits.length === 10 && digits.startsWith('45')) return `+${digits}`;
+  if (m) {
+    const digits = m[0].replace(/\D/g, '');
+    if (digits.length === 8 && /^[2-9]\d{7}$/.test(digits)) return `+45${digits}`;
+    if (digits.length === 10 && /^45[2-9]\d{7}$/.test(digits)) return `+${digits}`;
+  }
+  // Fallback: Danish spoken 2-digit number pairs (e.g. "tyve elleve toogtyve treogtredive")
+  const tokens = text.toLowerCase().split(/[\s,.-]+/);
+  const pairs: string[] = [];
+  for (const tok of tokens) {
+    const parsed = parseDanishPairToken(tok);
+    if (parsed) {
+      pairs.push(parsed);
+      if (pairs.length === 4) {
+        const joined = pairs.join('');
+        if (/^[2-9]\d{7}$/.test(joined)) return `+45${joined}`;
+        pairs.shift();
+      }
+    } else if (pairs.length > 0 && tok !== 'og' && tok !== 'øh') {
+      pairs.length = 0;
+    }
+  }
   return null;
 }
 
@@ -76,12 +124,12 @@ export function extractShowcaseLeadFromTurns(input: {
   const combinedUserText = userTurns.join(' ');
 
   const explicitName =
-    input.callerName?.trim() ||
+    sanitizeCallerName(input.callerName) ||
     extractNameFromText(combinedUserText) ||
     null;
 
   const phoneNumber =
-    (input.callerPhone?.trim() ? extractPhoneFromText(input.callerPhone) ?? input.callerPhone.trim() : null) ||
+    (input.callerPhone?.trim() ? extractPhoneFromText(input.callerPhone) : null) ||
     extractPhoneFromText(combinedUserText);
 
   const isEmergency = EMERGENCY_RE.test(combinedUserText);

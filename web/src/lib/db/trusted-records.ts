@@ -240,10 +240,12 @@ export async function recordWebhookDeliverySystem({
 
 export async function getAgencyTenantRecord(): Promise<Record<string, unknown> | null> {
   const rows = await adminSql`
-    select id, name, slug, owner_name, owner_phone, owner_email,
-           default_language::text as default_language, status
-    from tenants
-    order by created_at asc
+    select t.id, t.name, t.slug, t.owner_name, t.owner_phone, t.owner_email,
+           t.default_language::text as default_language, t.status,
+           cfg.greeting_script, cfg.voice_id
+    from tenants t
+    left join tenant_agent_config cfg on cfg.tenant_id = t.id
+    order by t.created_at asc
     limit 1
   `;
   return rows[0] ?? null;
@@ -251,10 +253,12 @@ export async function getAgencyTenantRecord(): Promise<Record<string, unknown> |
 
 export async function getTenantBySlugRecord(slug: string): Promise<Record<string, unknown> | null> {
   const rows = await adminSql`
-    select id, name, slug, owner_name, owner_phone, owner_email,
-           default_language::text as default_language, status
-    from tenants
-    where slug = ${slug} and status = 'active'
+    select t.id, t.name, t.slug, t.owner_name, t.owner_phone, t.owner_email,
+           t.default_language::text as default_language, t.status,
+           cfg.greeting_script, cfg.voice_id
+    from tenants t
+    left join tenant_agent_config cfg on cfg.tenant_id = t.id
+    where t.slug = ${slug} and t.status = 'active'
     limit 1
   `;
   return rows[0] ?? null;
@@ -262,11 +266,13 @@ export async function getTenantBySlugRecord(slug: string): Promise<Record<string
 
 export async function getActivePortalTenantRecord(): Promise<Record<string, unknown> | null> {
   const rows = await adminSql`
-    select id, name, slug, owner_name, owner_phone, owner_email,
-           default_language::text as default_language, status
-    from tenants
-    where status = 'active'
-    order by name asc
+    select t.id, t.name, t.slug, t.owner_name, t.owner_phone, t.owner_email,
+           t.default_language::text as default_language, t.status,
+           cfg.greeting_script, cfg.voice_id
+    from tenants t
+    left join tenant_agent_config cfg on cfg.tenant_id = t.id
+    where t.status = 'active'
+    order by t.name asc
     limit 1
   `;
   return rows[0] ?? null;
@@ -289,25 +295,51 @@ interface CatalogFact {
   description?: string;
 }
 
+export interface StoredKnowledgeFact {
+  id: string;
+  title: string;
+  content: string;
+  category: string | null;
+}
+
 export async function getTenantKnowledgeRecord(workspaceId: string): Promise<{
   active_broadcast_message: string | null;
   pricing_catalog: CatalogFact[] | null;
+  knowledge_items: StoredKnowledgeFact[];
 }> {
-  const rows = await adminSql`
-    select pricing_catalog, active_broadcast_message from tenants where id = ${workspaceId}::uuid limit 1
-  `;
+  const [rows, kbRows] = await Promise.all([
+    adminSql`
+      select pricing_catalog, active_broadcast_message from tenants where id = ${workspaceId}::uuid limit 1
+    `,
+    adminSql`
+      select id, title, content, category
+        from public.knowledge_items
+       where tenant_id = ${workspaceId}::uuid
+         and is_active = true
+       order by priority desc, category, title
+       limit 80
+    `.catch(() => []),
+  ]);
   return {
     active_broadcast_message: (rows[0]?.active_broadcast_message as string) ?? null,
     pricing_catalog: (rows[0]?.pricing_catalog as CatalogFact[]) ?? null,
+    knowledge_items: (kbRows as unknown as Array<Record<string, unknown>>).map((r) => ({
+      id: String(r.id),
+      title: String(r.title ?? ''),
+      content: String(r.content ?? ''),
+      category: r.category ? String(r.category) : null,
+    })),
   };
 }
 
 export async function getTenantByIdRecord(id: string): Promise<Record<string, unknown> | null> {
   const rows = await adminSql`
-    select id, name, slug, owner_name, owner_phone, owner_email,
-           default_language::text as default_language, status
-    from tenants
-    where id = ${id}::uuid
+    select t.id, t.name, t.slug, t.owner_name, t.owner_phone, t.owner_email,
+           t.default_language::text as default_language, t.status,
+           cfg.greeting_script, cfg.voice_id
+    from tenants t
+    left join tenant_agent_config cfg on cfg.tenant_id = t.id
+    where t.id = ${id}::uuid
     limit 1
   `;
   return rows[0] ?? null;
@@ -315,11 +347,13 @@ export async function getTenantByIdRecord(id: string): Promise<Record<string, un
 
 export async function listAllTenantsRecord(): Promise<Array<Record<string, unknown>>> {
   const rows = await adminSql`
-    select id, name, slug, owner_name, owner_phone, owner_email,
-           default_language::text as default_language, status
-    from tenants
-    where status = 'active'
-    order by name asc
+    select t.id, t.name, t.slug, t.owner_name, t.owner_phone, t.owner_email,
+           t.default_language::text as default_language, t.status,
+           cfg.greeting_script, cfg.voice_id
+    from tenants t
+    left join tenant_agent_config cfg on cfg.tenant_id = t.id
+    where t.status = 'active'
+    order by t.name asc
   `;
   return rows as unknown as Array<Record<string, unknown>>;
 }

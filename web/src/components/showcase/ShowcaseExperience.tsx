@@ -71,6 +71,7 @@ export function ShowcaseExperience({
   const consoleRef = useRef<HTMLDivElement | null>(null);
   const sessionStartedAt = useRef<number | null>(null);
   const showcaseSessionIdRef = useRef<string>(`sc_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`);
+  const callSavedRef = useRef(false);
   const conversationCounted = useRef(false);
   const speakRef = useRef<(text: string, spokenLanguage?: Language) => Promise<void>>(async () => undefined);
 
@@ -178,6 +179,16 @@ export function ShowcaseExperience({
   }, [trackEvent]);
 
   const startConversation = async (): Promise<void> => {
+    if (started) return;
+    if (callSavedRef.current) {
+      // Rotate session ID when starting a fresh 2nd demo call in the same tab
+      showcaseSessionIdRef.current = `sc_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+      callSavedRef.current = false;
+      setMessages([]);
+      setToolNotes([]);
+      setLeadCaptured(false);
+      setElapsed(0);
+    }
     setError(null);
     setStarted(true);
     sessionStartedAt.current = Date.now();
@@ -195,6 +206,8 @@ export function ShowcaseExperience({
   };
 
   const saveCall = async (): Promise<void> => {
+    if (callSavedRef.current) return;
+    callSavedRef.current = true;
     const duration = sessionStartedAt.current
       ? Math.round((Date.now() - sessionStartedAt.current) / 1000)
       : elapsed;
@@ -226,6 +239,7 @@ export function ShowcaseExperience({
   };
 
   const endConversation = (): void => {
+    if (!started) return;
     void saveCall();
     voice.endSession();
     setStarted(false);

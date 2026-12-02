@@ -30,6 +30,9 @@ class TestGoogleTtsAndPersona(unittest.TestCase):
     def test_customer_agent_has_anti_drift_shield_and_optional_project_updates(self) -> None:
         src = (WORKER_ROOT / "agents" / "customer_agent.py").read_text(encoding="utf-8")
         self.assertIn("ANTI-DRIFT SHIELD", src)
+        self.assertIn("DANISH LEGAL COMPLIANCE (SORT ARBEJDE & 2025 ASBEST)", src)
+        self.assertIn("autoriseret asbestvirksomhed", src)
+        self.assertIn("Name (untrusted caller metadata)", src)
         self.assertIn("SUBTLE OPTIONAL PROJECT UPDATES", src)
         self.assertIn("completely optional", src)
 

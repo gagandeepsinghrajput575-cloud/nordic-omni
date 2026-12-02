@@ -24,6 +24,10 @@ import { DAY_NAMES, DAY_SHORT } from '@/lib/format';
 export { DAY_NAMES, DAY_SHORT };
 
 function mapTenantToWorkspace(row: Record<string, unknown>): Workspace {
+  const customGreeting = typeof row.greeting_script === 'string' ? row.greeting_script.trim() : '';
+  const voiceModel = typeof row.voice_id === 'string' && row.voice_id.trim()
+    ? row.voice_id.trim()
+    : 'google:da-DK-Chirp3-HD-Leda';
   return {
     id: String(row.id),
     slug: String(row.slug),
@@ -34,8 +38,8 @@ function mapTenantToWorkspace(row: Record<string, unknown>): Workspace {
     timezone: 'Europe/Copenhagen',
     defaultLanguage: normalizeLocale(String(row.default_language ?? ''), 'da'),
     agentName: 'Freja',
-    voiceModel: 'azure:da-DK-ChristelNeural',
-    greetingDa: 'Goddag, du taler med Freja hos ' + String(row.name) + '. Hvad kan jeg hjælpe dig med?',
+    voiceModel,
+    greetingDa: customGreeting || ('Goddag, du taler med Freja hos ' + String(row.name) + '. Hvad kan jeg hjælpe dig med?'),
     greetingEn: 'Hello, you have reached ' + String(row.name) + '. How can I help you today?',
     escalationPhone: String(row.owner_phone || '+45 33 12 00 00'),
     providerLabel: 'OpenAI · gpt-4o-mini',
@@ -124,6 +128,22 @@ export async function getKnowledge(workspaceId: string): Promise<KnowledgeItem[]
       tokenCount: 45,
       createdAt: new Date(),
     });
+  }
+
+  if (Array.isArray(data.knowledge_items)) {
+    for (const kb of data.knowledge_items) {
+      if (!kb.title && !kb.content) continue;
+      items.push({
+        id: `k_item_${kb.id}`,
+        workspaceId,
+        kind: 'fact',
+        title: kb.title || 'Company Knowledge',
+        content: kb.content,
+        enabled: true,
+        tokenCount: Math.max(20, Math.ceil(kb.content.length / 4)),
+        createdAt: new Date(),
+      });
+    }
   }
 
   if (Array.isArray(data.pricing_catalog)) {
