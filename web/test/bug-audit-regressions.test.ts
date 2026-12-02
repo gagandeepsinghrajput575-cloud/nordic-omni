@@ -935,4 +935,9 @@ test('Zen Mode Client App vs Agency Console separation regressions (VAL-SEP-001.
   assert.doesNotMatch(portalCtx, /adminSql/);
   assert.match(portalCtx, /if \(!session\.isAgency\)/);
   assert.match(portalCtx, /isAgencyPreview:\s*false/);
+
+  // All portal server actions & scope delegate to resolvePortalTenant
+  assert.match(read('src/lib/actions/scope.ts'), /resolvePortalTenant/);
+  assert.match(read('src/app/(client)/portal/escalation-actions.ts'), /resolvePortalTenant/);
+  assert.match(read('src/app/(client)/portal/ai-actions.ts'), /resolvePortalTenant/);
 });

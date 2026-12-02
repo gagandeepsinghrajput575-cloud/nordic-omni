@@ -1,22 +1,22 @@
 import { redirect } from 'next/navigation';
 import { requireUser } from '@/lib/auth/guard';
+import { resolvePortalTenant } from '@/lib/auth/portal-context';
 import type { SessionUser } from '@/lib/auth/session';
 
 /**
- * Resolves the acting scope for a server action.
+ * Resolves the acting scope for a client-portal server action.
  *
- * The tenant ALWAYS comes from the session. There is no parameter a caller could
- * tamper with, which is why a client cannot address another workspace even if
- * they forge a form field — nothing here reads one.
+ * For client accounts (`!session.isAgency`), the tenant ALWAYS comes strictly
+ * from `session.tenantIds[0]` — cookies and form fields are completely ignored.
+ * For agency staff in explicit Agency Preview Mode, `resolvePortalTenant`
+ * resolves the HttpOnly preview tenant cookie (or redirects to `/agency`).
  */
 export async function clientScope(): Promise<{
   session: SessionUser;
   tenantId: string;
 }> {
   const session = await requireUser();
-  if (session.isAgency) redirect('/agency');
-  const tenantId = session.tenantIds[0];
-  if (!tenantId) redirect('/no-access');
+  const { tenantId } = await resolvePortalTenant(session);
   return { session, tenantId };
 }
 

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { requireUser } from '@/lib/auth/guard';
+import { resolvePortalTenant } from '@/lib/auth/portal-context';
 import { getTenantFacts, getTenantOverview, searchContacts } from '@/lib/db/queries';
 import { updateTenantFacts, type TenantFactsPatch } from '@/lib/db/mutations';
 
@@ -16,9 +17,9 @@ export interface AiCommandResult {
 
 export async function executeClientAiCommand(prompt: string): Promise<AiCommandResult> {
   const session = await requireUser();
-  const tenantId = session.tenantIds[0];
+  const { tenantId } = await resolvePortalTenant(session);
   if (!tenantId) {
-    return { ok: false, error: 'Ingen adgang til arbejdsrum (No tenant access)' };
+    return { ok: false, error: 'No workspace access' };
   }
 
   const cleanPrompt = prompt.trim();
