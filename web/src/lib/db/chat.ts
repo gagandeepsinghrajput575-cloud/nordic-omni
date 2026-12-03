@@ -68,13 +68,22 @@ export async function loadChatContext(contactId: string): Promise<ChatContactCon
     if (!row) return null;
 
     const knowledgeRows = await tx`
-      select title, content from knowledge_items
+      select title, content, category from knowledge_items
       where tenant_id = ${row.tenant_id} and is_active = true
       order by priority desc, category, title
       limit 120
     `;
     const knowledge = knowledgeRows
-      .map((entry) => `- ${String(entry.title)}: ${String(entry.content)}`)
+      .map((entry) => {
+        const cat = entry.category ? String(entry.category) : '';
+        const prefix =
+          cat === 'owner_preference'
+            ? '[Owner Rule] '
+            : cat === 'researched_resource'
+              ? '[Researched Resource] '
+              : '';
+        return `- ${prefix}${String(entry.title)}: ${String(entry.content)}`;
+      })
       .join('\n')
       .slice(0, 24_000);
 

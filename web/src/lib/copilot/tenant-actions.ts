@@ -6,7 +6,7 @@ import { updateContact } from '@/lib/db/mutations';
 import { signMediaUploadToken } from '@/lib/media/tokens';
 import { dispatchWebhookEvent } from '@/lib/webhooks';
 import { inferenceJson, isLiveKitInferenceConfigured } from '@/lib/ai/inference';
-import { runLiveWebResearch } from '@/lib/ai/web-research';
+import { isLiveWebSearchConfigured, runLiveWebResearch } from '@/lib/ai/web-research';
 import {
   buildContractorQuoteExplanation,
   type QuoteExplanationLineItem,
@@ -39,7 +39,10 @@ export interface TenantActionOutcome {
     | 'routine_confirm_request'
     | 'routine_confirmed'
     | 'web_research'
-    | 'owner_quote_builder';
+    | 'owner_quote_builder'
+    | 'owner_preference_saved'
+    | 'owner_book_list'
+    | 'owner_book_forgot';
   replyBody: string;
   attachments: TenantCopilotAttachment[];
 }
@@ -189,6 +192,111 @@ async function routeMessyContractorIntentWithLlm(
   } catch {
     return null;
   }
+}
+
+/**
+ * Parses standing contractor rules like "Use this: Always include scaffolding",
+ * "Remember this for tiles: We use Alfix Pro", or "Always use Unidrain".
+ * Returns a normalized title so repeat updates overwrite instead of duplicating.
+ */
+export function parseOwnerBookInstruction(
+  text: string,
+): { title: string; rule: string } | null {
+  const clean = text.trim();
+  if (clean.length < 8 || clean.length > 1500) return null;
+
+  const scopedMatch = clean.match(
+    /^(?:use\s+this|remember\s+this|save\s+this|note\s+this|from\s+now\s+on|brug\s+dette|husk\s+dette|gem\s+dette|fremover)(?:\s+(?:for|on|about|til|på|om)\s+([^:\-]{2,60}))?\s*[:\-]\s*(.+)$/i,
+  );
+  if (scopedMatch) {
+    const rawTopic = scopedMatch[1]?.trim();
+    const rule = scopedMatch[2].trim().slice(0, 1200);
+    if (rule.length < 4) return null;
+    const topicSlug = rawTopic
+      ? rawTopic.slice(0, 60)
+      : rule
+          .replace(/^(?:always|never|use|we|altid|aldrig|brug|vi)\s+/i, '')
+          .split(/[.,;!?]/)[0]
+          .trim()
+          .slice(0, 48) || 'General';
+    return {
+      title: `Preference: ${topicSlug}`,
+      rule,
+    };
+  }
+
+  const standingMatch = clean.match(
+    /^(?:always|never|from\s+now\s+on|altid|aldrig|fremover)\s+(?:use|include|prefer|quote|add|mention|avoid|skip|brug|medtag|tilbyd|undgå)\s+(.+)$/i,
+  );
+  if (standingMatch) {
+    const rule = clean.slice(0, 1200);
+    const topicSlug =
+      standingMatch[1]
+        .split(/[.,;!?]/)[0]
+        .trim()
+        .slice(0, 48) || 'Standing Rule';
+    return {
+      title: `Preference: ${topicSlug}`,
+      rule,
+    };
+  }
+
+  return null;
+}
+
+const TRADE_MATCH_GROUPS: ReadonlyArray<[RegExp, RegExp]> = [
+  [/(?:bad|bath|vådrum|wetroom|flis)/i, /(?:bad|bath|vådrum|wetroom|flis)/i],
+  [/(?:tag|roof|tagpap|tegl|kvist)/i, /(?:tag|roof|tagpap|tegl)/i],
+  [/(?:mal|paint|spartel|facade|wall)/i, /(?:mal|paint|spartel|facade)/i],
+  [/(?:vvs|plumb|rør|varme|varmepumpe|fjernvarme|boiler|heat)/i, /(?:vvs|plumb|rør|varme|heat)/i],
+  [/(?:el|electric|tavle|ladeboks|stikkontakt|belysning)/i, /(?:el|electric|tavle|ladeboks)/i],
+  [/(?:køkken|kitchen|gulv|floor|tømrer|carpenter|vindue|window|terrasse)/i, /(?:køkken|kitchen|gulv|floor|tømrer|carpenter|vindue|window)/i],
+];
+
+/**
+ * Matches a tenant trade template strictly by name, catalog ID, or trade keywords.
+ * Never silently falls back to templates[0] for unrelated out-of-the-blue jobs.
+ */
+export function matchTradeTemplateForContext<
+  T extends { catalog_item_id: string; name: string; trade_type: string },
+>(templates: readonly T[], contextText: string): T | null {
+  const lower = contextText.toLowerCase();
+  const direct = templates.find(
+    (tpl) =>
+      lower.includes(tpl.name.toLowerCase()) ||
+      lower.includes(tpl.catalog_item_id.toLowerCase()),
+  );
+  if (direct) return direct;
+
+  for (const [ctxRe, tplRe] of TRADE_MATCH_GROUPS) {
+    if (ctxRe.test(lower)) {
+      const matched = templates.find((tpl) =>
+        tplRe.test(`${tpl.name} ${tpl.catalog_item_id} ${tpl.trade_type}`),
+      );
+      if (matched) return matched;
+    }
+  }
+  return null;
+}
+
+/**
+ * Detects out-of-the-blue technical, material, supplier, or regulation questions
+ * that are not internal CRM/metrics queries so the copilot can research live.
+ */
+export function looksLikeOutOfTheBlueResearchQuestion(text: string): boolean {
+  const clean = text.trim();
+  if (clean.length < 12 || clean.length > 500) return false;
+  const isInternalMetricOrCrm =
+    /\b(leads?|callers?|calls?|messages?|pipeline|metrics|stats|overview|opening\s+hours|opkald|kunder|beskeder|overblik|åbningstid)\b/i.test(
+      clean,
+    );
+  if (isInternalMetricOrCrm) return false;
+  const hasQuestionShape = /\?|^(?:what|how|which|where|can|is|are|does|hvad|hvordan|hvilke|hvor|kan|er|må)\b/i.test(clean);
+  const hasTradeOrCodeSignal =
+    /\b(br18|byg|asbest|asbestos|va[- ]?godkend|mk[- ]?godkend|ok25|material|brand|supplier|stark|ao|xl[- ]?byg|flügger|alfix|lip|unidrain|grundfos|danfoss|cost|price|pris|lov|regel|krav|regulation|code|insulation|isolering|membrane|membran|tile|roof|heat\s+pump|varmepumpe|charger|ladeboks)\b/i.test(
+      clean,
+    );
+  return hasQuestionShape && hasTradeOrCodeSignal;
 }
 
 /**
@@ -1327,16 +1435,7 @@ export async function tryHandleTenantCopilotAction(input: {
 
     const lead = contactMatches[0] ?? null;
     const contextText = `${siteNotes} ${lead?.shared_memory_summary ?? ''}`;
-    const matchedTemplate =
-      templates.find((tpl) =>
-        contextText.toLowerCase().includes(tpl.name.toLowerCase()) ||
-        contextText.toLowerCase().includes(tpl.catalog_item_id.toLowerCase()),
-      ) ??
-      templates.find((tpl) =>
-        /(?:bad|bath|vådrum)/i.test(contextText) && /(?:bad|bath)/i.test(`${tpl.name} ${tpl.catalog_item_id}`),
-      ) ??
-      templates[0] ??
-      null;
+    const matchedTemplate = matchTradeTemplateForContext(templates, contextText);
 
     const matRecs = getContractorMaterialRecommendations(`${matchedTemplate?.name ?? ''} ${contextText}`);
     const unitQuote = matchedTemplate
@@ -1348,13 +1447,76 @@ export async function tryHandleTenantCopilotAction(input: {
         }).catch(() => null)
       : null;
 
+    let autoResearchNote = '';
+    if (!matchedTemplate && isLiveWebSearchConfigured()) {
+      const research = await runLiveWebResearch({
+        query: `Danish trade contractor material specs, labor benchmark, and BR18 rules for: ${siteNotes}`,
+        isDanish: input.isDanish,
+      }).catch(() => null);
+      if (research?.ok) {
+        const srcList = research.sources.slice(0, 3).map((s) => `• ${s.title} — ${s.url}`).join('\n');
+        autoResearchNote = [
+          '',
+          t('🌐 Automatisk markeds- & regelresearch (ukendt opgavetype):', '🌐 Live Market & Code Research (new job type):'),
+          research.summary,
+          ...(srcList ? [srcList] : []),
+          t(
+            `Svar "Bekræft" hvis jeg skal gemme dette i din vidensbog som "${research.suggestedKnowledgeTitle}".`,
+            `Reply "Confirm" to save this to your knowledge book as "${research.suggestedKnowledgeTitle}".`,
+          ),
+        ].join('\n');
+        await withUser(input.userId, async (tx) => {
+          await tx`
+            update public.knowledge_items
+               set is_active = false, updated_at = now()
+             where tenant_id = ${input.tenantId}::uuid
+               and category = 'pending_ai_confirmation'
+               and is_active = true
+          `;
+          await tx`
+            insert into public.knowledge_items (tenant_id, title, content, category, priority)
+            values (
+              ${input.tenantId}::uuid,
+              ${'Pending confirmation: save_researched_resource'},
+              ${JSON.stringify({
+                kind: 'save_researched_resource',
+                label: research.suggestedKnowledgeTitle,
+                note: research.suggestedKnowledgeContent,
+                outcome: t(
+                  `Ressourcen "${research.suggestedKnowledgeTitle}" er gemt i din vidensbase.`,
+                  `Saved "${research.suggestedKnowledgeTitle}" to your workspace knowledge book.`,
+                ),
+              })},
+              'pending_ai_confirmation',
+              9
+            )
+          `;
+        }).catch(() => null);
+      }
+    }
+
     const matLines = matRecs.map((m) =>
       input.isDanish
         ? `• ${m.tierLabelDa}: ${m.brandsAndSpecsDa} (${m.relativePriceNoteDa}) — Tip: ${m.contractorTipDa}`
         : `• ${m.tierLabelEn}: ${m.brandsAndSpecsEn} (${m.relativePriceNoteEn}) — Tip: ${m.contractorTipEn}`,
     );
 
-    const priceBlock = unitQuote
+    const legalNotes: string[] = [];
+    if (/(?:asbest|eternit|19[0-8]\d)/i.test(contextText)) {
+      legalNotes.push(t(
+        '⚠️ Lovkrav (2025): Nedrivning af asbest/eternit før 1990 kræver autoriseret asbestvirksomhed (Sikkerhedsstyrelsen).',
+        '⚠️ Legal check (2025): Pre-1990 asbestos/eternit demolition in Denmark requires a Sikkerhedsstyrelsen-authorized contractor.',
+      ));
+    }
+    if (/(?:el|elektriker|tavle|kloak|vvs|varme|rør|electric|plumb)/i.test(contextText)) {
+      legalNotes.push(t(
+        '⚠️ Lovkrav: Autoriseret el-, VVS- eller kloakarbejde må kun udføres med gyldig virksomhedsautorisation hos Sikkerhedsstyrelsen.',
+        '⚠️ Legal check: Electrical, VVS/plumbing, and sewer work require valid company authorization from Sikkerhedsstyrelsen.',
+      ));
+    }
+    const legalBlock = legalNotes.length > 0 ? `\n\n${legalNotes.join('\n')}` : '';
+
+    const priceBlock = (unitQuote
       ? buildContractorQuoteExplanation(
           {
             serviceName: unitQuote.serviceName,
@@ -1395,7 +1557,8 @@ export async function tryHandleTenantCopilotAction(input: {
           '',
           t('Anbefalede materialepakker til tilbuddet:', 'Recommended material options for your offer:'),
           ...matLines,
-        ].join('\n');
+          ...(autoResearchNote ? [autoResearchNote] : []),
+        ].join('\n')) + legalBlock;
 
     return {
       handled: true,
@@ -1413,6 +1576,126 @@ export async function tryHandleTenantCopilotAction(input: {
           ]
         : [],
     };
+  }
+
+  // 3d. Universal "Use this / Remember this / Always..." Knowledge Book Writer
+  const ownerRule = parseOwnerBookInstruction(text);
+  if (ownerRule) {
+    const saved = await withUser(input.userId, async (tx) => {
+      const existing = await tx<Array<{ id: string }>>`
+        select id
+          from public.knowledge_items
+         where tenant_id = ${input.tenantId}::uuid
+           and category = 'owner_preference'
+           and lower(title) = ${ownerRule.title.toLowerCase()}
+         limit 1
+      `;
+      if (existing.length > 0) {
+        await tx`
+          update public.knowledge_items
+             set content = ${ownerRule.rule},
+                 is_active = true,
+                 priority = 8,
+                 updated_at = now()
+           where id = ${existing[0].id}
+             and tenant_id = ${input.tenantId}::uuid
+        `;
+        return { id: existing[0].id, updated: true };
+      }
+      const inserted = await tx<Array<{ id: string }>>`
+        insert into public.knowledge_items (tenant_id, title, content, category, priority)
+        values (${input.tenantId}::uuid, ${ownerRule.title}, ${ownerRule.rule}, 'owner_preference', 8)
+        returning id
+      `;
+      return { id: inserted[0]?.id ?? 'pref', updated: false };
+    });
+
+    return {
+      handled: true,
+      intent: 'owner_preference_saved',
+      replyBody: saved.updated
+        ? t(
+            `Opdateret i din vidensbog ("${ownerRule.title}"): "${ownerRule.rule}". Din tale-AI, webchat og tilbudsagent følger det automatisk fremover.`,
+            `Updated in your knowledge book ("${ownerRule.title}"): "${ownerRule.rule}". Your Voice AI, Website Chat, and Quote Agent will follow this automatically from now on.`,
+          )
+        : t(
+            `Gemt i din vidensbog ("${ownerRule.title}"): "${ownerRule.rule}". Du behøver ikke gentage det — hele din AI bruger det fremover.`,
+            `Saved to your knowledge book ("${ownerRule.title}"): "${ownerRule.rule}". You won't need to repeat it — all of your AI channels will use it going forward.`,
+          ),
+      attachments: [
+        {
+          type: 'document',
+          id: saved.id,
+          name: ownerRule.title,
+          description: ownerRule.rule.slice(0, 120),
+          url: '/portal/settings',
+        },
+      ],
+    };
+  }
+
+  // 3e. Read or forget rules from the contractor's permanent book
+  if (/^(?:show|list|read|what(?:'s|\s+is)\s+in)\s+(?:my|your|the)\s+(?:book|rules|knowledge\s+book)\??$|^(?:vis|læs|hvad\s+står\s+der\s+i)\s+(?:min|din)\s+(?:bog|regelb[oø]g)\??$/i.test(text)) {
+    const bookRows = await withUser(input.userId, (tx) => tx<Array<{ id: string; title: string; content: string; category: string }>>`
+      select id, title, content, category
+        from public.knowledge_items
+       where tenant_id = ${input.tenantId}::uuid
+         and is_active = true
+         and category in ('owner_preference', 'researched_resource', 'workspace_doc')
+       order by priority desc, updated_at desc
+       limit 20
+    `).catch(() => []);
+
+    if (bookRows.length === 0) {
+      return {
+        handled: true,
+        intent: 'owner_book_list',
+        replyBody: t(
+          'Din regelbog er tom lige nu. Skriv f.eks. "Brug dette: Vi bruger altid Alfix vådrumsmembran", så husker alle dine AI-kanaler det.',
+          'Your knowledge book is empty right now. Say e.g. "Use this: Always include Alfix waterproofing membrane" and all your AI channels will remember it.',
+        ),
+        attachments: [],
+      };
+    }
+
+    const lines = bookRows.map((r, idx) => `${idx + 1}. ${r.title.replace(/^Preference:\s*/i, '')}: ${r.content.slice(0, 180)}`);
+    return {
+      handled: true,
+      intent: 'owner_book_list',
+      replyBody: `${t('Her er det, der står i din faste AI-bog lige nu:', 'Here is what is saved in your permanent AI book right now:')}\n\n${lines.join('\n')}\n\n${t('Skriv "Glem regel <ord>" for at fjerne en regel.', 'Say "Forget rule <keyword>" to remove a rule.')}`,
+      attachments: [],
+    };
+  }
+
+  const forgetBookMatch = text.match(/^(?:forget|remove|delete)\s+(?:rule|preference|book\s+entry)\s+(.+)$|^(?:glem|slet|fjern)\s+(?:regel|præference)\s+(.+)$/i);
+  if (forgetBookMatch) {
+    const keyword = (forgetBookMatch[1] ?? forgetBookMatch[2] ?? '').trim().toLowerCase();
+    if (keyword.length >= 2) {
+      const deactivated = await withUser(input.userId, (tx) => tx<Array<{ id: string; title: string }>>`
+        update public.knowledge_items
+           set is_active = false, updated_at = now()
+         where tenant_id = ${input.tenantId}::uuid
+           and is_active = true
+           and category in ('owner_preference', 'researched_resource')
+           and (lower(title) like ${`%${keyword}%`} or lower(content) like ${`%${keyword}%`})
+        returning id, title
+      `).catch(() => []);
+
+      return {
+        handled: true,
+        intent: 'owner_book_forgot',
+        replyBody: deactivated.length > 0
+          ? t(
+              `Fjernet ${deactivated.length} regel/regler fra din bog (${deactivated.map((d) => d.title).join(', ')}).`,
+              `Removed ${deactivated.length} rule(s) from your book (${deactivated.map((d) => d.title).join(', ')}).`,
+            )
+          : t(
+              `Jeg fandt ingen aktiv regel i din bog, der matcher "${keyword}".`,
+              `I could not find any active rule in your book matching "${keyword}".`,
+            ),
+        attachments: [],
+      };
+    }
   }
 
   // 4. Hybrid fallback: strict 7-tool LLM intent router for messy natural-language requests
@@ -1472,6 +1755,60 @@ export async function tryHandleTenantCopilotAction(input: {
       ),
       attachments: [],
     };
+  }
+
+  // 4b. Autonomous out-of-the-blue research when live web search is configured
+  if (isLiveWebSearchConfigured() && looksLikeOutOfTheBlueResearchQuestion(text)) {
+    const research = await runLiveWebResearch({
+      query: text,
+      isDanish: input.isDanish,
+    }).catch(() => null);
+    if (research?.ok) {
+      const findingsBlock =
+        research.keyFindings.length > 0
+          ? `\n\n${research.keyFindings.map((item) => `• ${item}`).join('\n')}`
+          : '';
+      const sourcesBlock =
+        research.sources.length > 0
+          ? `\n\n${t('Kilder:', 'Sources:')}\n${research.sources.map((s) => `• ${s.title} — ${s.url}`).join('\n')}`
+          : '';
+      await withUser(input.userId, async (tx) => {
+        await tx`
+          update public.knowledge_items
+             set is_active = false, updated_at = now()
+           where tenant_id = ${input.tenantId}::uuid
+             and category = 'pending_ai_confirmation'
+             and is_active = true
+        `;
+        await tx`
+          insert into public.knowledge_items (tenant_id, title, content, category, priority)
+          values (
+            ${input.tenantId}::uuid,
+            ${'Pending confirmation: save_researched_resource'},
+            ${JSON.stringify({
+              kind: 'save_researched_resource',
+              label: research.suggestedKnowledgeTitle,
+              note: research.suggestedKnowledgeContent,
+              outcome: t(
+                `Ressourcen "${research.suggestedKnowledgeTitle}" er gemt i din vidensbase.`,
+                `Saved "${research.suggestedKnowledgeTitle}" to your workspace knowledge book.`,
+              ),
+            })},
+            'pending_ai_confirmation',
+            9
+          )
+        `;
+      }).catch(() => null);
+      return {
+        handled: true,
+        intent: 'web_research',
+        replyBody: `${research.summary}${findingsBlock}${sourcesBlock}\n\n${t(
+          `Vil du gemme dette i din vidensbog som "${research.suggestedKnowledgeTitle}"? Svar blot "Bekræft".`,
+          `Want me to save this into your knowledge book as "${research.suggestedKnowledgeTitle}"? Just reply "Confirm".`,
+        )}`,
+        attachments: [],
+      };
+    }
   }
 
   return null;

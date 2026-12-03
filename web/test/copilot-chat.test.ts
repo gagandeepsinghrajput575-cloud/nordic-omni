@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
 import {
@@ -607,4 +608,82 @@ test('the client panel is mobile-first and cannot post as another actor', () => 
   assert.match(panel, /senderRole: 'client',/);
   // No role is ever taken from request-shaped data.
   assert.doesNotMatch(panel, /senderRole:\s*(body|payload|data)\./);
+});
+
+// -----------------------------------------------------------------------------
+// 8. Knowledge Book Writer, Collision Ordering & Autonomous Research
+// -----------------------------------------------------------------------------
+
+test('parseOwnerBookInstruction, matchTradeTemplateForContext, and looksLikeOutOfTheBlueResearchQuestion work under react-server', () => {
+  const childScript = `
+    import assert from 'node:assert/strict';
+    import {
+      looksLikeOutOfTheBlueResearchQuestion,
+      matchTradeTemplateForContext,
+      parseOwnerBookInstruction,
+    } from './src/lib/copilot/tenant-actions.ts';
+
+    const scoped = parseOwnerBookInstruction('Use this for waterproofing: Always use Alfix Pro membrane');
+    assert.deepEqual(scoped, {
+      title: 'Preference: waterproofing',
+      rule: 'Always use Alfix Pro membrane',
+    });
+
+    const standing = parseOwnerBookInstruction('Always include scaffolding on 2-story roofs');
+    assert.deepEqual(standing, {
+      title: 'Preference: scaffolding on 2-story roofs',
+      rule: 'Always include scaffolding on 2-story roofs',
+    });
+
+    const danish = parseOwnerBookInstruction('Husk dette til fliser: Vi bruger kun Lip');
+    assert.deepEqual(danish, {
+      title: 'Preference: fliser',
+      rule: 'Vi bruger kun Lip',
+    });
+
+    assert.equal(parseOwnerBookInstruction('Build a quote for Mikkel: 8 m2 bathroom'), null);
+    assert.equal(parseOwnerBookInstruction('How many calls did we get today?'), null);
+
+    const templates = [
+      { catalog_item_id: 'proj-bath', name: 'Bathroom Renovation', trade_type: 'bathroom' },
+    ];
+    assert.equal(matchTradeTemplateForContext(templates, '8 m2 bathroom standard')?.catalog_item_id, 'proj-bath');
+    assert.equal(matchTradeTemplateForContext(templates, '12 m2 green sedum roof'), null);
+
+    assert.equal(looksLikeOutOfTheBlueResearchQuestion('What is the BR18 requirement for attic insulation?'), true);
+    assert.equal(looksLikeOutOfTheBlueResearchQuestion('Can we use pre-1990 asbestos roof pressure washing in Denmark?'), true);
+    assert.equal(looksLikeOutOfTheBlueResearchQuestion('How many leads and calls did we get this week?'), false);
+  `;
+  execFileSync(
+    process.execPath,
+    [
+      '--conditions=react-server',
+      ...process.execArgv.filter((arg) => arg !== '--test' && !arg.startsWith('--test-')),
+      '--input-type=module',
+      '-e',
+      childScript,
+    ],
+    { cwd: process.cwd(), encoding: 'utf8' },
+  );
+});
+
+test('tenant-actions enforces collision-safe ordering and cross-channel knowledge tagging', () => {
+  const actions = source('../src/lib/copilot/tenant-actions.ts');
+  const idxOnboarding = actions.indexOf('0a-3. Contractor Self-Onboarding');
+  const idxLessons = actions.indexOf('0b. Teach the quote agent');
+  const idxWebResearch = actions.indexOf('3b. Live Web Research');
+  const idxQuoteBuilder = actions.indexOf('3c. Owner-Only Post-Site-Visit Quote Builder');
+  const idxOwnerBook = actions.indexOf('3d. Universal "Use this / Remember this / Always..."');
+
+  assert.ok(idxOnboarding < idxWebResearch, 'onboarding must precede web research');
+  assert.ok(idxLessons < idxOwnerBook, 'pricing lessons must precede owner book');
+  assert.ok(idxWebResearch < idxOwnerBook, 'URL/explicit research must precede owner book');
+  assert.ok(idxQuoteBuilder < idxOwnerBook, 'quote builder must precede owner book');
+
+  const chatDb = source('../src/lib/db/chat.ts');
+  const pyDb = source('../../agent-worker/services/db.py');
+  assert.match(chatDb, /\[Owner Rule\]/);
+  assert.match(chatDb, /\[Researched Resource\]/);
+  assert.match(pyDb, /\[Owner Rule\]/);
+  assert.match(pyDb, /\[Researched Resource\]/);
 });

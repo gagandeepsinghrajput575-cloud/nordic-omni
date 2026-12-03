@@ -19,6 +19,14 @@ export interface WebResearchResult {
   error?: string;
 }
 
+export function isLiveWebSearchConfigured(): boolean {
+  return Boolean(
+    process.env.TAVILY_API_KEY?.trim() ||
+      process.env.BRAVE_SEARCH_API_KEY?.trim() ||
+      process.env.GEMINI_API_KEY?.trim(),
+  );
+}
+
 function isBlockedResearchHost(hostname: string): boolean {
   const host = hostname.toLowerCase();
   if (!host || host === 'localhost' || host.endsWith('.local') || host.endsWith('.internal')) {

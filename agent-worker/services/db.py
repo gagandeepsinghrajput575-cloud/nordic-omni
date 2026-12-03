@@ -318,7 +318,7 @@ class Database:
     async def get_knowledge(self, tenant_id: str) -> str:
         rows = await self.pool.fetch(
             """
-            SELECT title, content FROM knowledge_items
+            SELECT title, content, category FROM knowledge_items
             WHERE tenant_id = $1 AND is_active = true
             ORDER BY priority DESC, category, title
             """,
@@ -326,7 +326,18 @@ class Database:
         )
         if not rows:
             return "No knowledge items configured."
-        return "\n".join(f"- {r['title']}: {r['content']}" for r in rows)
+        lines: list[str] = []
+        for r in rows:
+            cat = str(r.get("category") or "")
+            prefix = (
+                "[Owner Rule] "
+                if cat == "owner_preference"
+                else "[Researched Resource] "
+                if cat == "researched_resource"
+                else ""
+            )
+            lines.append(f"- {prefix}{r['title']}: {r['content']}")
+        return "\n".join(lines)
 
     async def ensure_call_log(
         self, *, tenant_id: str, contact_id: str, room_name: str, channel: str

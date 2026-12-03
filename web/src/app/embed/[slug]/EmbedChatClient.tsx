@@ -359,6 +359,12 @@ export function EmbedChatClient({
                 'Your mobile number (so calls & chat share memory):',
               )}
             </label>
+            <p className="text-[11px] leading-4 text-[var(--muted)]">
+              {t(
+                `Ved at indtaste dit nummer giver du ${tenantName} lov til at koble denne chat med dine telefonhenvendelser og svare på SMS.`,
+                `By sharing your number, you allow ${tenantName} to link this chat with your phone inquiries and reply via SMS.`,
+              )}
+            </p>
             <div className="flex gap-2">
               <input
                 id="widget-phone"
