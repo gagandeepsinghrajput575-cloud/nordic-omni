@@ -1,4 +1,5 @@
-import { ArrowLeft, Eye, Phone, PhoneOff } from 'lucide-react';
+import Link from 'next/link';
+import { ArrowLeft, Eye, Phone, PhoneOff, Settings } from 'lucide-react';
 import { redirect } from 'next/navigation';
 import { requireUser } from '@/lib/auth/guard';
 import { resolvePortalTenant } from '@/lib/auth/portal-context';
@@ -8,7 +9,7 @@ import { PwaInstallPrompt } from '@/components/portal/PwaInstallPrompt';
 import { Badge } from '@/components/ui/core';
 import { getServerLocale } from '@/lib/i18n/server';
 import { getDictionary } from '@/lib/i18n/locale';
-import { filterClientNavigation, type FeatureKey } from '@/lib/features/provisioning';
+import { filterClientNavigation, isFeatureEnabled, type FeatureKey } from '@/lib/features/provisioning';
 
 export default async function ClientLayout({ children }: { children: React.ReactNode }) {
   const session = await requireUser();
@@ -20,12 +21,13 @@ export default async function ClientLayout({ children }: { children: React.React
   const locale = await getServerLocale(tenantDefault);
   const dict = getDictionary(locale);
   const isDanish = locale === 'da';
+  const showSettings = isFeatureEnabled(tenant, 'settings');
 
+  // Keep daily navigation focused on the 3 core screens; manual edits live behind the subtle Settings gear.
   const allNav: Array<NavItem & { featureKey?: FeatureKey }> = [
     { href: '/portal', label: isDanish ? 'I dag' : 'Today', icon: 'dashboard', exact: true },
     { href: '/portal/leads', label: isDanish ? 'Kunder & Pipeline' : 'Leads & Pipeline', icon: 'users', featureKey: 'leads_crm' },
     { href: '/portal/chat', label: isDanish ? 'AI Assistent' : 'AI Assistant', icon: 'messages', featureKey: 'chatbot' },
-    { href: '/portal/settings', label: isDanish ? 'Virksomhed & Priser' : 'Business & Pricing', icon: 'settings', featureKey: 'settings' },
   ];
   const nav: NavItem[] = filterClientNavigation(allNav, tenant);
 
@@ -64,18 +66,40 @@ export default async function ClientLayout({ children }: { children: React.React
             <Badge tone="success" dot>
               {isDanish ? 'AI-receptionist aktiv' : 'AI Receptionist Live'}
             </Badge>
+            {showSettings ? (
+              <Link
+                href="/portal/settings"
+                title={isDanish ? 'Manuelle indstillinger & priser' : 'Manual settings & pricing'}
+                aria-label={isDanish ? 'Manuelle indstillinger & priser' : 'Manual settings & pricing'}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-transparent text-[var(--muted)] transition-colors hover:border-[var(--line)] hover:bg-[var(--bg-raised)] hover:text-[var(--text)]"
+              >
+                <Settings size={15} strokeWidth={1.7} aria-hidden />
+              </Link>
+            ) : null}
           </div>
         }
         footer={
-          <div className="flex items-center gap-2 text-[12px] text-[var(--text-secondary)]">
-            {tenant.flynumber_did ? (
-              <Phone size={14} strokeWidth={1.7} aria-hidden />
-            ) : (
-              <PhoneOff size={14} strokeWidth={1.7} aria-hidden />
-            )}
-            <span className="truncate">
-              {tenant.flynumber_did || dict.shell.browserCallsOnly}
-            </span>
+          <div className="flex items-center justify-between gap-2 text-[12px] text-[var(--text-secondary)]">
+            <div className="flex min-w-0 items-center gap-2">
+              {tenant.flynumber_did ? (
+                <Phone size={14} strokeWidth={1.7} className="shrink-0" aria-hidden />
+              ) : (
+                <PhoneOff size={14} strokeWidth={1.7} className="shrink-0" aria-hidden />
+              )}
+              <span className="truncate">
+                {tenant.flynumber_did || dict.shell.browserCallsOnly}
+              </span>
+            </div>
+            {showSettings ? (
+              <Link
+                href="/portal/settings"
+                title={isDanish ? 'Manuelle indstillinger & priser' : 'Manual settings & pricing'}
+                aria-label={isDanish ? 'Manuelle indstillinger & priser' : 'Manual settings & pricing'}
+                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[var(--muted)] transition-colors hover:bg-[var(--bg-raised)] hover:text-[var(--text)]"
+              >
+                <Settings size={14} strokeWidth={1.7} aria-hidden />
+              </Link>
+            ) : null}
           </div>
         }
       >

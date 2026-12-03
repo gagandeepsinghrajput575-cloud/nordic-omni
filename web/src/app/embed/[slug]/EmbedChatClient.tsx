@@ -95,8 +95,8 @@ export function EmbedChatClient({
   const showChannelPrompt = userMessageCount >= 1 && !channelChosen && !handedOver;
 
   const quickPrompts = isDanish
-    ? ['Få en uforpligtende prisindikation', 'Jeg har brug for rådgivning', 'Jeg ringede tidligere']
-    : ['Get a guide price', 'Help me find the right service', 'I called earlier'];
+    ? ['Beskriv mit projekt', 'Book gratis besigtigelse', 'Jeg ringede tidligere']
+    : ['Describe my project', 'Book a free site visit', 'I called earlier'];
 
   async function sendMessage(
     rawText: string,

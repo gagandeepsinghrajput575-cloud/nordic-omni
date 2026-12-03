@@ -12,7 +12,6 @@ export default async function AgencyLayout({ children }: { children: React.React
 
   const nav: NavItem[] = [
     { href: '/agency', label: dict.agencyNav.portfolio, icon: 'dashboard', exact: true },
-    { href: '/agency/workforce', label: dict.agencyNav.workforce, icon: 'bot' },
     { href: '/agency/clients', label: dict.agencyNav.clients, icon: 'building' },
     { href: '/agency/telephony', label: locale === 'da' ? 'Telefoni & Numre' : 'Telephony & Calls', icon: 'phone' },
     { href: '/agency/webhooks', label: dict.agencyNav.webhooks, icon: 'webhook' },

@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { AlertTriangle, ArrowRight, MessageSquare, Phone, Plus, Users } from 'lucide-react';
+import { AlertTriangle, ArrowRight, MessageSquare, Phone, Plus, Sparkles, Users } from 'lucide-react';
 import { requireUser } from '@/lib/auth/guard';
 import { resolvePortalTenant } from '@/lib/auth/portal-context';
 import { getTenantOverview, listContacts, getTenantFacts, listOpenEscalations } from '@/lib/db/queries';
@@ -9,7 +9,6 @@ import { Avatar, EmptyState, PageHeader, SectionTitle } from '@/components/ui/fe
 import { buttonClass } from '@/components/ui/form';
 import { SubmitButton } from '@/components/ui/SubmitButton';
 import { CallPanel } from '@/components/call/CallPanel';
-import { AiCopilotBar } from '@/components/portal/AiCopilotBar';
 import { STAGES } from '@/lib/pipeline';
 import { resolveEscalationAction } from './escalation-actions';
 import { getServerLocale } from '@/lib/i18n/server';
@@ -44,7 +43,30 @@ export default async function PortalOverviewPage() {
   return (
     <div className="space-y-7">
       <PageHeader eyebrow={t('Dit arbejdsrum', 'Your workspace')} title={tenant.name} description={t('Et samlet overblik over kunder, samtaler og de sager, der kræver din opmærksomhed.', 'Your callers, conversations and the things that need your attention. All in one place.')} actions={showLeads ? <Link href="/portal/leads/new" className={buttonClass('primary')}><Plus size={15} />{t('Ny kunde', 'New caller')}</Link> : undefined} />
-      {showChatbot ? <AiCopilotBar isDanish={isDanish} /> : null}
+      {showChatbot ? (
+        <Link
+          href="/portal/chat"
+          className="flex items-center justify-between gap-4 rounded-2xl border border-[var(--accent-line)] bg-[var(--accent-soft)] px-5 py-4 transition-colors hover:border-[var(--accent-primary)]"
+        >
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--accent-line)] bg-[var(--bg-raised)] text-[var(--accent-primary)]" aria-hidden>
+              <Sparkles size={16} />
+            </span>
+            <div className="min-w-0">
+              <p className="text-[13px] font-semibold text-[var(--text)]">
+                {t('Tal med din AI-assistent', 'Message your AI Assistant')}
+              </p>
+              <p className="truncate text-[12px] text-[var(--text-secondary)]">
+                {t('Byg tilbud efter besigtigelse, spær kalender, eller skriv "Brug dette: ..." til din regelbog.', 'Build post-visit quotes, block your calendar, or say "Use this: ..." to save permanent rules.')}
+              </p>
+            </div>
+          </div>
+          <span className="inline-flex shrink-0 items-center gap-1 text-[12px] font-medium text-[var(--accent-primary)]">
+            {t('Åbn chat', 'Open chat')}
+            <ArrowRight size={14} aria-hidden />
+          </span>
+        </Link>
+      ) : null}
       {overview.dire > 0 && showLeads ? <div className="notice notice-danger items-center"><AlertTriangle size={17} className="mt-0.5 shrink-0" aria-hidden /><p className="flex-1 text-[13px] font-medium">{overview.dire} {overview.dire === 1 ? t('akut sag kræver din opmærksomhed', 'emergency case needs your attention') : t('akutte sager kræver din opmærksomhed', 'emergency cases need your attention')}.</p><Link href="/portal/leads" className={buttonClass('ghost', 'sm', 'text-[var(--danger)]')}>{t('Se kunder', 'Review')}<ArrowRight size={13} /></Link></div> : null}
       {escalations.length > 0 ? (
         <Card>
