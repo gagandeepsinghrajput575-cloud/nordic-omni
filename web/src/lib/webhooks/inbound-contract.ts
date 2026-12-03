@@ -25,6 +25,7 @@ export const AGENCY_ACTIONS = [
   'book_appointment',
   'update_client',
   'ask_copilot',
+  'inbound_customer_message',
 ] as const;
 
 export type AgencyAction = (typeof AGENCY_ACTIONS)[number];
@@ -36,6 +37,7 @@ export const MUTATING_ACTIONS = new Set<AgencyAction>([
   'send_sms',
   'book_appointment',
   'update_client',
+  'inbound_customer_message',
 ]);
 
 const IsoDate = /^\d{4}-\d{2}-\d{2}$/;
@@ -104,6 +106,16 @@ export const InboundWebhookPayloadSchema = z.discriminatedUnion('action', [
     action: z.literal('ask_copilot'),
     tenantId: Uuid,
     query: z.string().min(1).max(1000),
+  }),
+  z.object({
+    action: z.literal('inbound_customer_message'),
+    tenantId: Uuid,
+    platform: z.enum(['sms', 'messenger', 'instagram', 'whatsapp', 'web_chat']).default('sms'),
+    senderPhone: Phone.optional(),
+    externalUserId: z.string().min(2).max(120).optional(),
+    senderName: z.string().min(1).max(120).optional(),
+    message: z.string().min(1).max(1000),
+    language: z.enum(['da', 'en']).optional(),
   }),
 ]);
 

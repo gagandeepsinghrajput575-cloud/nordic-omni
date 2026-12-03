@@ -1,4 +1,8 @@
 import { createHash } from 'node:crypto';
+import {
+  getPublicMaterialRecommendations,
+  type PublicMaterialRecommendation,
+} from '@/lib/quotes/material-recommendations';
 
 export const DANISH_VAT_RATE = 0.25 as const;
 export const OVERRUN_ALERT_THRESHOLD_PCT = 0.15 as const;
@@ -252,6 +256,7 @@ export interface PublicEstimatePayload {
   contingencyMaxDkk?: number;
   inclusionsDa?: string;
   exclusionsDa?: string;
+  materialRecommendations?: PublicMaterialRecommendation[];
   templateA: TemplateAIndicationResult;
   disclaimer: string;
 }
@@ -521,6 +526,7 @@ export function sanitizePublicEstimatePayload(input: {
       : {}),
     ...(input.inclusionsDa ? { inclusionsDa: input.inclusionsDa } : {}),
     ...(input.exclusionsDa ? { exclusionsDa: input.exclusionsDa } : {}),
+    materialRecommendations: getPublicMaterialRecommendations(`${input.service} ${input.basis ?? ''}`),
     templateA,
     disclaimer: templateA.fullText,
   };

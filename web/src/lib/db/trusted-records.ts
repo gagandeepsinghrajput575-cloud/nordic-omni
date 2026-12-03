@@ -2643,3 +2643,167 @@ export async function getContactConversationContextRecord(
       .reverse(),
   };
 }
+
+function normalizeE164PhoneForSharedMemory(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  let value = String(raw).trim();
+  if (!value) return null;
+  if (value.startsWith('00')) value = `+${value.slice(2)}`;
+  const digits = value.replace(/\D/g, '');
+  if (digits.length === 8) return `+45${digits}`;
+  if (digits.length >= 7 && digits.length <= 15) return `+${digits}`;
+  return null;
+}
+
+/**
+ * Resolves or creates a tenant-scoped contact for an embedded website widget
+ * or external messaging channel (SMS, Facebook Messenger, Instagram DM, WhatsApp).
+ *
+ * Shared Memory Bridge:
+ * - Matches by normalized E.164 phone number FIRST so website/platform visitors
+ *   who previously called (or call later) automatically share one contact row,
+ *   one `shared_memory_summary`, and one cross-channel `messages` history.
+ * - Falls back to a scoped `[visitor:<key>]` tag when anonymous so every
+ *   website visitor stays strictly isolated until they share their phone number.
+ */
+export async function resolvePublicVisitorContactRecord(input: {
+  tenantId: string;
+  visitorKey: string;
+  phoneNumber?: string | null;
+  email?: string | null;
+  fullName?: string | null;
+  preferredChannel?: 'web_chat' | 'sms' | 'messenger' | 'whatsapp' | 'instagram' | 'email';
+  language?: 'da' | 'en';
+}): Promise<{
+  contactId: string;
+  linkedExistingPhoneContact: boolean;
+  phoneNumber: string | null;
+  preferredChannel: string;
+}> {
+  if (!UUID_RE.test(input.tenantId)) {
+    throw new Error('Invalid tenantId');
+  }
+  const cleanKey = input.visitorKey.replace(/[^a-zA-Z0-9:_-]/g, '').slice(0, 80);
+  if (!cleanKey) {
+    throw new Error('Invalid visitorKey');
+  }
+  const visitorTag = `[visitor:${cleanKey}]`;
+  const normalizedPhone = normalizeE164PhoneForSharedMemory(input.phoneNumber);
+  const cleanEmail = input.email?.trim().toLowerCase().slice(0, 200) || null;
+  const cleanName = input.fullName?.trim().slice(0, 120) || null;
+  const channelPreference = input.preferredChannel ?? 'web_chat';
+  const dbPreferredChannel = channelPreference === 'sms' ? 'sms' : 'web_chat';
+  const language = input.language === 'en' ? 'en' : 'da';
+
+  let existingByPhone: { id: string; phone_number: string | null } | null = null;
+  if (normalizedPhone) {
+    const rows = await adminSql`
+      select id, phone_number
+        from public.contacts
+       where tenant_id = ${input.tenantId}::uuid
+         and (
+           phone_number = ${normalizedPhone}
+           or (
+             case
+               when regexp_replace(coalesce(phone_number, ''), '[^0-9]', '', 'g') like '00%'
+               then '+' || substr(regexp_replace(coalesce(phone_number, ''), '[^0-9]', '', 'g'), 3)
+               when length(regexp_replace(coalesce(phone_number, ''), '[^0-9]', '', 'g')) = 8
+               then '+45' || regexp_replace(coalesce(phone_number, ''), '[^0-9]', '', 'g')
+               else '+' || regexp_replace(coalesce(phone_number, ''), '[^0-9]', '', 'g')
+             end
+           ) = ${normalizedPhone}
+         )
+       order by updated_at desc
+       limit 1
+    `;
+    if (rows[0]?.id) {
+      existingByPhone = {
+        id: String(rows[0].id),
+        phone_number: (rows[0].phone_number as string | null) ?? normalizedPhone,
+      };
+    }
+  }
+
+  let existingByVisitor: { id: string; phone_number: string | null } | null = null;
+  const visitorRows = await adminSql`
+    select id, phone_number
+      from public.contacts
+     where tenant_id = ${input.tenantId}::uuid
+       and coalesce(shared_memory_summary, '') like ${`%${visitorTag}%`}
+     order by updated_at desc
+     limit 1
+  `;
+  if (visitorRows[0]?.id) {
+    existingByVisitor = {
+      id: String(visitorRows[0].id),
+      phone_number: (visitorRows[0].phone_number as string | null) ?? null,
+    };
+  }
+
+  const target = existingByPhone ?? existingByVisitor;
+  if (target) {
+    const channelNote =
+      channelPreference !== 'web_chat'
+        ? `Foretrukken kanal: ${channelPreference}`
+        : null;
+    await adminSql`
+      update public.contacts
+         set phone_number = coalesce(${normalizedPhone}, phone_number),
+             email = coalesce(${cleanEmail}, email),
+             full_name = coalesce(nullif(full_name, ''), ${cleanName}),
+             shared_memory_summary = left(
+               concat_ws(
+                 E'\n',
+                 nullif(shared_memory_summary, ''),
+                 case
+                   when coalesce(shared_memory_summary, '') like ${`%${visitorTag}%`} then null
+                   else ${visitorTag}::text
+                 end,
+                 ${channelNote}::text
+               ),
+               12000
+             ),
+             updated_at = now()
+       where id = ${target.id}::uuid
+         and tenant_id = ${input.tenantId}::uuid
+    `;
+    return {
+      contactId: target.id,
+      linkedExistingPhoneContact: Boolean(existingByPhone),
+      phoneNumber: normalizedPhone ?? target.phone_number,
+      preferredChannel: channelPreference,
+    };
+  }
+
+  const initialSummary = [
+    visitorTag,
+    channelPreference !== 'web_chat' ? `Foretrukken kanal: ${channelPreference}` : null,
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  const [inserted] = await adminSql`
+    insert into public.contacts (
+      tenant_id, full_name, phone_number, email, preferred_language, preferred_channel,
+      pipeline_stage, lead_score, shared_memory_summary
+    ) values (
+      ${input.tenantId}::uuid,
+      ${cleanName},
+      ${normalizedPhone},
+      ${cleanEmail},
+      ${language},
+      ${dbPreferredChannel}::channel_type,
+      'new_lead'::pipeline_stage,
+      40,
+      ${initialSummary}
+    )
+    returning id, phone_number
+  `;
+
+  return {
+    contactId: String(inserted.id),
+    linkedExistingPhoneContact: false,
+    phoneNumber: (inserted.phone_number as string | null) ?? normalizedPhone,
+    preferredChannel: channelPreference,
+  };
+}

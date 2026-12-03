@@ -12,7 +12,8 @@ import { motion, useReducedMotion } from 'framer-motion';
 import { SPRING, bubbleIn, springFor } from '@/lib/motion/springs';
 
 interface InitialMessage { id: string; role: 'customer' | 'ai'; content: string; channel: string; createdAt: string }
-interface EstimateView { minimum: number; maximum: number; midpoint: number; service: string; squareMeters: number | null; disclaimer: string }
+interface MaterialOption { tier: 'budget' | 'standard' | 'premium'; tierLabelDa: string; tierLabelEn: string; recommended?: boolean; brandsAndSpecsDa: string; brandsAndSpecsEn: string; relativePriceNoteDa: string; relativePriceNoteEn: string }
+interface EstimateView { minimum: number; maximum: number; midpoint: number; service: string; squareMeters: number | null; disclaimer: string; materialRecommendations?: MaterialOption[] }
 interface UiMessage extends InitialMessage { estimate?: EstimateView; notice?: boolean }
 
 export function ChatClient({ contactId, contactName, tenantName, isDanish, initialMessages, autoReply }: {
@@ -117,7 +118,7 @@ export function ChatClient({ contactId, contactName, tenantName, isDanish, initi
                 transition={{ ...springFor(reduceMotion, SPRING), delay: reduceMotion ? 0 : Math.min(index, 6) * 0.035 }}
               >
                 <Bubble role={message.role} channel={message.channel} notice={message.notice} isDanish={isDanish}>{message.content}</Bubble>
-                {message.estimate ? <EstimateCard estimate={message.estimate} /> : null}
+                {message.estimate ? <EstimateCard estimate={message.estimate} isDanish={isDanish} /> : null}
               </motion.div>
             ))}
             {sending ? <div className="flex items-center gap-2 px-1 text-[12px] text-[var(--muted)]"><Spinner className="h-3.5 w-3.5" />{t('Tænker…', 'Thinking…')}</div> : null}
@@ -144,7 +145,7 @@ function Bubble({ role, channel, notice, isDanish, children }: { role: 'customer
   return <div className={`flex ${isCustomer ? 'justify-end' : 'justify-start'}`}><div className={`chat-bubble ${isCustomer ? 'chat-bubble-customer' : notice ? 'chat-bubble-notice' : 'chat-bubble-ai'}`}>{fromCall ? <span className="mb-1 flex items-center gap-1 text-[11px] text-[var(--muted)]"><Phone size={10} aria-hidden />{isDanish ? 'Telefon' : 'Phone'}</span> : null}<p className="whitespace-pre-wrap">{children}</p></div></div>;
 }
 
-function EstimateCard({ estimate }: { estimate: EstimateView }) {
+function EstimateCard({ estimate, isDanish }: { estimate: EstimateView; isDanish: boolean }) {
   const format = (value: number) => `${Math.round(value).toLocaleString('da-DK')} DKK`;
-  return <div className="ml-1 max-w-[86%] rounded-xl border border-[var(--accent-line)] bg-[var(--accent-soft)] p-4"><div className="flex items-center gap-2 text-[12px] font-medium text-[var(--accent-primary)]"><CalendarCheck size={14} aria-hidden />{estimate.service}</div><p className="mt-2 text-[18px] font-semibold tabular-nums tracking-[-0.03em]">{format(estimate.minimum)} – {format(estimate.maximum)}</p><p className="mt-1.5 text-[12px] leading-5 text-[var(--text-secondary)]">{estimate.disclaimer}</p></div>;
+  return <div className="ml-1 max-w-[90%] space-y-3 rounded-xl border border-[var(--accent-line)] bg-[var(--accent-soft)] p-4"><div><div className="flex items-center gap-2 text-[12px] font-medium text-[var(--accent-primary)]"><CalendarCheck size={14} aria-hidden />{estimate.service}</div><p className="mt-2 text-[18px] font-semibold tabular-nums tracking-[-0.03em]">{format(estimate.minimum)} – {format(estimate.maximum)}</p></div>{estimate.materialRecommendations && estimate.materialRecommendations.length > 0 ? <div className="space-y-1.5 border-t border-[var(--line)] pt-2.5"><p className="text-[11px] font-semibold text-[var(--text)]">{isDanish ? 'Anbefalede materialepakker:' : 'Recommended material options:'}</p>{estimate.materialRecommendations.map((mat) => <div key={mat.tier} className="rounded-lg border border-[var(--line)] bg-[var(--bg)] p-2.5 text-[12px] leading-5"><p className="font-semibold text-[var(--text)]">{isDanish ? mat.tierLabelDa : mat.tierLabelEn} <span className="font-normal text-[var(--muted)]">· {isDanish ? mat.relativePriceNoteDa : mat.relativePriceNoteEn}</span></p><p className="mt-0.5 text-[var(--text-secondary)]">{isDanish ? mat.brandsAndSpecsDa : mat.brandsAndSpecsEn}</p></div>)}</div> : null}<p className="text-[12px] leading-5 text-[var(--text-secondary)]">{estimate.disclaimer}</p></div>;
 }

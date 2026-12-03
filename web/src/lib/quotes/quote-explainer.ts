@@ -1,3 +1,5 @@
+import { getContractorMaterialRecommendations } from '@/lib/quotes/material-recommendations';
+
 export interface QuoteExplanationLineItem {
   kind?: string;
   code?: string;
@@ -119,7 +121,11 @@ export function buildContractorQuoteExplanation(
     if (lessonLines.length > 0) {
       lines.push('', '4. Anvendte prislæringer fra tidligere fejl:', ...lessonLines);
     }
+    const matRecsDa = getContractorMaterialRecommendations(`${input.serviceName} ${input.catalogItemId ?? ''}`);
     lines.push(
+      '',
+      '5. Materialeanbefalinger & opsalgsguide til kunden:',
+      ...matRecsDa.map((m) => `• ${m.tierLabelDa}: ${m.brandsAndSpecsDa} (${m.relativePriceNoteDa}) — Tip: ${m.contractorTipDa}`),
       '',
       'Vil du korrigere noget fremover? Skriv f.eks.: "Lær af fejl på proj-bath: Glemte bortskaffelse, læg altid 6500 kr til" eller "...læg altid 10% til".',
     );
@@ -154,7 +160,11 @@ export function buildContractorQuoteExplanation(
   if (lessonLines.length > 0) {
     lines.push('', '4. Learned Pricing Rules Applied:', ...lessonLines);
   }
+  const matRecsEn = getContractorMaterialRecommendations(`${input.serviceName} ${input.catalogItemId ?? ''}`);
   lines.push(
+    '',
+    '5. Recommended Material Tiers & Upsell Guide:',
+    ...matRecsEn.map((m) => `• ${m.tierLabelEn}: ${m.brandsAndSpecsEn} (${m.relativePriceNoteEn}) — Tip: ${m.contractorTipEn}`),
     '',
     'Want to teach the quote agent from a mistake? Say: "Learn from mistake on proj-bath: Forgot demolition disposal, add 6500 kr next time" or "...add +10%".',
   );

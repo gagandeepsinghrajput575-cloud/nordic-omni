@@ -303,6 +303,7 @@ export async function GET(): Promise<NextResponse> {
       'fetch_leads', 'fetch_calls', 'fetch_clients', 'fetch_client_detail',
       'fetch_calendar_slots', 'fetch_metrics', 'create_lead', 'dispatch_call',
       'send_sms', 'book_appointment', 'update_client', 'ask_copilot',
+      'inbound_customer_message',
     ],
   });
 }

@@ -94,6 +94,17 @@ export const ACTION_SAMPLES: Record<AgencyAction, SampleSpec> = {
     payload: { action: 'ask_copilot', tenantId: TENANT, query: 'Hvor mange kunder har vi?' },
     needs: ['tenantId'],
   },
+  inbound_customer_message: {
+    payload: {
+      action: 'inbound_customer_message',
+      tenantId: TENANT,
+      platform: 'sms',
+      senderPhone: '+4527441802',
+      senderName: 'Test Kunde',
+      message: 'Hej, jeg vil gerne have kigget på mit badeværelse.',
+    },
+    needs: ['tenantId'],
+  },
 };
 
 const ACTION_LABELS: Record<AgencyAction, string> = {
@@ -109,6 +120,7 @@ const ACTION_LABELS: Record<AgencyAction, string> = {
   book_appointment: 'book_appointment — booking',
   update_client: 'update_client — hours / broadcast',
   ask_copilot: 'ask_copilot — grounded answer',
+  inbound_customer_message: 'inbound_customer_message — omni-channel chat',
 };
 
 function CopyButton({ value, label }: { value: string; label: string }) {

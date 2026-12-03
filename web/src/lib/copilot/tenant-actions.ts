@@ -6,10 +6,13 @@ import { updateContact } from '@/lib/db/mutations';
 import { signMediaUploadToken } from '@/lib/media/tokens';
 import { dispatchWebhookEvent } from '@/lib/webhooks';
 import { inferenceJson, isLiveKitInferenceConfigured } from '@/lib/ai/inference';
+import { runLiveWebResearch } from '@/lib/ai/web-research';
 import {
   buildContractorQuoteExplanation,
   type QuoteExplanationLineItem,
 } from '@/lib/quotes/quote-explainer';
+import { getContractorMaterialRecommendations } from '@/lib/quotes/material-recommendations';
+import { tryCalculateTenantUnitEconomics } from '@/lib/quotes/unit-economics-engine';
 import type { PipelineStage } from '@/contracts/schemas';
 
 export interface TenantCopilotAttachment {
@@ -34,7 +37,9 @@ export interface TenantActionOutcome {
     | 'onboarding_capture'
     | 'onboarding_status'
     | 'routine_confirm_request'
-    | 'routine_confirmed';
+    | 'routine_confirmed'
+    | 'web_research'
+    | 'owner_quote_builder';
   replyBody: string;
   attachments: TenantCopilotAttachment[];
 }
@@ -67,6 +72,7 @@ export const ContractorToolRouteSchema = z.object({
     'update_rate_or_hours',
     'move_lead_stage',
     'save_pricing_rule',
+    'research_web',
     'none',
   ]),
   note: z.string().max(400).optional(),
@@ -288,6 +294,17 @@ export async function tryHandleTenantCopilotAction(input: {
                    active_broadcast_message = null,
                    updated_at = now()
              where id = ${input.tenantId}::uuid
+          `;
+        } else if (payload.kind === 'save_researched_resource') {
+          await tx`
+            insert into public.knowledge_items (tenant_id, title, content, category, priority)
+            values (
+              ${input.tenantId}::uuid,
+              ${(payload.label ?? pending.title).slice(0, 120)},
+              ${(payload.note ?? pending.content).slice(0, 4000)},
+              'researched_resource',
+              7
+            )
           `;
         } else {
           await tx`
@@ -1166,7 +1183,239 @@ export async function tryHandleTenantCopilotAction(input: {
     };
   }
 
-  // 4. Hybrid fallback: strict 6-tool LLM intent router for messy natural-language requests
+  // 3b. Live Web Research + AI Reasoning + Save Resource to Workspace Knowledge Base
+  const directResearchUrlMatch = text.match(/https:\/\/[^\s<>"]+/i);
+  const asksForWebResearch =
+    /\b(research|look\s+up|search\s+(?:online|the\s+web|internet)|check\s+(?:online|current\s+price)|find\s+(?:online|supplier|material\s+price)|undersøg|slå\s+op(?:\s+på\s+nettet)?|søg\s+på\s+nettet|find\s+(?:materialepris|leverandør|regler))\b/i.test(
+      text,
+    ) ||
+    (Boolean(directResearchUrlMatch) && !/(?:g\.page|google\.com\/maps|maps\.app\.goo\.gl)/i.test(directResearchUrlMatch![0]));
+
+  if (asksForWebResearch) {
+    const directUrl = directResearchUrlMatch ? directResearchUrlMatch[0] : null;
+    const autoSave = /\b(and\s+save|save\s+it|save\s+to|og\s+gem|gem\s+det|gem\s+i)\b/i.test(text);
+    const research = await runLiveWebResearch({
+      query: text,
+      directUrl,
+      isDanish: input.isDanish,
+    });
+
+    if (!research.ok) {
+      return {
+        handled: true,
+        intent: 'web_research',
+        replyBody: research.summary,
+        attachments: [],
+      };
+    }
+
+    const findingsBlock =
+      research.keyFindings.length > 0
+        ? `\n\n${research.keyFindings.map((item) => `• ${item}`).join('\n')}`
+        : '';
+    const sourcesBlock =
+      research.sources.length > 0
+        ? `\n\n${t('Kilder:', 'Sources:')}\n${research.sources.map((s) => `• ${s.title} — ${s.url}`).join('\n')}`
+        : '';
+
+    if (autoSave) {
+      const inserted = await withUser(input.userId, (tx) => tx<Array<{ id: string }>>`
+        insert into public.knowledge_items (tenant_id, title, content, category, priority)
+        values (
+          ${input.tenantId}::uuid,
+          ${research.suggestedKnowledgeTitle.slice(0, 120)},
+          ${research.suggestedKnowledgeContent.slice(0, 4000)},
+          'researched_resource',
+          7
+        )
+        returning id
+      `).catch(() => []);
+
+      return {
+        handled: true,
+        intent: 'web_research',
+        replyBody: `${research.summary}${findingsBlock}${sourcesBlock}\n\n${t(
+          `Gemt i din vidensbase som "${research.suggestedKnowledgeTitle}", så din tale-AI, chat og tilbudsagent bruger det fremover.`,
+          `Saved to your workspace knowledge base as "${research.suggestedKnowledgeTitle}" so your Voice AI, Website Chat, and Quote Engine use it going forward.`,
+        )}`,
+        attachments: [
+          {
+            type: 'document',
+            id: inserted[0]?.id ?? 'researched',
+            name: research.suggestedKnowledgeTitle,
+            description: research.summary.slice(0, 120),
+            url: '/portal/settings',
+          },
+        ],
+      };
+    }
+
+    await withUser(input.userId, async (tx) => {
+      await tx`
+        update public.knowledge_items
+           set is_active = false, updated_at = now()
+         where tenant_id = ${input.tenantId}::uuid
+           and category = 'pending_ai_confirmation'
+           and is_active = true
+      `;
+      await tx`
+        insert into public.knowledge_items (tenant_id, title, content, category, priority)
+        values (
+          ${input.tenantId}::uuid,
+          ${`Pending confirmation: save_researched_resource`},
+          ${JSON.stringify({
+            kind: 'save_researched_resource',
+            label: research.suggestedKnowledgeTitle,
+            note: research.suggestedKnowledgeContent,
+            outcome: t(
+              `Ressourcen "${research.suggestedKnowledgeTitle}" er gemt i din vidensbase og aktiv for din AI.`,
+              `Saved "${research.suggestedKnowledgeTitle}" to your workspace knowledge base so your AI uses it going forward.`,
+            ),
+          })},
+          'pending_ai_confirmation',
+          9
+        )
+      `;
+    });
+
+    return {
+      handled: true,
+      intent: 'web_research',
+      replyBody: `${research.summary}${findingsBlock}${sourcesBlock}\n\n${t(
+        `Vil du gemme dette i din vidensbase som "${research.suggestedKnowledgeTitle}"? Svar blot "Bekræft".`,
+        `Want me to save this into your workspace knowledge base as "${research.suggestedKnowledgeTitle}" so your AI remembers it? Just reply "Confirm".`,
+      )}`,
+      attachments: [],
+    };
+  }
+
+  // 3c. Owner-Only Post-Site-Visit Quote Builder (exclusively inside the contractor's private portal)
+  // e.g. "Build a quote for Mikkel: 8 m2 bathroom renovation, standard" or "Lav tilbud til Mikkel: 8 m2 badeværelse"
+  const ownerQuoteMatch = text.match(
+    /^(?:build\s+(?:a\s+)?quote|create\s+(?:a\s+)?quote|draft\s+(?:a\s+)?quote|quote|lav\s+(?:et\s+)?tilbud|byg\s+(?:et\s+)?tilbud|beregn\s+(?:et\s+)?tilbud)\s+(?:for|til|på)\s+([^:]+?)(?::\s*(.+))?$/i,
+  );
+  if (ownerQuoteMatch) {
+    const rawTarget = ownerQuoteMatch[1].trim();
+    const siteNotes = (ownerQuoteMatch[2] ?? text).trim();
+    const m2Match = siteNotes.match(/(\d+(?:[.,]\d+)?)\s*(?:m2|m²|kvm|kvadratmeter|hours?|timer)/i);
+    const scopeValue = m2Match ? Number(m2Match[1].replace(',', '.')) : null;
+    const finishTier: 'budget' | 'standard' | 'premium' = /\b(premium|luksus|high[- ]?end)\b/i.test(siteNotes)
+      ? 'premium'
+      : /\b(budget|basis|billig)\b/i.test(siteNotes)
+        ? 'budget'
+        : 'standard';
+
+    const [contactMatches, templates] = await withUser(input.userId, (tx) =>
+      Promise.all([
+        tx<Array<{ id: string; full_name: string | null; phone_number: string | null; shared_memory_summary: string | null }>>`
+          select id, full_name, phone_number, shared_memory_summary
+            from public.contacts
+           where tenant_id = ${input.tenantId}::uuid
+             and lower(coalesce(full_name, '')) like ${`%${rawTarget.toLowerCase()}%`}
+           order by updated_at desc
+           limit 1
+        `.catch(() => []),
+        tx<Array<{ catalog_item_id: string; name: string; trade_type: string }>>`
+          select catalog_item_id, name, trade_type
+            from public.trade_job_templates
+           where tenant_id = ${input.tenantId}::uuid
+             and is_active = true
+           limit 25
+        `.catch(() => []),
+      ]),
+    );
+
+    const lead = contactMatches[0] ?? null;
+    const contextText = `${siteNotes} ${lead?.shared_memory_summary ?? ''}`;
+    const matchedTemplate =
+      templates.find((tpl) =>
+        contextText.toLowerCase().includes(tpl.name.toLowerCase()) ||
+        contextText.toLowerCase().includes(tpl.catalog_item_id.toLowerCase()),
+      ) ??
+      templates.find((tpl) =>
+        /(?:bad|bath|vådrum)/i.test(contextText) && /(?:bad|bath)/i.test(`${tpl.name} ${tpl.catalog_item_id}`),
+      ) ??
+      templates[0] ??
+      null;
+
+    const matRecs = getContractorMaterialRecommendations(`${matchedTemplate?.name ?? ''} ${contextText}`);
+    const unitQuote = matchedTemplate
+      ? await tryCalculateTenantUnitEconomics(input.tenantId, {
+          catalogItemId: matchedTemplate.catalog_item_id,
+          scopeValue: Number.isFinite(scopeValue) ? scopeValue : null,
+          finishTier,
+          recomputeLaborFromOk25: true,
+        }).catch(() => null)
+      : null;
+
+    const matLines = matRecs.map((m) =>
+      input.isDanish
+        ? `• ${m.tierLabelDa}: ${m.brandsAndSpecsDa} (${m.relativePriceNoteDa}) — Tip: ${m.contractorTipDa}`
+        : `• ${m.tierLabelEn}: ${m.brandsAndSpecsEn} (${m.relativePriceNoteEn}) — Tip: ${m.contractorTipEn}`,
+    );
+
+    const priceBlock = unitQuote
+      ? buildContractorQuoteExplanation(
+          {
+            serviceName: unitQuote.serviceName,
+            catalogItemId: unitQuote.catalogItemId,
+            scopeValue: unitQuote.scopeValue,
+            pricingUnit: unitQuote.pricingUnit,
+            contactName: lead?.full_name ?? rawTarget,
+            materialsCostExVat: unitQuote.costsExVatDkk.materials,
+            laborCostExVat: unitQuote.costsExVatDkk.labor,
+            fleetCostExVat: unitQuote.costsExVatDkk.fleet,
+            subcontractorsCostExVat: unitQuote.costsExVatDkk.subcontractors,
+            overheadCostExVat: unitQuote.costsExVatDkk.overhead,
+            totalCogsExVat: unitQuote.costsExVatDkk.totalCogs,
+            targetGrossMargin: unitQuote.economics.targetGrossMargin,
+            projectedGrossProfitExVat: unitQuote.economics.projectedGrossProfitDkk,
+            sellExVatMid: unitQuote.economics.sellPriceExVatMidDkk,
+            sellIncVatMin: unitQuote.economics.sellPriceIncVatMinDkk,
+            sellIncVatMid: unitQuote.economics.sellPriceIncVatMidDkk,
+            sellIncVatMax: unitQuote.economics.sellPriceIncVatMaxDkk,
+            estimatedHoursMin: unitQuote.duration.estimatedHoursMin,
+            estimatedHoursMax: unitQuote.duration.estimatedHoursMax,
+            calendarDaysMin: unitQuote.duration.calendarDaysMin,
+            calendarDaysMax: unitQuote.duration.calendarDaysMax,
+            contingencyPct: unitQuote.riskAndContingency.contingencyPct,
+            lineItems: unitQuote.lineItems,
+          },
+          input.isDanish,
+        )
+      : [
+          t(
+            `🛠️ Ejer-tilbudsbygger til ${lead?.full_name ?? rawTarget} (efter besigtigelse)`,
+            `🛠️ Owner Quote Builder for ${lead?.full_name ?? rawTarget} (post site-visit)`,
+          ),
+          t(
+            `Registrerede noter: ${siteNotes}${lead?.shared_memory_summary ? `\nKundehukommelse: ${lead.shared_memory_summary.slice(0, 300)}` : ''}`,
+            `Site-visit notes: ${siteNotes}${lead?.shared_memory_summary ? `\nQualified customer dossier: ${lead.shared_memory_summary.slice(0, 300)}` : ''}`,
+          ),
+          '',
+          t('Anbefalede materialepakker til tilbuddet:', 'Recommended material options for your offer:'),
+          ...matLines,
+        ].join('\n');
+
+    return {
+      handled: true,
+      intent: 'owner_quote_builder',
+      replyBody: priceBlock,
+      attachments: lead
+        ? [
+            {
+              type: 'lead',
+              id: lead.id,
+              name: lead.full_name ?? rawTarget,
+              description: t('Åbn kundekort for at sende formelt skriftligt tilbud', 'Open lead dossier to review & send formal offer'),
+              url: `/portal/leads/${lead.id}`,
+            },
+          ]
+        : [],
+    };
+  }
+
+  // 4. Hybrid fallback: strict 7-tool LLM intent router for messy natural-language requests
   const routed = await routeMessyContractorIntentWithLlm(text, new Date().toISOString());
   if (routed) {
     const mappedKind =

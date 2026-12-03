@@ -197,7 +197,7 @@ const TENANT = '11111111-1111-4111-8111-111111111111';
 test('every documented action has a schema and no unknown action validates', async () => {
   const { AGENCY_ACTIONS, InboundWebhookPayloadSchema } = await import('../src/lib/webhooks/inbound-contract');
 
-  assert.equal(AGENCY_ACTIONS.length, 12);
+  assert.equal(AGENCY_ACTIONS.length, 13);
   for (const action of AGENCY_ACTIONS) {
     // Minimum viable payload per action, so the union is proven routable.
     const minimal: Record<string, unknown> = { action, tenantId: TENANT };
@@ -212,6 +212,11 @@ test('every documented action has a schema and no unknown action validates', asy
       customerPhone: '+4527441802',
     });
     if (action === 'ask_copilot') minimal.query = 'Hvor mange kunder?';
+    if (action === 'inbound_customer_message') Object.assign(minimal, {
+      platform: 'sms',
+      senderPhone: '+4527441802',
+      message: 'Hej',
+    });
 
     const parsed = InboundWebhookPayloadSchema.safeParse(minimal);
     assert.equal(parsed.success, true, `${action} must accept a minimal valid payload`);
