@@ -17,8 +17,8 @@ export const viewport: Viewport = {
   // The browser chrome follows the theme the visitor actually gets: the saved
   // preference is applied by an inline script, so these two cover the OS case.
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#fafafa' },
-    { media: '(prefers-color-scheme: dark)', color: '#050507' },
+    { media: '(prefers-color-scheme: light)', color: '#f7f6f3' },
+    { media: '(prefers-color-scheme: dark)', color: '#0e0f10' },
   ],
 };
 

@@ -11,7 +11,7 @@ import {
   Paperclip,
   RefreshCw,
   Send,
-  Sparkles,
+  MessageSquare,
   Store,
   UserRound,
   Video,
@@ -221,7 +221,7 @@ export function ClientDirectChatPanel({
 
   return (
     <section
-      className="flex min-h-[60vh] flex-col overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-raised)]"
+      className="flex min-h-[60vh] flex-col overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]"
       aria-label={`Samtale med ${tenantName}`}
     >
       <header className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4 py-3">
@@ -270,7 +270,7 @@ export function ClientDirectChatPanel({
                     }`}
                     aria-hidden
                   >
-                    {isCopilot ? <Sparkles size={12} /> : <UserRound size={12} />}
+                    {isCopilot ? <MessageSquare size={12} strokeWidth={1.5} /> : <UserRound size={12} strokeWidth={1.5} />}
                   </span>
                 ) : null}
                 <div
@@ -281,7 +281,7 @@ export function ClientDirectChatPanel({
                   }`}
                 >
                   {!mine ? (
-                    <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)]">
+                    <p className="mb-1 text-[11px] font-medium text-[var(--muted)]">
                       {isCopilot ? 'Assistent' : 'Team'}
                     </p>
                   ) : null}

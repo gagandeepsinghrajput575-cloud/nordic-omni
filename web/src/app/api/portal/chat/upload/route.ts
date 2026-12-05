@@ -257,22 +257,22 @@ export async function POST(request: Request): Promise<Response> {
       } else {
         needsAgencyReview = true;
         summaryDa =
-          'PDF gemt, men ser ud til at være scannet/billedbaseret — markeret til hurtig manuel gennemgang hos agenturet.';
-        knowledgeContent = `Uploadet scannet PDF (afventer agentur-gennemgang): ${safeName}${note ? ` — Note: ${note}` : ''}`;
+          'PDF gemt, men ser ud til at være scannet/billedbaseret — markeret til hurtig manuel gennemgang hos teamet.';
+        knowledgeContent = `Uploadet scannet PDF (afventer manuel gennemgang): ${safeName}${note ? ` — Note: ${note}` : ''}`;
       }
     } else if (kind === 'image') {
       needsAgencyReview = true;
       const kb = Math.max(1, Math.round(buffer.length / 1024));
-      summaryDa = `Billede gemt (${kb} KB) og delt direkte med agenturet til opsætning/reference.`;
+      summaryDa = `Billede gemt (${kb} KB) i din profil til opsætning og reference.`;
       knowledgeContent = `Uploadet referencebillede: ${safeName} (${kb} KB)${note ? ` — Note: ${note}` : ''}`;
     } else {
       const mb = (buffer.length / (1024 * 1024)).toFixed(1);
       if (buffer.length > INLINE_VIDEO_AI_LIMIT_BYTES) {
         needsAgencyReview = true;
-        summaryDa = `Video gemt (${mb} MB). Overstiger 20 MB grænsen for direkte AI-analyse og er derfor sendt direkte til agenturet til gennemgang.`;
+        summaryDa = `Video gemt (${mb} MB). Overstiger 20 MB grænsen for direkte AI-analyse og er derfor markeret til manuel gennemgang.`;
       } else {
         needsAgencyReview = true;
-        summaryDa = `Video gemt (${mb} MB) og klar til gennemgang i agenturets oversigt.`;
+        summaryDa = `Video gemt (${mb} MB) og klar i din oversigt.`;
       }
       knowledgeContent = `Uploadet referencevideo: ${safeName} (${mb} MB)${note ? ` — Note: ${note}` : ''}`;
     }
@@ -334,8 +334,8 @@ export async function POST(request: Request): Promise<Response> {
   if (state.aiEnabled) {
     const bulletLines = summaries.map((s) => `• ${s.name}: ${s.summaryDa}`).join('\n');
     const reviewFooter = anyReviewNeeded
-      ? '\n\nFiler markeret til gennemgang er allerede synlige for dit agentur i tråden, så de kan tjekke dem med det samme.'
-      : '\n\nAlt er gemt i din vidensbase og synligt for dit agentur. Skriv "Onboarding status" når du vil se din samlede tjekliste.';
+      ? '\n\nFiler markeret til gennemgang er gemt i tråden og klar til gennemgang.'
+      : '\n\nAlt er gemt i din vidensbase og klar til brug. Skriv "Onboarding status" når du vil se din samlede tjekliste.';
 
     aiReply = await recordPortalCopilotReply(
       clientMessage.id,

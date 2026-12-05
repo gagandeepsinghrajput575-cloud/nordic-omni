@@ -327,7 +327,7 @@ export function ShowcaseExperience({
     <div className="mx-auto w-full max-w-6xl space-y-5">
         {/* ---- The live console (immediately above the fold) ----------------- */}
         <div ref={consoleRef} className="grid items-start gap-5 lg:grid-cols-[1.02fr_0.98fr]">
-          <section className="el-glass el-shimmer overflow-hidden">
+          <section className="el-glass overflow-hidden">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--el-line)] px-4 py-3">
               <div className="flex items-center gap-2">
                 <Pill tone={mode === "live" ? "live" : "warn"}>
@@ -366,8 +366,8 @@ export function ShowcaseExperience({
                 />
               </div>
               <div className="pointer-events-none absolute inset-x-0 bottom-14 flex justify-center">
-                <div className="rounded-full border border-[var(--el-line)] bg-[var(--panel)] px-3 py-1.5 backdrop-blur">
-                  <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--el-ink-secondary)]">
+                <div className="rounded-md border border-[var(--line)] bg-[var(--panel)] px-3 py-1">
+                  <span className="font-mono text-[11px] text-[var(--text-secondary)]">
                     {stateLabel[status]}
                   </span>
                 </div>
@@ -391,7 +391,7 @@ export function ShowcaseExperience({
               </div>
 
               {voice.interim ? (
-                <p className="mt-3 rounded-lg border border-[var(--el-line)] bg-[var(--wash-1)] px-3 py-2 text-center text-[12.5px] italic text-[var(--el-ink-secondary)]">
+                <p className="mt-3 rounded-lg border border-[var(--line)] bg-[var(--surface-raised)] px-3 py-2 text-center text-[13px] text-[var(--text-secondary)]">
                   “{voice.interim}”
                 </p>
               ) : null}
@@ -471,7 +471,7 @@ export function ShowcaseExperience({
                     className={`flex ${message.role === "caller" ? "justify-end" : "justify-start"} rise`}
                   >
                     <div className="max-w-[85%]">
-                      <p className="mb-1 font-mono text-[9.5px] uppercase tracking-[0.14em] text-[var(--el-ink-muted)]">
+                      <p className="mb-1 font-mono text-[11px] text-[var(--muted)]">
                         {message.role === "agent" ? agentName : "Caller"} ·{" "}
                         {new Date(message.at).toLocaleTimeString("da-DK", { hour: "2-digit", minute: "2-digit" })}
                       </p>

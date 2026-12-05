@@ -24,7 +24,7 @@ export function Textarea({ className, invalid, ...props }: TextareaHTMLAttribute
   return <textarea {...props} aria-invalid={invalid || undefined} aria-describedby={invalid ? describedBy(props.id, false, true, props['aria-describedby']) : props['aria-describedby']} className={cn(CONTROL, 'resize-y leading-relaxed', className)} />;
 }
 export function Select({ className, children, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
-  return <select {...props} className={cn(CONTROL, 'cursor-pointer', className)}>{children}</select>;
+  return <select {...props} className={cn(CONTROL, 'appearance-none cursor-pointer', className)}>{children}</select>;
 }
 
 export function Field({ htmlFor, label, hint, error, required, children, className }: {

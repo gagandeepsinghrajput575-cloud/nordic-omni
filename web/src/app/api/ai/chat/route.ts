@@ -77,7 +77,10 @@ export async function POST(request: Request): Promise<Response> {
     pipelineStage: extracted.pipelineStage,
     leadScore: extracted.leadScore,
     memorySummary: extracted.memorySummary,
-  }).catch(() => null);
+  }).catch((error) => {
+    console.error("[api/ai/chat] Turn-1 auto-lead capture failed:", error);
+    return null;
+  });
 
   const [knowledge, hours] = await Promise.all([getKnowledge(workspace.id), getHours(workspace.id)]);
 

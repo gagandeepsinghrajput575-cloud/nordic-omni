@@ -59,7 +59,7 @@ function token(name: string, theme: 'light' | 'dark' = 'dark'): string {
 const ELEVATIONS = ['#050507', '#0b0b0f', '#121218'] as const;
 
 /** And the light glass layer's three elevations. */
-const LIGHT_ELEVATIONS = ['#fafafa', '#ffffff', '#f4f4f5'] as const;
+const LIGHT_ELEVATIONS = ['#f7f6f3', '#ffffff', '#efede8'] as const;
 
 // -----------------------------------------------------------------------------
 // 1. Contrast
@@ -96,12 +96,12 @@ test('the glass ground is the documented obsidian values', () => {
   assert.equal(token('--el-elevated'), '#121218');
 });
 
-test('the light glass layer inverts to paper white with ink-black type', () => {
-  assert.equal(token('--el-black', 'light'), '#fafafa');
+test('the light layer inverts to Architectural Paper with deep ink type', () => {
+  assert.equal(token('--el-black', 'light'), '#f7f6f3');
   assert.equal(token('--el-surface', 'light'), '#ffffff');
-  assert.equal(token('--el-elevated', 'light'), '#f4f4f5');
-  assert.equal(token('--el-ink', 'light'), '#09090b');
-  assert.equal(token('--el-accent', 'light'), '#09090b');
+  assert.equal(token('--el-elevated', 'light'), '#efede8');
+  assert.equal(token('--el-ink', 'light'), '#141413');
+  assert.equal(token('--el-accent', 'light'), '#141413');
 });
 
 test('every glass ink clears WCAG AA on all three light elevations', () => {
@@ -268,9 +268,9 @@ test('the playground presets quote the agent’s real greeting', () => {
 // 5. Shell
 // -----------------------------------------------------------------------------
 
-test('the shell is frosted, floating and still fully accessible', () => {
+test('the shell is flat, quiet and still fully accessible', () => {
   assert.match(shell, /el-header/);
-  assert.match(shell, /el-shimmer/);
+  assert.doesNotMatch(shell, /el-shimmer/);
   assert.match(shell, /el-sidebar/);
   // Accessibility affordances survive the redesign.
   assert.match(shell, /className="skip-link"/);
@@ -278,8 +278,6 @@ test('the shell is frosted, floating and still fully accessible', () => {
   assert.match(shell, /useFocusTrap\(drawerRef, open, close\)/);
   assert.match(shell, /role="dialog"/);
   assert.match(shell, /aria-modal="true"/);
-  // The backdrop blur is declared with the vendor prefix too.
-  assert.match(css, /-webkit-backdrop-filter: blur\(var\(--el-blur\)\)/);
 });
 
 test('the nav indicator glides on a spring rather than switching abruptly', () => {

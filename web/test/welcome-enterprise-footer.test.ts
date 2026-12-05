@@ -30,7 +30,7 @@ test('the nav is fixed, frosted, and uses the blur token', () => {
   assert.match(block, /\.wnav \{[\s\S]*?position: fixed;/);
   assert.match(block, /\.wnav \{[\s\S]*?background: var\(--glass\);/);
   assert.match(block, /\.wnav \{[\s\S]*?backdrop-filter: blur\(var\(--blur\)\);/);
-  assert.match(css, /--blur: 20px;/);
+  assert.match(css, /--blur: 0px;/);
 });
 
 test('the border reveals past 20px without ever shifting layout', () => {
@@ -113,9 +113,9 @@ test('the CTA uses the existing gradient token, not a new literal', () => {
   // The brief's linear-gradient(180deg, #ffffff, #e8e8ee) is already exactly
   // what --primary-bg resolves to in dark mode.
   assert.match(block, /\.wfoot__cta-primary \{[\s\S]*?background: var\(--primary-bg\);/);
-  assert.match(css, /--primary-bg: linear-gradient\(180deg, #ffffff, #e8e8ee\);/);
-  // ...and #09090b in light.
-  assert.match(css, /--primary-bg: #09090b;/);
+  assert.match(css, /--primary-bg: #f2f1ed;/);
+  // ...and #141413 in light.
+  assert.match(css, /--primary-bg: #141413;/);
   // No new gradient literal was introduced for it.
   assert.doesNotMatch(block, /linear-gradient\(180deg, #ffffff, #e8e8ee\)/);
 });

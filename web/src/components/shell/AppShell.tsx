@@ -70,7 +70,7 @@ export function AppShell({ nav, brandEyebrow, brandName, brandHref, footer, tool
                 aria-hidden
               />
             ) : null}
-            <Icon size={16} strokeWidth={1.7} className="relative z-10 shrink-0" aria-hidden />
+            <Icon size={16} strokeWidth={1.5} className="relative z-10 shrink-0" aria-hidden />
             <span className="relative z-10 truncate">{item.label}</span>
           </Link>
         );
@@ -82,27 +82,27 @@ export function AppShell({ nav, brandEyebrow, brandName, brandHref, footer, tool
   const sidebarContent = (scope: string) => (
     <>
       {whiteLabel ? (
-        <Link href={brandHref} onClick={close} className="flex min-h-[74px] items-center gap-3 px-5" aria-label={`${brandName} home`}>
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--accent-line)] bg-[var(--accent-soft)] text-[12px] font-bold tracking-tight text-[var(--accent-primary)]" aria-hidden>
+        <Link href={brandHref} onClick={close} className="flex h-16 items-center gap-3 px-4" aria-label={`${brandName} home`}>
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--line)] bg-[var(--surface-raised)] text-[12px] font-medium text-[var(--text)]" aria-hidden>
             {initials}
           </span>
           <span className="min-w-0">
-            <span className="block truncate text-[14px] font-semibold tracking-[-0.02em] text-[var(--el-ink)]" title={brandName}>{brandName}</span>
-            <span className="block truncate text-[11px] text-[var(--el-ink-muted)]">{brandEyebrow}</span>
+            <span className="block truncate text-[14px] font-medium text-[var(--text)]" title={brandName}>{brandName}</span>
+            <span className="block truncate text-[12px] text-[var(--muted)]">{brandEyebrow}</span>
           </span>
         </Link>
       ) : (
         <>
-          <Link href={brandHref} onClick={close} className="flex min-h-[74px] items-center px-5" aria-label="Nordic Omni home">
+          <Link href={brandHref} onClick={close} className="flex h-16 items-center px-4" aria-label="Nordic Omni home">
             <BrandLockup eyebrow={dict.shell.brandTagline} />
           </Link>
-          <div className="mx-3 mb-5 rounded-xl border border-[var(--el-line)] bg-[color-mix(in_srgb,var(--el-elevated)_55%,transparent)] px-3 py-2.5">
-            <div className="mb-1 flex items-center gap-1.5 text-[10.5px] uppercase tracking-[0.1em] text-[var(--el-ink-muted)]"><BrandMark size={12} />{brandEyebrow}</div>
-            <p className="truncate text-[13px] font-semibold tracking-[-0.015em]" title={brandName}>{brandName}</p>
+          <div className="mx-3 mb-6 rounded-lg border border-[var(--line)] bg-[var(--surface-raised)] px-3 py-2">
+            <div className="mb-1 flex items-center gap-1.5 text-[11px] font-medium text-[var(--muted)]"><BrandMark size={12} />{brandEyebrow}</div>
+            <p className="truncate text-[13px] font-medium text-[var(--text)]" title={brandName}>{brandName}</p>
           </div>
         </>
       )}
-      <p className="mb-2 px-5 text-[10.5px] font-semibold uppercase tracking-[0.1em] text-[var(--el-ink-muted)]">{isAgencyShell ? dict.shell.management : dict.shell.workspace}</p>
+      <p className="mb-2 px-4 text-[12px] font-medium text-[var(--muted)]">{isAgencyShell ? dict.shell.management : dict.shell.workspace}</p>
       <div className="min-h-0 flex-1 overflow-y-auto pb-6">{navigation(scope)}</div>
       <div className="border-t border-[var(--el-line)] px-4 py-4">
         {footer ? <div className="mb-4">{footer}</div> : null}
@@ -139,15 +139,15 @@ export function AppShell({ nav, brandEyebrow, brandName, brandHref, footer, tool
             </div>
           </header>
 
-          {/* A floating frosted bar rather than a full-bleed strip. */}
-          <div className="sticky top-0 z-20 hidden px-6 pt-4 lg:block">
-            <div className="el-header el-shimmer flex items-center justify-between gap-4 rounded-2xl border border-[var(--el-line)] px-5 py-2.5">
+          {/* Quiet flat architectural top bar. */}
+          <div className="sticky top-0 z-20 hidden lg:block">
+            <div className="el-header flex h-14 items-center justify-between gap-4 border-b border-[var(--line)] px-6">
               <div className="flex min-w-0 items-center gap-2 text-[12px]">
-                <span className="truncate text-[var(--el-ink-muted)]">{brandName}</span>
-                <ChevronRight size={13} className="shrink-0 text-[var(--el-ink-muted)]" aria-hidden />
-                <span className="shrink-0 font-medium text-[var(--el-ink)]">{current?.label ?? brandEyebrow}</span>
+                <span className="truncate text-[var(--muted)]">{brandName}</span>
+                <ChevronRight size={14} strokeWidth={1.5} className="shrink-0 text-[var(--muted)]" aria-hidden />
+                <span className="shrink-0 font-medium text-[var(--text)]">{current?.label ?? brandEyebrow}</span>
               </div>
-              <div className="flex shrink-0 items-center gap-2.5">{toolbar}<LocaleSwitcher /><ThemeSwitcher /></div>
+              <div className="flex shrink-0 items-center gap-2">{toolbar}<LocaleSwitcher /><ThemeSwitcher /></div>
             </div>
           </div>
 

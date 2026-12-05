@@ -531,14 +531,22 @@ class CustomerAgent(Agent):
         Args:
             query: What the caller wants to know, e.g. "price for emergency call-out".
         """
-        tenant = await self.db.get_tenant(str(self.tenant["id"]))
-        if not tenant:
-            return "I cannot look that up right now."
+        try:
+            tenant = await self.db.get_tenant(str(self.tenant["id"]))
+            if not tenant:
+                return "I cannot look that up right now."
 
-        _, verdict = open_state(tenant)
-        hours_text = _hours_block(tenant, self.danish)
-        price_lines = _price_block(tenant)
-        knowledge = await self.db.get_knowledge(str(self.tenant["id"]))
+            _, verdict = open_state(tenant)
+            hours_text = _hours_block(tenant, self.danish)
+            price_lines = _price_block(tenant)
+            knowledge = await self.db.get_knowledge(str(self.tenant["id"]))
+        except Exception:
+            logging.getLogger(__name__).exception("check_availability_and_pricing DB lookup failed")
+            return (
+                "Jeg kan desværre ikke slå oplysningerne op lige nu — jeg beder en kollega vende tilbage."
+                if self.danish
+                else "I cannot look that up right now — I will have a colleague follow up."
+            )
 
         return (
             f"Current status: {verdict}\n"
@@ -579,12 +587,16 @@ class CustomerAgent(Agent):
 
         score = max(0, min(100, int(lead_score)))
 
-        await self.db.update_contact_stage(
-            str(self.contact["id"]), str(self.tenant["id"]), stage, score, memory_update
-        )
-        await self.db.emit_event(
-            str(self.tenant["id"]), "FILTER_PIPELINE", {"stage": stage}
-        )
+        try:
+            await self.db.update_contact_stage(
+                str(self.contact["id"]), str(self.tenant["id"]), stage, score, memory_update
+            )
+            await self.db.emit_event(
+                str(self.tenant["id"]), "FILTER_PIPELINE", {"stage": stage}
+            )
+        except Exception:
+            logging.getLogger(__name__).exception("update_pipeline_stage DB write failed")
+            return "Could not update CRM right now; continue the conversation normally."
         return f"CRM updated to {stage} with score {score}."
 
     @function_tool()
@@ -697,38 +709,41 @@ class CustomerAgent(Agent):
                 )
                 else None
             )
-            call_log_id = await self.db.ensure_call_log(
-                tenant_id=str(self.tenant["id"]),
-                contact_id=str(self.contact["id"]),
-                room_name=self.room_name,
-                channel=self.channel,
-            )
             summary = (
                 f"Overslag: {project_type} ({min_dkk:,.0f}-{max_dkk:,.0f} DKK inkl. moms, "
                 f"{unit_quote.estimated_hours_min}-{unit_quote.estimated_hours_max} timer). "
                 f"Omfang: {scope_details}. Noter: {followup_notes}"
             ).replace(",", ".")
-            await self.db.record_project_estimate(
-                tenant_id=str(self.tenant["id"]),
-                contact_id=str(self.contact["id"]),
-                call_log_id=call_log_id,
-                project_type=project_type,
-                scope_details=scope_details,
-                square_meters=resolved_scope,
-                estimated_min_dkk=min_dkk,
-                estimated_max_dkk=max_dkk,
-                estimated_value_dkk=mid_dkk,
-                scope_summary=summary,
-                followup_notes=followup_notes,
-                lead_score=85,
-                estimated_hours_min=unit_quote.estimated_hours_min,
-                estimated_hours_max=unit_quote.estimated_hours_max,
-                calendar_days_min=unit_quote.calendar_days_min,
-                calendar_days_max=unit_quote.calendar_days_max,
-                contingency_min_dkk=unit_quote.contingency_min_dkk,
-                contingency_max_dkk=unit_quote.contingency_max_dkk,
-                risk_factors=unit_quote.risk_factors,
-            )
+            try:
+                call_log_id = await self.db.ensure_call_log(
+                    tenant_id=str(self.tenant["id"]),
+                    contact_id=str(self.contact["id"]),
+                    room_name=self.room_name,
+                    channel=self.channel,
+                )
+                await self.db.record_project_estimate(
+                    tenant_id=str(self.tenant["id"]),
+                    contact_id=str(self.contact["id"]),
+                    call_log_id=call_log_id,
+                    project_type=project_type,
+                    scope_details=scope_details,
+                    square_meters=resolved_scope,
+                    estimated_min_dkk=min_dkk,
+                    estimated_max_dkk=max_dkk,
+                    estimated_value_dkk=mid_dkk,
+                    scope_summary=summary,
+                    followup_notes=followup_notes,
+                    lead_score=85,
+                    estimated_hours_min=unit_quote.estimated_hours_min,
+                    estimated_hours_max=unit_quote.estimated_hours_max,
+                    calendar_days_min=unit_quote.calendar_days_min,
+                    calendar_days_max=unit_quote.calendar_days_max,
+                    contingency_min_dkk=unit_quote.contingency_min_dkk,
+                    contingency_max_dkk=unit_quote.contingency_max_dkk,
+                    risk_factors=unit_quote.risk_factors,
+                )
+            except Exception:
+                logging.getLogger(__name__).exception("record_project_estimate (unit economics) DB write failed")
             low = f"{min_dkk:,.0f}".replace(",", ".")
             high = f"{max_dkk:,.0f}".replace(",", ".")
             c_low = f"{unit_quote.contingency_min_dkk:,.0f}".replace(",", ".")
@@ -766,30 +781,33 @@ class CustomerAgent(Agent):
         max_inc_vat = apply_danish_vat_once(estimate.maximum, already_inc_vat)
         mid_inc_vat = apply_danish_vat_once(estimate.midpoint, already_inc_vat)
 
-        call_log_id = await self.db.ensure_call_log(
-            tenant_id=str(self.tenant["id"]),
-            contact_id=str(self.contact["id"]),
-            room_name=self.room_name,
-            channel=self.channel,
-        )
         summary = (
             f"AI-prisindikation (ikke bindende): {project_type} ({min_inc_vat:,.0f}-{max_inc_vat:,.0f} DKK inkl. 25 % moms). "
             f"Omfang: {scope_details}. Noter: {followup_notes}"
         ).replace(",", ".")
-        await self.db.record_project_estimate(
-            tenant_id=str(self.tenant["id"]),
-            contact_id=str(self.contact["id"]),
-            call_log_id=call_log_id,
-            project_type=project_type,
-            scope_details=scope_details,
-            square_meters=estimate.square_meters,
-            estimated_min_dkk=min_inc_vat,
-            estimated_max_dkk=max_inc_vat,
-            estimated_value_dkk=mid_inc_vat,
-            scope_summary=summary,
-            followup_notes=followup_notes,
-            lead_score=85,
-        )
+        try:
+            call_log_id = await self.db.ensure_call_log(
+                tenant_id=str(self.tenant["id"]),
+                contact_id=str(self.contact["id"]),
+                room_name=self.room_name,
+                channel=self.channel,
+            )
+            await self.db.record_project_estimate(
+                tenant_id=str(self.tenant["id"]),
+                contact_id=str(self.contact["id"]),
+                call_log_id=call_log_id,
+                project_type=project_type,
+                scope_details=scope_details,
+                square_meters=estimate.square_meters,
+                estimated_min_dkk=min_inc_vat,
+                estimated_max_dkk=max_inc_vat,
+                estimated_value_dkk=mid_inc_vat,
+                scope_summary=summary,
+                followup_notes=followup_notes,
+                lead_score=85,
+            )
+        except Exception:
+            logging.getLogger(__name__).exception("record_project_estimate (catalog) DB write failed")
         return build_template_a_voice_indication(
             min_inc_vat_dkk=min_inc_vat,
             max_inc_vat_dkk=max_inc_vat,
@@ -831,15 +849,21 @@ class CustomerAgent(Agent):
         app_url = os.getenv("NEXT_PUBLIC_APP_URL") or "http://localhost:3000"
         upload_url = f"{app_url}/media/upload?token={token}"
 
-        await self.db.emit_event(
-            str(self.tenant["id"]),
-            "MEDIA_UPLOAD_LINK_SENT",
-            {
-                "contactId": str(self.contact["id"]),
-                "uploadUrl": upload_url,
-                "projectDescription": project_description,
-            },
-        )
+        try:
+            await self.db.emit_event(
+                str(self.tenant["id"]),
+                "MEDIA_UPLOAD_LINK_SENT",
+                {
+                    "contactId": str(self.contact["id"]),
+                    "uploadUrl": upload_url,
+                    "projectDescription": project_description,
+                },
+            )
+        except Exception:
+            logging.getLogger(__name__).exception("send_photo_upload_link emit_event failed")
+            if self.danish:
+                return "Fotolinket kunne desværre ikke gemmes på sagen lige nu. Bed kunden om deres telefonnummer, så kontoret kan sende det."
+            return "Could not log the photo upload link right now. Ask the caller for their phone number so the office can send it."
 
         if self.danish:
             return (
@@ -866,21 +890,27 @@ class CustomerAgent(Agent):
             address: Property address for the inspection.
             notes: Access details or anything the contractor should know.
         """
-        call_log_id = await self.db.ensure_call_log(
-            tenant_id=str(self.tenant["id"]),
-            contact_id=str(self.contact["id"]),
-            room_name=self.room_name,
-            channel=self.channel,
-        )
-        await self.db.request_inspection(
-            tenant_id=str(self.tenant["id"]),
-            contact_id=str(self.contact["id"]),
-            call_log_id=call_log_id,
-            requested_time_text=requested_time_text,
-            address=address,
-            notes=notes,
-            status="requested",
-        )
+        try:
+            call_log_id = await self.db.ensure_call_log(
+                tenant_id=str(self.tenant["id"]),
+                contact_id=str(self.contact["id"]),
+                room_name=self.room_name,
+                channel=self.channel,
+            )
+            await self.db.request_inspection(
+                tenant_id=str(self.tenant["id"]),
+                contact_id=str(self.contact["id"]),
+                call_log_id=call_log_id,
+                requested_time_text=requested_time_text,
+                address=address,
+                notes=notes,
+                status="requested",
+            )
+        except Exception:
+            logging.getLogger(__name__).exception("request_inspection DB write failed")
+            if self.danish:
+                return "Jeg kunne desværre ikke gemme besigtigelsesanmodningen i systemet lige nu. Notér oplysningerne og bed kunden om telefonnummeret."
+            return "I could not save the inspection request right now. Note the details and confirm the caller's phone number."
         if self.danish:
             return (
                 "Besigtigelsesanmodningen er registreret til gennemsyn. "

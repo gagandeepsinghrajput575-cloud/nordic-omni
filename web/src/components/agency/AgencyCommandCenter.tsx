@@ -13,7 +13,7 @@ import {
   MicOff,
   Send,
   ShieldAlert,
-  Sparkles,
+  Terminal,
   X,
 } from 'lucide-react';
 import type { AgencyCommandResponse } from '@/lib/agency/command-engine';
@@ -169,10 +169,10 @@ export function AgencyCommandCenter({ mode, defaultSlug }: AgencyCommandCenterPr
       <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--border-subtle)]">
         <div className="flex items-center gap-2">
           <span className="dot-live" />
-          <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-[var(--accent-primary)]">
-            Personal Agency AI
+          <span className="text-[13px] font-medium text-[var(--text-primary)]">
+            Agency command bar
           </span>
-          <span className="pill font-mono text-[10px]">RLS Verified</span>
+          <span className="font-mono text-[11px] text-[var(--muted)]">RLS verified</span>
         </div>
         <div className="flex items-center gap-2">
           <span className="hidden sm:inline-flex items-center gap-1 rounded border border-[var(--border-subtle)] bg-[var(--surface-raised)] px-2 py-0.5 font-mono text-[10px] text-[var(--text-muted)]">
@@ -255,7 +255,6 @@ export function AgencyCommandCenter({ mode, defaultSlug }: AgencyCommandCenterPr
               }
             }}
           >
-            <Sparkles size={11} className="text-[var(--accent-primary)]" />
             {chip.label}
           </button>
         ))}
@@ -285,7 +284,7 @@ export function AgencyCommandCenter({ mode, defaultSlug }: AgencyCommandCenterPr
                   key={m.label}
                   className="rounded-lg border border-[var(--border-subtle)] bg-[var(--panel)] p-2.5"
                 >
-                  <dt className="text-[10.5px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
+                  <dt className="text-[11px] font-medium text-[var(--muted)]">
                     {m.label}
                   </dt>
                   <dd className="num mt-1 font-mono text-[15px] font-semibold text-[var(--text-primary)]">
@@ -386,8 +385,8 @@ export function AgencyCommandCenter({ mode, defaultSlug }: AgencyCommandCenterPr
         className="btn btn-sm"
         aria-label="Open Agency AI Command Center (Cmd+K)"
       >
-        <Sparkles size={13} className="text-[var(--accent-primary)]" />
-        <span className="hidden sm:inline">AI Command</span>
+        <Terminal size={14} strokeWidth={1.5} className="text-[var(--muted)]" />
+        <span className="hidden sm:inline">Command</span>
         <kbd className="font-mono text-[10px] text-[var(--text-muted)]">⌘K</kbd>
       </button>
 

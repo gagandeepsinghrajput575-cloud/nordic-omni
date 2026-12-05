@@ -78,9 +78,21 @@ async function captureLead(
     pipelineStage: urgency === 'emergency' ? 'dire_escalated' : phone ? 'qualified' : 'new_lead',
     leadScore: urgency === 'emergency' ? 95 : phone ? 88 : 74,
     memorySummary: `${intent}${notes ? ` · ${notes}` : ''}`,
-  }).catch(() => null);
+  }).catch((error) => {
+    console.error('[ai/service] captureLead failed:', error);
+    return null;
+  });
 
-  const ref = saved ? saved.contactId.slice(0, 8).toUpperCase() : `lead_${Date.now().toString(36)}`;
+  if (!saved) {
+    return {
+      result:
+        'Could not save lead to CRM right now; note the details in conversation and ask for their phone number so the team can follow up.',
+      summary: `${name} · CRM save failed`,
+      leadCaptured: false,
+    };
+  }
+
+  const ref = saved.contactId.slice(0, 8).toUpperCase();
   return {
     result: phone
       ? `Lead saved to CRM with reference ${ref}. Confirm that the team will follow up shortly.`

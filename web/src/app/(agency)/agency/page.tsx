@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AlertTriangle, ArrowRight, Building2, Plus, PhoneCall, Radio, Sparkles } from "lucide-react";
+import { AlertTriangle, ArrowRight, Building2, ExternalLink, Plus, PhoneCall, Radio } from "lucide-react";
 import { requireAgency } from "@/lib/auth/guard";
 import { listTenants } from "@/lib/db/queries";
 import { Waveform } from "@/components/audio/Waveform";
@@ -32,17 +32,17 @@ export default async function AgencyPortfolioPage() {
 
   return (
     <div className="space-y-7">
-      {/* Header with ElevenLabs Live Pill & Actions */}
+      {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="label font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--accent-secondary)]">
-            Agency Owner Command Center
+          <p className="text-[12px] font-medium text-[var(--muted)]">
+            Agency console
           </p>
-          <h1 className="display mt-2 text-[28px] font-bold tracking-tight text-[var(--text-primary)] sm:text-[34px]">
+          <h1 className="display mt-1 text-[28px] font-medium tracking-[-0.025em] text-[var(--text-primary)] sm:text-[32px]">
             Portfolio & Voice Operations
           </h1>
-          <p className="mt-2 max-w-xl text-[13px] leading-relaxed text-[var(--text-secondary)]">
-            Manage your client workspaces, real-time voice receptionists, and live partner showcases across Denmark.
+          <p className="mt-1 max-w-xl text-[13px] leading-relaxed text-[var(--text-secondary)]">
+            Client workspaces, voice receptionists and live partner showcases across Denmark
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -131,20 +131,20 @@ export default async function AgencyPortfolioPage() {
             {tenants.map((tenant) => (
               <div
                 key={tenant.id}
-                className="card card-interactive group flex flex-col justify-between overflow-hidden border border-[var(--border-subtle)] bg-[var(--panel)] p-5 transition-all hover:border-[var(--border-strong)]"
+                className="card card-interactive group flex flex-col justify-between overflow-hidden border border-[var(--line)] bg-[var(--panel)] p-5 transition-colors hover:border-[var(--border-control)]"
               >
                 <div>
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <h3 className="truncate text-[16px] font-semibold tracking-tight text-[var(--text-primary)]">
+                        <h3 className="truncate text-[16px] font-medium text-[var(--text-primary)]">
                           {tenant.name}
                         </h3>
                         <Pill tone={tenant.status === "active" ? "live" : "warn"}>
                           {tenant.status}
                         </Pill>
                       </div>
-                      <p className="mt-1 font-mono text-[11px] text-[var(--text-muted)]">
+                      <p className="mt-1 font-mono text-[12px] text-[var(--muted)]">
                         /{tenant.slug} · {tenant.default_language === "da-DK" || tenant.default_language === "da" ? "Dansk (da-DK)" : "English (en-GB)"}
                       </p>
                     </div>
@@ -152,17 +152,17 @@ export default async function AgencyPortfolioPage() {
                     <Link
                       href={`/showcase/${tenant.slug}`}
                       target="_blank"
-                      className="pill pill-accent flex items-center gap-1 text-[11px] font-medium hover:opacity-90"
+                      className="btn btn-ghost btn-sm text-[12px]"
                       title="Launch Web Voice Partner Showcase"
                     >
-                      <Sparkles size={12} />
                       Showcase
+                      <ExternalLink size={13} strokeWidth={1.5} />
                     </Link>
                   </div>
 
                   {/* Audio Telemetry & Phone Indicator */}
-                  <div className="mt-4 flex items-center gap-2 border-t border-[var(--border-subtle)] pt-3 text-[12px] text-[var(--text-secondary)]">
-                    <Radio size={13} className="text-[var(--accent-primary)] animate-pulse" />
+                  <div className="mt-4 flex items-center gap-2 border-t border-[var(--line)] pt-3 text-[12px] text-[var(--text-secondary)]">
+                    <Radio size={14} strokeWidth={1.5} className="text-[var(--muted)]" />
                     <span className="font-mono text-[11px]">
                       {tenant.flynumber_did ? tenant.flynumber_did : "WebRTC Browser Voice only"}
                     </span>

@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { AlertTriangle, ArrowRight, MessageSquare, Phone, Plus, Sparkles, Users } from 'lucide-react';
+import { AlertTriangle, ArrowRight, MessageSquare, Phone, Plus, Users } from 'lucide-react';
 import { requireUser } from '@/lib/auth/guard';
 import { resolvePortalTenant } from '@/lib/auth/portal-context';
 import { getTenantOverview, listContacts, getTenantFacts, listOpenEscalations } from '@/lib/db/queries';
@@ -41,29 +41,29 @@ export default async function PortalOverviewPage() {
   const maxStage = Math.max(1, ...Array.from(byStage.values()));
 
   return (
-    <div className="space-y-7">
-      <PageHeader eyebrow={t('Dit arbejdsrum', 'Your workspace')} title={tenant.name} description={t('Et samlet overblik over kunder, samtaler og de sager, der kræver din opmærksomhed.', 'Your callers, conversations and the things that need your attention. All in one place.')} actions={showLeads ? <Link href="/portal/leads/new" className={buttonClass('primary')}><Plus size={15} />{t('Ny kunde', 'New caller')}</Link> : undefined} />
+    <div className="space-y-6">
+      <PageHeader eyebrow={t('Dit arbejdsrum', 'Your workspace')} title={tenant.name} description={t('Kunder, samtaler og sager der kræver din opmærksomhed', 'Callers, conversations and cases that need your attention')} actions={showLeads ? <Link href="/portal/leads/new" className={buttonClass('primary')}><Plus size={16} strokeWidth={1.5} />{t('Ny kunde', 'New caller')}</Link> : undefined} />
       {showChatbot ? (
         <Link
           href="/portal/chat"
-          className="flex items-center justify-between gap-4 rounded-2xl border border-[var(--accent-line)] bg-[var(--accent-soft)] px-5 py-4 transition-colors hover:border-[var(--accent-primary)]"
+          className="flex items-center justify-between gap-4 rounded-xl border border-[var(--line)] bg-[var(--panel)] px-5 py-4 transition-colors hover:border-[var(--border-control)]"
         >
           <div className="flex min-w-0 items-center gap-3">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--accent-line)] bg-[var(--bg-raised)] text-[var(--accent-primary)]" aria-hidden>
-              <Sparkles size={16} />
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--line)] bg-[var(--surface-raised)] text-[var(--accent-primary)]" aria-hidden>
+              <MessageSquare size={16} strokeWidth={1.5} />
             </span>
             <div className="min-w-0">
-              <p className="text-[13px] font-semibold text-[var(--text)]">
-                {t('Tal med din AI-assistent', 'Message your AI Assistant')}
+              <p className="text-[14px] font-medium text-[var(--text)]">
+                {t('Tal med din assistent', 'Message your assistant')}
               </p>
-              <p className="truncate text-[12px] text-[var(--text-secondary)]">
-                {t('Byg tilbud efter besigtigelse, spær kalender, eller skriv "Brug dette: ..." til din regelbog.', 'Build post-visit quotes, block your calendar, or say "Use this: ..." to save permanent rules.')}
+              <p className="truncate text-[12px] text-[var(--muted)]">
+                {t('Byg tilbud efter besigtigelse, spær kalender, eller gem regler i din bog', 'Build post-visit quotes, block your calendar or save rules to your book')}
               </p>
             </div>
           </div>
           <span className="inline-flex shrink-0 items-center gap-1 text-[12px] font-medium text-[var(--accent-primary)]">
             {t('Åbn chat', 'Open chat')}
-            <ArrowRight size={14} aria-hidden />
+            <ArrowRight size={14} strokeWidth={1.5} aria-hidden />
           </span>
         </Link>
       ) : null}

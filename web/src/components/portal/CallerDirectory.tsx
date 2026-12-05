@@ -6,6 +6,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   ArrowRight,
   ExternalLink,
+  FileText,
   Kanban,
   List,
   Mail,
@@ -14,7 +15,6 @@ import {
   Plus,
   Search,
   SearchX,
-  Sparkles,
   Users,
   X,
 } from 'lucide-react';
@@ -120,7 +120,7 @@ export function CallerDirectory({ contacts, isDanish }: { contacts: ContactRow[]
 
   return (
     <>
-      <Card className="overflow-hidden">
+      <Card className="max-w-full overflow-hidden">
         <div className="table-toolbar flex-wrap">
           <div className="table-search" data-search>
             <Search size={16} aria-hidden />
@@ -142,7 +142,7 @@ export function CallerDirectory({ contacts, isDanish }: { contacts: ContactRow[]
             id={`${id}-stage`}
             value={stage}
             onChange={(event) => setStage(event.target.value)}
-            className="w-auto min-w-32"
+            className="w-auto min-w-[136px] shrink-0"
           >
             <option value="all">{t('Alle stadier', 'All stages')}</option>
             {STAGES.map(([value, da, en]) => (
@@ -158,7 +158,7 @@ export function CallerDirectory({ contacts, isDanish }: { contacts: ContactRow[]
             id={`${id}-ai`}
             value={ai}
             onChange={(event) => setAi(event.target.value)}
-            className="w-auto min-w-28"
+            className="w-auto min-w-[128px] shrink-0"
           >
             <option value="all">{t('Alt AI', 'All AI states')}</option>
             <option value="on">{t('AI slået til', 'AI enabled')}</option>
@@ -257,7 +257,6 @@ export function CallerDirectory({ contacts, isDanish }: { contacts: ContactRow[]
                               key={contact.id}
                               layout={!reduceMotion}
                               transition={springFor(reduceMotion, SPRING_SOFT)}
-                              whileHover={reduceMotion ? undefined : { y: -2 }}
                               draggable
                               onDragStart={(e) => {
                                 setDraggedId(contact.id);
@@ -307,10 +306,12 @@ export function CallerDirectory({ contacts, isDanish }: { contacts: ContactRow[]
                                   <span>{t('Ring op', 'Call now')}</span>
                                 </a>
                               ) : null}
-                              <div className="mt-2 flex items-center justify-between gap-2">
-                                <Badge tone={contact.ai_auto_reply_enabled ? 'success' : 'warning'} dot>
-                                  {contact.ai_auto_reply_enabled ? t('AI til', 'AI on') : t('Pauset', 'Paused')}
-                                </Badge>
+                              <div className="mt-2 flex flex-col gap-2">
+                                <div className="flex items-center justify-between gap-2">
+                                  <Badge tone={contact.ai_auto_reply_enabled ? 'success' : 'warning'} dot>
+                                    {contact.ai_auto_reply_enabled ? t('AI til', 'AI on') : t('Pauset', 'Paused')}
+                                  </Badge>
+                                </div>
                                 <select
                                   aria-label={`${t('Flyt', 'Move')} ${contact.full_name || t('kunde', 'caller')}`}
                                   value={contact.pipeline_stage}
@@ -321,7 +322,7 @@ export function CallerDirectory({ contacts, isDanish }: { contacts: ContactRow[]
                                       e.target.value as ContactRow['pipeline_stage'],
                                     )
                                   }
-                                  className="min-h-[48px] max-w-[116px] rounded-md border border-[var(--line)] bg-[var(--panel)] px-1.5 py-1 text-[11px] text-[var(--text)]"
+                                  className="input min-h-[48px] w-full max-w-full appearance-none truncate px-2.5 py-1 pr-7 text-[11px] text-[var(--text)]"
                                 >
                                   {STAGES.map(([optKey, optDa, optEn]) => (
                                     <option key={optKey} value={optKey}>
@@ -341,8 +342,8 @@ export function CallerDirectory({ contacts, isDanish }: { contacts: ContactRow[]
             </div>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="data-table" aria-describedby={`${id}-count`}>
+          <div className="w-full max-w-full overflow-x-hidden sm:overflow-x-auto">
+            <table className="data-table w-full max-w-full" aria-describedby={`${id}-count`}>
               <caption className="sr-only">
                 {t('Kunder', 'Callers')}, {filtered.length} {t('matchende resultater', 'matching results')}
               </caption>
@@ -369,17 +370,17 @@ export function CallerDirectory({ contacts, isDanish }: { contacts: ContactRow[]
                       selectedId === contact.id ? 'bg-[var(--accent-soft)]' : ''
                     }`}
                   >
-                    <td>
+                    <td className="min-w-0">
                       <div className="flex min-w-0 items-center gap-3">
                         <Avatar name={contact.full_name} size={36} />
-                        <div className="min-w-0">
+                        <div className="min-w-0 flex-1">
                           <button
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
                               setSelectedId(contact.id);
                             }}
-                            className="block max-w-60 truncate text-left text-[13px] font-semibold hover:underline"
+                            className="block max-w-full truncate text-left text-[13px] font-medium hover:underline"
                           >
                             {contact.full_name || t('Unavngivet kunde', 'Unnamed caller')}
                           </button>
@@ -457,7 +458,7 @@ export function CallerDirectory({ contacts, isDanish }: { contacts: ContactRow[]
       {/* Smooth right-side Lead Dossier Drawer */}
       <AnimatePresence>
         {selectedContact ? (
-          <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label={selectedContact.full_name || t('Kundedetaljer', 'Lead details')}>
+          <div className="fixed inset-x-0 bottom-0 top-14 z-[80] flex h-[calc(100dvh-3.5rem)] justify-end lg:top-0 lg:h-dvh" role="dialog" aria-modal="true" aria-label={selectedContact.full_name || t('Kundedetaljer', 'Lead details')}>
             <motion.button
               type="button"
               tabIndex={-1}
@@ -474,7 +475,7 @@ export function CallerDirectory({ contacts, isDanish }: { contacts: ContactRow[]
               animate={{ x: 0 }}
               exit={reduceMotion ? { opacity: 0 } : { x: '100%' }}
               transition={springFor(reduceMotion, SPRING_DRAWER)}
-              className="drawer-panel relative z-10 flex h-full w-full max-w-[440px] flex-col overflow-hidden"
+              className="drawer-panel relative z-10 flex h-full max-h-[calc(100dvh-3.5rem)] w-full max-w-[440px] flex-col overflow-hidden lg:max-h-dvh"
             >
               <header className="flex items-start justify-between gap-3 border-b border-[var(--line)] px-5 py-4">
                 <div className="flex min-w-0 items-center gap-3">
@@ -519,8 +520,8 @@ export function CallerDirectory({ contacts, isDanish }: { contacts: ContactRow[]
                       selectedContact.phone_number ? '' : 'col-span-2'
                     }`}
                   >
-                    <Sparkles size={15} className="text-[var(--accent-primary)]" aria-hidden />
-                    <span>{t('Byg tilbud med AI', 'Build quote with AI')}</span>
+                    <FileText size={16} strokeWidth={1.5} className="text-[var(--accent-primary)]" aria-hidden />
+                    <span>{t('Byg tilbud', 'Build quote')}</span>
                   </Link>
                 </div>
 
@@ -542,16 +543,16 @@ export function CallerDirectory({ contacts, isDanish }: { contacts: ContactRow[]
 
                 {/* Contact info */}
                 <div className="space-y-2 rounded-xl border border-[var(--line)] bg-[var(--surface-raised)] p-4">
-                  <p className="text-[11px] font-medium uppercase tracking-[0.06em] text-[var(--muted)]">
+                  <p className="text-[12px] font-medium text-[var(--muted)]">
                     {t('Kontaktinfo', 'Contact info')}
                   </p>
                   <div className="flex items-center gap-2.5 text-[13px] text-[var(--text)]">
-                    <Phone size={14} className="shrink-0 text-[var(--muted)]" aria-hidden />
+                    <Phone size={15} strokeWidth={1.5} className="shrink-0 text-[var(--muted)]" aria-hidden />
                     <span>{selectedContact.phone_number || t('Intet telefonnummer', 'No phone number')}</span>
                   </div>
                   {selectedContact.email ? (
                     <div className="flex items-center gap-2.5 text-[13px] text-[var(--text)]">
-                      <Mail size={14} className="shrink-0 text-[var(--muted)]" aria-hidden />
+                      <Mail size={15} strokeWidth={1.5} className="shrink-0 text-[var(--muted)]" aria-hidden />
                       <span className="truncate">{selectedContact.email}</span>
                     </div>
                   ) : null}
@@ -559,7 +560,7 @@ export function CallerDirectory({ contacts, isDanish }: { contacts: ContactRow[]
 
                 {/* Quick stage move */}
                 <div className="space-y-2">
-                  <label htmlFor="drawer-stage-select" className="block text-[11px] font-medium uppercase tracking-[0.06em] text-[var(--muted)]">
+                  <label htmlFor="drawer-stage-select" className="block text-[12px] font-medium text-[var(--muted)]">
                     {t('Flyt i pipeline', 'Pipeline stage')}
                   </label>
                   <Select

@@ -27,11 +27,11 @@ export function EmployeePodCard({
       setRunning(false);
       if (employee.role === 'voice_receptionist') {
         setTaskOutput(
-          `✓ Telephony Triage Verified (Latency: 138ms):\n` +
-          `• Inbound call: "+45 20 12 34 56" (København VVS)\n` +
-          `• Intent: Akut vandrør brud på Østerbro (Urgency: High)\n` +
-          `• Calendar: Cal.com booked technician for 08:30 CET tomorrow\n` +
-          `• Grounding: Danish emergency callout tariff confirmed at 2.200 DKK`
+          `Telephony triage verified (latency 138ms)\n` +
+          `- Inbound call: "+45 20 12 34 56" (København VVS)\n` +
+          `- Intent: Akut vandrør brud på Østerbro (Urgency: High)\n` +
+          `- Calendar: Cal.com booked technician for 08:30 CET tomorrow\n` +
+          `- Grounding: Danish emergency callout tariff confirmed at 2.200 DKK`
         );
       }
       onExecuteSampleTask(employee.role, employee.sampleTask);
@@ -48,7 +48,7 @@ export function EmployeePodCard({
   };
 
   return (
-    <div className="flex flex-col justify-between rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5 transition-all duration-200 hover:border-[var(--border-control)]">
+    <div className="flex flex-col justify-between rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5 transition-colors duration-200 hover:border-[var(--border-control)]">
       <div>
         {/* Card Header: Initials Badge, Name, Department & Status */}
         <div className="flex items-start justify-between gap-3">

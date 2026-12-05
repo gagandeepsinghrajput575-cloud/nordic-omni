@@ -52,8 +52,8 @@ test('the spotlight layer is decorative and clipped', () => {
 test('the spotlight tone comes from a theme token, not a literal', () => {
   // The brief's rgba(255,255,255,0.12) is the dark value; it lives on a token so
   // the light theme can pick its own weight and the achromatic scan stays clean.
-  assert.match(css, /--spotlight: rgba\(255, 255, 255, 0\.12\);/);
-  assert.match(css, /--spotlight: rgba\(9, 9, 11, 0\.09\);/);
+  assert.match(css, /--spotlight: rgba\(242, 241, 237, 0\.08\);/);
+  assert.match(css, /--spotlight: rgba\(20, 20, 19, 0\.06\);/);
   assert.match(bentoBlock, /var\(--spotlight\)/);
   assert.doesNotMatch(bentoBlock, /rgba\(\s*255,\s*255,\s*255/);
 });
@@ -172,12 +172,11 @@ test('the cards inherit ink that already clears AA', () => {
   // against their elevations; asserting the resolution here keeps the claim
   // local to this surface without re-deriving luminance.
   assert.match(css, /--text-primary: var\(--text\);/);
-  assert.match(css, /--text-secondary: #3f3f46;/);
-  assert.match(css, /--text-secondary: #a1a1aa;/);
-  // A pale secondary on obsidian was the failure mode worth pinning: the dark
-  // secondary must not be the light one.
+  assert.match(css, /--text-secondary: #474642;/);
+  assert.match(css, /--text-secondary: #b4b2ab;/);
+  // The dark secondary must remain distinct from the light secondary.
   const darkRoot = css.slice(0, css.indexOf(":root[data-theme='light']"));
-  assert.match(darkRoot, /--text-secondary: #a1a1aa;/);
+  assert.match(darkRoot, /--text-secondary: #b4b2ab;/);
 });
 
 // -----------------------------------------------------------------------------
