@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowLeft, Terminal } from "lucide-react";
+import { requireAgency } from "@/lib/auth/guard";
 import { AGENT_WORKER_FILES, TELEPHONY_ARCHITECTURE } from "@/lib/telephony-architecture";
 import { PanelHeader } from "@/components/ui/studio";
 import { Pill } from "@/components/ui/primitives";
@@ -10,7 +11,8 @@ export const metadata = {
 title: "Telephony architecture",
 };
 
-export default function TelephonyArchitecturePage() {
+export default async function TelephonyArchitecturePage() {
+await requireAgency();
 return (
 <div className="space-y-4">
 <div>

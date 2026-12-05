@@ -57,43 +57,43 @@ export default async function PortalLeadsPage() {
       />
 
       {/* Pipeline Intelligence Overview Stats */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface-raised)] p-5">
-          <div className="flex items-center justify-between text-xs text-[var(--muted)] mb-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="card-interactive rounded-2xl border border-[var(--line)] bg-[var(--surface-raised)] p-5">
+          <div className="mb-2 flex items-center justify-between text-xs text-[var(--muted)]">
             <span>{t('Samlet pipeline værdi', 'Total Pipeline Value')}</span>
-            <TrendingUp className="w-4 h-4 text-emerald-400" />
+            <TrendingUp className="h-4 w-4 text-[var(--accent-primary)]" />
           </div>
           <div className="text-2xl font-bold tracking-tight text-[var(--text-primary)] tabular-nums">
             {dkk(totalPipelineValue)} DKK
           </div>
-          <p className="text-[11px] text-[var(--muted)] mt-1">
+          <p className="mt-1 text-[11px] text-[var(--muted)]">
             {t('Vejledende estimater fra samtaler og henvendelser', 'Estimates based on call scoping and inquiries')}
           </p>
         </div>
 
-        <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface-raised)] p-5">
-          <div className="flex items-center justify-between text-xs text-[var(--muted)] mb-2">
+        <div className="card-interactive rounded-2xl border border-[var(--line)] bg-[var(--surface-raised)] p-5">
+          <div className="mb-2 flex items-center justify-between text-xs text-[var(--muted)]">
             <span>{t('Aktive sager i spil', 'Active Opportunities')}</span>
-            <Clock className="w-4 h-4 text-blue-400" />
+            <Clock className="h-4 w-4 text-[var(--accent-primary)]" />
           </div>
           <div className="text-2xl font-bold tracking-tight text-[var(--text-primary)] tabular-nums">
             {activeOpportunities}
           </div>
-          <p className="text-[11px] text-[var(--muted)] mt-1">
+          <p className="mt-1 text-[11px] text-[var(--muted)]">
             {t('Nye henvendelser, kvalificerede og bookede sager', 'New leads, qualified, and booked inspections')}
           </p>
         </div>
 
-        <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface-raised)] p-5">
-          <div className="flex items-center justify-between text-xs text-[var(--muted)] mb-2">
+        <div className="card-interactive rounded-2xl border border-[var(--line)] bg-[var(--surface-raised)] p-5">
+          <div className="mb-2 flex items-center justify-between text-xs text-[var(--muted)]">
             <span>{t('Vundne opgaver', 'Closed Won Jobs')}</span>
-            <CheckCircle className="w-4 h-4 text-emerald-400" />
+            <CheckCircle className="h-4 w-4 text-[var(--accent-primary)]" />
           </div>
           <div className="text-2xl font-bold tracking-tight text-[var(--text-primary)] tabular-nums">
             {closedWonCount}
           </div>
-          <p className="text-[11px] text-[var(--muted)] mt-1">
-            {t('Gennemførte sager klar til Google Review Gatekeeper', 'Completed jobs ready for review follow-up')}
+          <p className="mt-1 text-[11px] text-[var(--muted)]">
+            {t('Gennemførte sager klar til Google-anmeldelse', 'Completed jobs ready for review follow-up')}
           </p>
         </div>
       </div>

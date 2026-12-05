@@ -121,8 +121,8 @@ export function AppShell({ nav, brandEyebrow, brandName, brandHref, footer, tool
         </aside>
         <div className="min-w-0 flex-1">
           {banner ?? null}
-          <header className="el-header sticky top-0 z-30 flex items-center justify-between gap-3 px-4 py-2.5 lg:hidden">
-            <Link href={brandHref} aria-label={`${brandName} overview`} className="flex min-w-0 items-center gap-2.5">
+          <header className="el-header sticky top-0 z-30 flex items-center justify-between gap-2 px-3 py-2.5 lg:hidden">
+            <Link href={brandHref} aria-label={`${brandName} overview`} className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
               {whiteLabel ? (
                 <>
                   <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[var(--accent-line)] bg-[var(--accent-soft)] text-[11px] font-bold text-[var(--accent-primary)]" aria-hidden>{initials}</span>
@@ -132,10 +132,10 @@ export function AppShell({ nav, brandEyebrow, brandName, brandHref, footer, tool
                 <BrandLockup eyebrow={brandEyebrow} name={brandName} compact />
               )}
             </Link>
-            <div className="flex items-center gap-2">
+            <div className="flex shrink-0 items-center gap-1.5">
               <LocaleSwitcher />
               <ThemeSwitcher />
-              <button ref={menuRef} type="button" onClick={() => setOpen(true)} aria-label={dict.shell.openNav} aria-expanded={open} className={buttonClass('secondary', 'sm', 'icon-button')}><Menu size={18} /></button>
+              <button ref={menuRef} type="button" onClick={() => setOpen(true)} aria-label={dict.shell.openNav} aria-expanded={open} className={buttonClass('secondary', 'sm', 'icon-button shrink-0')}><Menu size={18} /></button>
             </div>
           </header>
 

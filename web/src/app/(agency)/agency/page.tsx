@@ -234,7 +234,7 @@ export default async function AgencyPortfolioPage() {
         </div>
         <div className="flex items-center gap-3">
           <Link href="/agency/telephony" className="btn btn-ghost btn-sm">Telephony Hub</Link>
-          <Link href="/agency/workforce" className="btn btn-ghost btn-sm">AI Workforce</Link>
+          <Link href="/agency/clients" className="btn btn-ghost btn-sm">Clients</Link>
           <div className="hidden w-40 sm:block">
             <Waveform active bars={24} className="h-6" tone="accent" />
           </div>

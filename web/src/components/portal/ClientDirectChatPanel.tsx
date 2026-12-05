@@ -162,6 +162,14 @@ export function ClientDirectChatPanel({
 
   const send = useCallback(() => sendMessageText(draft), [draft, sendMessageText]);
 
+  useEffect(() => {
+    if (isOffline || pending || uploading || offlineQueue.length === 0) return;
+    const next = offlineQueue[0];
+    if (!next) return;
+    setOfflineQueue((q) => q.slice(1));
+    void sendMessageText(next);
+  }, [isOffline, pending, uploading, offlineQueue, sendMessageText]);
+
   const handleFileUpload = useCallback(
     async (fileList: FileList | null) => {
       if (!fileList || fileList.length === 0 || pending || uploading) return;
@@ -274,7 +282,7 @@ export function ClientDirectChatPanel({
                 >
                   {!mine ? (
                     <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)]">
-                      {isCopilot ? 'Assistent' : 'Agentur'}
+                      {isCopilot ? 'Assistent' : 'Team'}
                     </p>
                   ) : null}
                   <p className="whitespace-pre-wrap text-[13px] leading-relaxed">{message.body}</p>
@@ -375,6 +383,30 @@ export function ClientDirectChatPanel({
 
       <div className="border-t border-[var(--border-subtle)] p-3">
         <div className="mb-2 flex flex-wrap gap-1.5">
+          <button
+            type="button"
+            disabled={pending || uploading}
+            onClick={() => setDraft('Lav tilbud til ')}
+            className="min-h-[34px] rounded-full border border-[var(--accent-line)] bg-[var(--accent-soft)] px-3 py-1 text-[11.5px] font-medium text-[var(--accent-primary)] transition-colors hover:border-[var(--accent-primary)] disabled:opacity-50"
+          >
+            Byg tilbud
+          </button>
+          <button
+            type="button"
+            disabled={pending || uploading}
+            onClick={() => setDraft('Brug dette: ')}
+            className="min-h-[34px] rounded-full border border-[var(--border-subtle)] bg-[var(--surface-raised)] px-3 py-1 text-[11.5px] font-medium text-[var(--text)] transition-colors hover:border-[var(--accent-primary)] disabled:opacity-50"
+          >
+            Gem i regelbog
+          </button>
+          <button
+            type="button"
+            disabled={pending || uploading}
+            onClick={() => void sendMessageText('Vis min bog')}
+            className="min-h-[34px] rounded-full border border-[var(--border-subtle)] bg-[var(--surface-raised)] px-3 py-1 text-[11.5px] font-medium text-[var(--text)] transition-colors hover:border-[var(--accent-primary)] disabled:opacity-50"
+          >
+            Vis regelbog
+          </button>
           <button
             type="button"
             disabled={pending || uploading}

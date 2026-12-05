@@ -434,9 +434,15 @@ export async function tryHandleTenantCopilotAction(input: {
         `;
       });
 
-      const extraNote = calendarBlocked
-        ? t(' (Tidspunktet er nu blokeret direkte i din live kalender.)', ' (That slot is now blocked directly in your live calendar.)')
-        : '';
+      const extraNote =
+        payload.kind === 'verbal_booking_block' && payload.startIso && payload.endIso
+          ? calendarBlocked
+            ? t(' (Tidspunktet er nu blokeret direkte i din live kalender.)', ' (That slot is now blocked directly in your live calendar.)')
+            : t(
+                ' (Advarsel: Kunne ikke skrive direkte til kalenderen lige nu — jeg har gemt tidsrummet som en huskenote i stedet, så tjek venligst kalenderen.)',
+                ' (Warning: Could not write directly to the live calendar right now — I saved it as a schedule note instead, so please double-check your calendar.)',
+              )
+          : '';
 
       return {
         handled: true,

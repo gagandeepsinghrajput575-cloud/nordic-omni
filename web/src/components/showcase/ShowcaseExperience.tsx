@@ -192,12 +192,12 @@ export function ShowcaseExperience({
     setError(null);
     setStarted(true);
     sessionStartedAt.current = Date.now();
-    setStatus("listening");
-    const granted = await voice.startListening();
     const opening = language === "da" ? greetingDa : greetingEn;
     pushMessage("agent", opening);
     setStatus("speaking");
+    // Speak the opening greeting BEFORE starting the mic so speaker bleed never self-interrupts the greeting.
     await voice.speak(opening, language);
+    const granted = await voice.startListening();
     setStatus(granted ? "listening" : "idle");
     if (!conversationCounted.current) {
       conversationCounted.current = true;
@@ -207,12 +207,11 @@ export function ShowcaseExperience({
 
   const saveCall = async (): Promise<void> => {
     if (callSavedRef.current) return;
-    callSavedRef.current = true;
     const duration = sessionStartedAt.current
       ? Math.round((Date.now() - sessionStartedAt.current) / 1000)
       : elapsed;
     try {
-      await fetch("/api/calls", {
+      const res = await fetch("/api/calls", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -233,8 +232,13 @@ export function ShowcaseExperience({
           summary: `Public showcase conversation (${slug}) · ${messages.filter((m) => m.role === "caller").length} caller turns`,
         }),
       });
+      if (res.ok) {
+        callSavedRef.current = true;
+      } else {
+        setError("Could not save call summary to CRM. Please retry.");
+      }
     } catch {
-      // Saving the call record must never block the conversation UI.
+      setError("Network error while saving call summary.");
     }
   };
 
@@ -303,8 +307,6 @@ export function ShowcaseExperience({
     thinking: "Thinking through your question",
     muted: "Microphone muted",
   };
-  // Danish sample lines for the playground, derived from the live greeting so
-  // the preview always quotes something the agent actually says.
   const playgroundPresets = language === "da"
     ? [
         greetingDa,
@@ -322,19 +324,9 @@ export function ShowcaseExperience({
   };
 
   return (
-    <div className="el-canvas -mx-4 px-4 py-6 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
-      <div className="mx-auto w-full max-w-6xl space-y-5">
-        {/* ---- Voice playground: the headline instrument ---------------------- */}
-        <VoicePlayground
-          agentName={agentName}
-          presets={playgroundPresets}
-          initialText={playgroundPresets[0]}
-          language={language}
-          onRequestLive={scrollToConsole}
-        />
-
-        {/* ---- The live console ---------------------------------------------- */}
-        <div ref={consoleRef} className="grid gap-5 lg:grid-cols-[1.02fr_0.98fr]">
+    <div className="mx-auto w-full max-w-6xl space-y-5">
+        {/* ---- The live console (immediately above the fold) ----------------- */}
+        <div ref={consoleRef} className="grid items-start gap-5 lg:grid-cols-[1.02fr_0.98fr]">
           <section className="el-glass el-shimmer overflow-hidden">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--el-line)] px-4 py-3">
               <div className="flex items-center gap-2">
@@ -434,8 +426,7 @@ export function ShowcaseExperience({
               </div>
 
               <p className="mt-3 text-center text-[11px] leading-relaxed text-[var(--el-ink-muted)]">
-                {openState.headline}. Emergency line {escalationPhone}. No phone number or telephony required — audio
-                stays in your browser.
+                {openState.isOpen ? "Open now" : "After hours · AI active"} · Emergency line {escalationPhone}. Audio stays right in your browser.
               </p>
 
               {voice.error ? (
@@ -650,7 +641,20 @@ export function ShowcaseExperience({
             </section>
           </div>
         </div>
-      </div>
+        <details className="rounded-2xl border border-[var(--el-line)] bg-[var(--panel)] p-4">
+          <summary className="cursor-pointer text-[12.5px] font-medium text-[var(--el-ink-secondary)]">
+            Voice script preview (simulated)
+          </summary>
+          <div className="mt-4">
+            <VoicePlayground
+              agentName={agentName}
+              presets={playgroundPresets}
+              initialText={playgroundPresets[0]}
+              language={language}
+              onRequestLive={scrollToConsole}
+            />
+          </div>
+        </details>
     </div>
   );
 }

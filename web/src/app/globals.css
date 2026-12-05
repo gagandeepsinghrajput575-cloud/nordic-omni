@@ -780,8 +780,16 @@ textarea.input { min-height: 96px; }
 .quick-action:disabled { opacity: .5; }
 .voice-option:focus-within { outline: 2px solid var(--accent-primary); outline-offset: 3px; }
 
-/* Floating surfaces only: dialogs and mobile navigation. */
+/* Floating surfaces only: dialogs, right-side drawers, and mobile navigation. */
 .overlay-backdrop { position: fixed; inset: 0; z-index: 70; background: var(--overlay); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); display: flex; align-items: center; justify-content: center; padding: 20px; }
+.drawer-backdrop { background: var(--overlay); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.drawer-panel {
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: blur(26px) saturate(145%);
+  backdrop-filter: blur(26px) saturate(145%);
+  border-left: 1px solid var(--line);
+  box-shadow: -20px 0 60px rgba(0, 0, 0, 0.36);
+}
 .modal-panel {
   width: 100%; max-width: 540px; max-height: calc(100dvh - 40px); overflow-y: auto;
   background: var(--glass-strong);

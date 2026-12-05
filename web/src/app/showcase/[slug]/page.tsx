@@ -57,21 +57,27 @@ export default async function ShowcasePage({ params }: ShowcasePageProps) {
 
   const proof = [
     {
-      label: "Zero telephony",
-      title: "No phone number required",
-      body: "The prospect speaks through the browser microphone. The same grounded receptionist answers production calls.",
+      label: "Instant browser demo",
+      title: "Test live with zero setup",
+      body: "Speak directly through your browser microphone—the exact same AI receptionist answers real customer calls.",
     },
     {
-      label: "Natural interruption",
-      title: "≈150ms barge-in",
-      body: "Partial transcripts stop the agent mid-sentence, so the conversation feels like a real reception desk.",
+      label: "Natural conversation",
+      title: "Interrupt anytime",
+      body: "Customers can jump in mid-sentence just like calling a real human reception desk—no robotic pauses.",
     },
     {
-      label: "Revenue ready",
-      title: "Lead-to-call in one step",
-      body: "Name and number are captured into PostgreSQL and scored, with a callback queued for the on-call team.",
+      label: "Lead-ready dossier",
+      title: "Every detail captured cleanly",
+      body: "Scope, location, photos, and preferred site-visit times are saved straight to the contractor's private app.",
     },
   ];
+
+  // Keep displayed receptionist name aligned with the configured greeting script.
+  const greetingNameMatch = (workspace.greetingDa || workspace.greetingEn || "").match(
+    /(?:mit navn er|jeg hedder|my name is|this is)\s+([A-ZÆØÅ][a-zæøå]+)/i,
+  );
+  const displayAgentName = greetingNameMatch?.[1] ?? workspace.agentName;
 
   return (
     <div className="app-bg">
@@ -86,25 +92,24 @@ export default async function ShowcasePage({ params }: ShowcasePageProps) {
         <div className="flex items-center gap-2">
           <Pill tone={openState.isOpen ? "live" : "warn"}>
             <span className={openState.isOpen ? "dot-live" : "dot-thinking"} />
-            {openState.headline}
+            {openState.isOpen ? "Open now" : "After hours · AI active"}
           </Pill>
-          <Link href="/login" className="btn btn-ghost btn-sm">
-            Client portal
+          <Link href={`/c/${encodeURIComponent(workspace.slug)}`} className="btn btn-ghost btn-sm">
+            Client app
             <Icon name="external" className="h-3 w-3" />
           </Link>
         </div>
       </header>
 
       <main className="mx-auto w-full max-w-[1180px] px-5 pb-14">
-        <section className="pt-4 pb-7">
+        <section className="pt-3 pb-6">
           <div className="flex flex-wrap items-center gap-1.5">
             <Pill tone="accent">
-              <span className="dot-live" /> live showcase
+              <span className="dot-live" /> Live AI Receptionist
             </Pill>
-            <Pill>≈150ms barge-in</Pill>
-            <Pill>zero telephony</Pill>
-            <Pill>{activeKnowledge} grounded sources</Pill>
-            <Pill>{workspace.agentName} · {workspace.voiceModel}</Pill>
+            <Pill>24/7 Voice &amp; Chat</Pill>
+            <Pill>{activeKnowledge} company knowledge items</Pill>
+            <Pill>Receptionist: {displayAgentName}</Pill>
           </div>
           <h1 className="display mt-4 max-w-3xl text-[32px] text-[var(--text-primary)] sm:text-[44px]">
             {showcase.title}
@@ -118,7 +123,7 @@ export default async function ShowcasePage({ params }: ShowcasePageProps) {
           slug={showcase.slug}
           workspaceSlug={workspace.slug}
           workspaceName={workspace.name}
-          agentName={workspace.agentName}
+          agentName={displayAgentName}
           greetingDa={workspace.greetingDa}
           greetingEn={workspace.greetingEn}
           initialLanguage={initialLanguage}

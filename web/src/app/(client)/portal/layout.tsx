@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowLeft, Eye, Phone, PhoneOff, Settings } from 'lucide-react';
 import { redirect } from 'next/navigation';
@@ -10,6 +11,30 @@ import { Badge } from '@/components/ui/core';
 import { getServerLocale } from '@/lib/i18n/server';
 import { getDictionary } from '@/lib/i18n/locale';
 import { filterClientNavigation, isFeatureEnabled, type FeatureKey } from '@/lib/features/provisioning';
+
+export async function generateMetadata(): Promise<Metadata> {
+  try {
+    const session = await requireUser();
+    const { tenantId } = await resolvePortalTenant(session);
+    const tenant = await getTenantFacts(session.userId, tenantId);
+    if (tenant?.name) {
+      return {
+        title: {
+          default: tenant.name,
+          template: `%s · ${tenant.name}`,
+        },
+      };
+    }
+  } catch {
+    // Fallback to neutral title
+  }
+  return {
+    title: {
+      default: 'Workspace',
+      template: '%s · Workspace',
+    },
+  };
+}
 
 export default async function ClientLayout({ children }: { children: React.ReactNode }) {
   const session = await requireUser();
