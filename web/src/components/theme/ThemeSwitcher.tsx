@@ -18,7 +18,7 @@ const PALETTE_OPTIONS: ReadonlyArray<{ id: PaletteMode; label: string; swatchVar
 /**
  * Tier 2 — a real theme toggle + 4-palette studio switcher.
  */
-export function ThemeSwitcher({ className = '' }: { className?: string }) {
+export function ThemeSwitcher({ className = '', showPalettes = true }: { className?: string; showPalettes?: boolean }) {
   const { theme, cycleTheme, palette, setPalette } = useTheme();
   const reduceMotion = useReducedMotion();
   const isDark = theme === 'dark';
@@ -33,56 +33,58 @@ export function ThemeSwitcher({ className = '' }: { className?: string }) {
 
   return (
     <div className={className} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-      <div
-        role="group"
-        aria-label="Color palette"
-        style={{
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: 4,
-          minHeight: 30,
-          padding: '3px 7px',
-          border: '1px solid var(--line)',
-          borderRadius: 999,
-          background: 'var(--surface-raised)',
-        }}
-      >
-        {PALETTE_OPTIONS.map((opt) => {
-          const active = palette === opt.id;
-          return (
-            <button
-              key={opt.id}
-              type="button"
-              onClick={() => setPalette(opt.id)}
-              aria-pressed={active}
-              aria-label={`Palette: ${opt.label}`}
-              title={opt.label}
-              style={{
-                display: 'grid',
-                placeItems: 'center',
-                width: 20,
-                height: 20,
-                padding: 0,
-                borderRadius: 999,
-                border: active ? '1.5px solid var(--text)' : '1px solid transparent',
-                background: 'transparent',
-                cursor: 'pointer',
-              }}
-            >
-              <span
-                aria-hidden
+      {showPalettes ? (
+        <div
+          role="group"
+          aria-label="Color palette"
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 4,
+            minHeight: 30,
+            padding: '3px 7px',
+            border: '1px solid var(--line)',
+            borderRadius: 999,
+            background: 'var(--surface-raised)',
+          }}
+        >
+          {PALETTE_OPTIONS.map((opt) => {
+            const active = palette === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setPalette(opt.id)}
+                aria-pressed={active}
+                aria-label={`Palette: ${opt.label}`}
+                title={opt.label}
                 style={{
-                  width: 11,
-                  height: 11,
+                  display: 'grid',
+                  placeItems: 'center',
+                  width: 20,
+                  height: 20,
+                  padding: 0,
                   borderRadius: 999,
-                  background: opt.swatchVar,
-                  boxShadow: active ? '0 0 0 1px var(--bg)' : 'none',
+                  border: active ? '1.5px solid var(--text)' : '1px solid transparent',
+                  background: 'transparent',
+                  cursor: 'pointer',
                 }}
-              />
-            </button>
-          );
-        })}
-      </div>
+              >
+                <span
+                  aria-hidden
+                  style={{
+                    width: 11,
+                    height: 11,
+                    borderRadius: 999,
+                    background: opt.swatchVar,
+                    boxShadow: active ? '0 0 0 1px var(--bg)' : 'none',
+                  }}
+                />
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
 
       <button
         type="button"

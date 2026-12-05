@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useId, useMemo, useState, useTransition } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
@@ -41,7 +42,10 @@ export function CallerDirectory({ contacts, isDanish }: { contacts: ContactRow[]
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [dragOverStage, setDragOverStage] = useState<string | null>(null);
   const [moveError, setMoveError] = useState<string | null>(null);
+  const [mounted, setMounted] = useState(false);
   const [isPending, startTransition] = useTransition();
+
+  useEffect(() => { setMounted(true); }, []);
 
   const selectedContact = useMemo(
     () => (selectedId ? items.find((c) => c.id === selectedId) ?? null : null),
@@ -206,7 +210,7 @@ export function CallerDirectory({ contacts, isDanish }: { contacts: ContactRow[]
           />
         ) : viewMode === 'kanban' ? (
           <div className="overflow-x-auto p-4">
-            <div className="grid min-w-[1080px] grid-cols-7 gap-3" aria-busy={isPending}>
+            <div className="grid min-w-[1320px] grid-cols-7 gap-3" aria-busy={isPending}>
               {STAGES.map(([stageKey, daLabel, enLabel]) => {
                 const colItems = filtered.filter((c) => c.pipeline_stage === stageKey);
                 const colValue = colItems.reduce((sum, c) => sum + (c.estimated_value_dkk || 0), 0);
@@ -322,7 +326,7 @@ export function CallerDirectory({ contacts, isDanish }: { contacts: ContactRow[]
                                       e.target.value as ContactRow['pipeline_stage'],
                                     )
                                   }
-                                  className="input min-h-[48px] w-full max-w-full appearance-none truncate px-2.5 py-1 pr-7 text-[11px] text-[var(--text)]"
+                                  className="input h-12 min-h-[48px] w-full max-w-full appearance-none truncate px-2.5 py-1 pr-7 text-[11px] text-[var(--text)]"
                                 >
                                   {STAGES.map(([optKey, optDa, optEn]) => (
                                     <option key={optKey} value={optKey}>
@@ -455,7 +459,8 @@ export function CallerDirectory({ contacts, isDanish }: { contacts: ContactRow[]
         ) : null}
       </Card>
 
-      {/* Smooth right-side Lead Dossier Drawer */}
+      {/* Smooth right-side Lead Dossier Drawer — portaled to document.body so ancestor transforms never offset position:fixed */}
+      {mounted ? createPortal(
       <AnimatePresence>
         {selectedContact ? (
           <div className="fixed inset-x-0 bottom-0 top-14 z-[80] flex h-[calc(100dvh-3.5rem)] justify-end lg:top-0 lg:h-dvh" role="dialog" aria-modal="true" aria-label={selectedContact.full_name || t('Kundedetaljer', 'Lead details')}>
@@ -617,7 +622,9 @@ export function CallerDirectory({ contacts, isDanish }: { contacts: ContactRow[]
             </motion.aside>
           </div>
         ) : null}
-      </AnimatePresence>
+      </AnimatePresence>,
+      document.body,
+      ) : null}
     </>
   );
 }

@@ -104,9 +104,10 @@ export function AppShell({ nav, brandEyebrow, brandName, brandHref, footer, tool
       )}
       <p className="mb-2 px-4 text-[12px] font-medium text-[var(--muted)]">{isAgencyShell ? dict.shell.management : dict.shell.workspace}</p>
       <div className="min-h-0 flex-1 overflow-y-auto pb-6">{navigation(scope)}</div>
-      <div className="border-t border-[var(--el-line)] px-4 py-4">
+      <div className="border-t border-[var(--line)] px-4 py-4">
+        {scope === 'mobile' ? <div className="mb-3"><ThemeSwitcher /></div> : null}
         {footer ? <div className="mb-4">{footer}</div> : null}
-        {accountEmail ? <p className="mb-2 truncate text-[11px] text-[var(--el-ink-muted)]" title={accountEmail}>{accountEmail}</p> : null}
+        {accountEmail ? <p className="mb-2 truncate text-[11px] text-[var(--muted)]" title={accountEmail}>{accountEmail}</p> : null}
         <LogoutButton />
       </div>
     </>
@@ -134,7 +135,7 @@ export function AppShell({ nav, brandEyebrow, brandName, brandHref, footer, tool
             </Link>
             <div className="flex shrink-0 items-center gap-1.5">
               <LocaleSwitcher />
-              <ThemeSwitcher />
+              <ThemeSwitcher showPalettes={false} />
               <button ref={menuRef} type="button" onClick={() => setOpen(true)} aria-label={dict.shell.openNav} aria-expanded={open} className={buttonClass('secondary', 'sm', 'icon-button shrink-0')}><Menu size={18} /></button>
             </div>
           </header>

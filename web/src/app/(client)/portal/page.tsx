@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { AlertTriangle, ArrowRight, MessageSquare, Phone, Plus, Users } from 'lucide-react';
@@ -15,7 +16,20 @@ import { getServerLocale } from '@/lib/i18n/server';
 import { isFeatureEnabled } from '@/lib/features/provisioning';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'Overview' };
+
+export async function generateMetadata(): Promise<Metadata> {
+  try {
+    const session = await requireUser();
+    const { tenantId } = await resolvePortalTenant(session);
+    const tenant = await getTenantFacts(session.userId, tenantId);
+    if (tenant?.name) {
+      return { title: { absolute: `Overview · ${tenant.name}` } };
+    }
+  } catch {
+    // Fallback to neutral title
+  }
+  return { title: { absolute: 'Overview' } };
+}
 const dkk = (value: number) => value.toLocaleString('da-DK', { maximumFractionDigits: 0 });
 const STAGE_COLORS: Record<string, string> = {
   new_lead: 'var(--border-strong)', contacted: 'var(--info)', qualified: 'var(--accent-primary)',

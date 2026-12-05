@@ -10,7 +10,7 @@ import { resolveProvider } from "@/lib/ai/config";
 import { getAgencyWorkspace } from "@/lib/data";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Agency Console · Nordic Omni" };
+export const metadata = { title: "Agency Console" };
 
 const dkk = (value: number) => value.toLocaleString("da-DK", { maximumFractionDigits: 0 });
 
