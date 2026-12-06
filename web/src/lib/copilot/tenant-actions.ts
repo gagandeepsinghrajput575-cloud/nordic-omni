@@ -42,6 +42,7 @@ export interface TenantActionOutcome {
     | 'web_research'
     | 'owner_quote_builder'
     | 'owner_rate_updated'
+    | 'auto_review_toggled'
     | 'owner_preference_saved'
     | 'owner_book_list'
     | 'owner_book_forgot';
@@ -1576,6 +1577,34 @@ export async function tryHandleTenantCopilotAction(input: {
         `Vil du gemme dette i din vidensbase som "${research.suggestedKnowledgeTitle}"? Svar blot "Bekræft".`,
         `Want me to save this into your workspace knowledge base as "${research.suggestedKnowledgeTitle}" so your AI remembers it? Just reply "Confirm".`,
       )}`,
+      attachments: [],
+    };
+  }
+
+  // 3b-1. Auto-Review Mode toggle ("turn on auto review", "slå automatisk anmeldelse fra", etc.)
+  const autoReviewMatch = text.match(
+    /\b(?:turn\s+(on|off)|enable|disable|activate|deactivate|slå\s+(?:.*?\s+)?(til|fra)|aktiver|deaktiver)\b.*\b(?:auto[- ]?review|automatisk(?:e)?\s+anmeldelse(?:r)?)\b|\b(?:auto[- ]?review|automatisk(?:e)?\s+anmeldelse(?:r)?)\b.*\b(on|off|til|fra|enable|disable)\b/i,
+  );
+  if (autoReviewMatch) {
+    const enable = /\b(on|enable|activate|til|aktiver)\b/i.test(text) && !/\b(off|disable|deactivate|fra|deaktiver)\b/i.test(text);
+    await withUser(input.userId, (tx) => tx`
+      update public.tenants
+         set auto_review_enabled = ${enable},
+             updated_at = now()
+       where id = ${input.tenantId}::uuid
+    `);
+    return {
+      handled: true,
+      intent: 'auto_review_toggled',
+      replyBody: enable
+        ? t(
+            'Klart — **Auto-Review Mode er nu slået TIL**. Når en opgave markeres som afsluttet, gøres den høflige anmeldelsesinvitation klar automatisk.',
+            'Done — **Auto-Review Mode is now ON**. Whenever a job is marked completed, the polite review invitation will be triggered automatically.',
+          )
+        : t(
+            'Klart — **Auto-Review Mode er nu slået FRA**. Du bestemmer selv manuelt på kundekortet, hvornår du vil bede om en anmeldelse.',
+            'Done — **Auto-Review Mode is now OFF**. You can still send a review invitation manually from any customer page anytime.',
+          ),
       attachments: [],
     };
   }

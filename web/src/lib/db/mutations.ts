@@ -237,6 +237,7 @@ export interface TenantFactsPatch {
   activeBroadcastMessage?: string | null;
   businessHours?: Record<string, { open: string; close: string; closed: boolean }>;
   pricingCatalog?: import('@/lib/estimation').CatalogItem[];
+  autoReviewEnabled?: boolean;
 }
 
 /**
@@ -253,6 +254,8 @@ export async function updateTenantFacts(
   const broadcast = patch.activeBroadcastMessage ?? null;
   const hours = patch.businessHours ? jsonb(patch.businessHours) : null;
   const prices = patch.pricingCatalog ? jsonb(patch.pricingCatalog) : null;
+  const hasAutoReview = patch.autoReviewEnabled !== undefined;
+  const autoReview = patch.autoReviewEnabled ?? false;
 
   return withUser(userId, async (tx) => {
     const rows = await tx`
@@ -266,6 +269,10 @@ export async function updateTenantFacts(
         end,
         business_hours           = coalesce(${hours}::jsonb, business_hours),
         pricing_catalog          = coalesce(${prices}::jsonb, pricing_catalog),
+        auto_review_enabled      = case
+          when ${hasAutoReview} then ${autoReview}
+          else auto_review_enabled
+        end,
         updated_at               = now()
       where id = ${tenantId}
       returning id

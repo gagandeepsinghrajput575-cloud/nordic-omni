@@ -168,6 +168,7 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
                 customerName={contact.full_name ?? ''}
                 businessName={tenant.name}
                 reviewUrl={reviewUrl}
+                autoReviewEnabled={Boolean(tenant.auto_review_enabled)}
                 isDanish={isDanish}
               />
               <Link href={`/chat/${contact.id}`} className={buttonClass('ghost', 'sm')}>

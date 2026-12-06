@@ -9,11 +9,13 @@ export function AskReviewButton({
   customerName,
   businessName,
   reviewUrl,
+  autoReviewEnabled = false,
   isDanish,
 }: {
   customerName: string;
   businessName: string;
   reviewUrl: string | null;
+  autoReviewEnabled?: boolean;
   isDanish: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -82,6 +84,14 @@ export function AskReviewButton({
 
                 {reviewUrl ? (
                   <div className="mt-4 space-y-4">
+                    {autoReviewEnabled ? (
+                      <p className="rounded-lg border border-[var(--accent-line)] bg-[var(--accent-soft)] px-3 py-2 text-[11.5px] font-medium text-[var(--accent-primary)]">
+                        {t(
+                          'Auto-Review er slået TIL — afsluttede opgaver sender denne besked automatisk.',
+                          'Auto-Review Mode is ON — completed jobs send this automatically.',
+                        )}
+                      </p>
+                    ) : null}
                     <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-3.5 text-[12.5px] leading-relaxed text-[var(--text-secondary)]">
                       {politeMessage}
                     </div>

@@ -40,7 +40,7 @@ export default async function SettingsPage() {
       <PageHeader eyebrow={tenant.name} title={t('Manuelle indstillinger & priser', 'Manual settings & pricing')} description={t('Du kan styre det meste i AI-chatten — brug denne side, når du vil tjekke eller rette manuelt.', 'You can control most things in AI chat — use this page whenever you want to inspect or edit manually.')} />
       <div className="notice notice-info"><ShieldCheck size={17} className="mt-0.5 shrink-0 text-[var(--accent-primary)]" aria-hidden /><p className="text-[12px]">{t('Opdatér dine åbningstider, priser, prisark og meddelelser her — ændringer træder i kraft med det samme for din AI-receptionist.', 'Update your opening hours, prices, cost sheets, and notices here — changes take effect immediately for your AI receptionist.')}</p></div>
       <SettingsPanels isDanish={isDanish}
-        business={<BusinessDetailsForm isDanish={isDanish} ownerName={tenant.owner_name} ownerPhone={tenant.owner_phone} ownerEmail={tenant.owner_email} broadcast={tenant.active_broadcast_message ?? ''} />}
+        business={<BusinessDetailsForm isDanish={isDanish} ownerName={tenant.owner_name} ownerPhone={tenant.owner_phone} ownerEmail={tenant.owner_email} broadcast={tenant.active_broadcast_message ?? ''} autoReviewEnabled={Boolean(tenant.auto_review_enabled)} />}
         hours={<HoursForm isDanish={isDanish} hours={hours} />}
         pricing={<PricingForm isDanish={isDanish} rows={prices} />}
         economics={<CostLedgerPanel tenantId={tenantId} isDanish={isDanish} />}

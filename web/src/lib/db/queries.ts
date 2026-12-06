@@ -83,6 +83,7 @@ export interface TenantFacts {
   enabled_features?: string[];
   master_opt_out?: boolean;
   allowed_sender_emails?: string[];
+  auto_review_enabled?: boolean;
 }
 
 export async function getTenantFacts(userId: string, tenantId: string): Promise<TenantFacts | null> {
@@ -92,7 +93,8 @@ export async function getTenantFacts(userId: string, tenantId: string): Promise<
              default_language::text as default_language, flynumber_did,
              active_broadcast_message, business_hours, pricing_catalog,
              status, workspace_type, reception_mode, telephony_mode::text as telephony_mode,
-             enabled_features, master_opt_out, allowed_sender_emails
+             enabled_features, master_opt_out, allowed_sender_emails,
+             coalesce(auto_review_enabled, false) as auto_review_enabled
       from tenants where id = ${tenantId} limit 1
     `;
     return (rows[0] as unknown as TenantFacts) ?? null;

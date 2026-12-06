@@ -28,6 +28,8 @@ export async function saveFactsAction(
   const ownerPhone = String(formData.get('ownerPhone') ?? '').trim();
   const ownerEmail = String(formData.get('ownerEmail') ?? '').trim();
   const broadcast = formData.get('broadcast');
+  const autoReviewPresent = formData.has('autoReviewPresent');
+  const autoReviewEnabled = formData.get('autoReviewEnabled') === 'on';
 
   if (!ownerName) {
     return { ok: false, field: 'ownerName', error: 'The owner’s name is required.' };
@@ -42,6 +44,7 @@ export async function saveFactsAction(
     ownerEmail: ownerEmail || undefined,
     activeBroadcastMessage:
       broadcast === null ? undefined : String(broadcast).trim() || null,
+    autoReviewEnabled: autoReviewPresent ? autoReviewEnabled : undefined,
   });
 
   if (affected === 0) return { ok: false, error: 'Could not save these details.' };
