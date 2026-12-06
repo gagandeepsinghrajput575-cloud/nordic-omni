@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
 import { requireUser } from '@/lib/auth/guard';
 import { resolvePortalTenant } from '@/lib/auth/portal-context';
-import { getContact, getTenantFacts } from '@/lib/db/queries';
+import { getContact, getTenantFacts, listContacts } from '@/lib/db/queries';
 import { getChatState, listChatMessages } from '@/lib/db/client-chat';
 import { ClientDirectChatPanel } from '@/components/portal/ClientDirectChatPanel';
 import { PageHeader } from '@/components/ui/feedback';
@@ -38,7 +38,7 @@ export default async function PortalChatPage({
       ? await getContact(session.userId, rawContactId).catch(() => null)
       : null;
 
-  const [messages, state] = await Promise.all([
+  const [messages, state, contacts] = await Promise.all([
     listChatMessages(session.userId, tenantId, {
       contactId: activeContact?.id ?? null,
       limit: 200,
@@ -49,7 +49,14 @@ export default async function PortalChatPage({
       pausedReason: null,
       updatedAt: new Date(0).toISOString(),
     })),
+    listContacts(session.userId, tenantId, 100).catch(() => []),
   ]);
+
+  const pipelineCustomers = contacts.map((c) => ({
+    id: c.id,
+    full_name: c.full_name,
+    pipeline_stage: c.pipeline_stage,
+  }));
 
   return (
     <div className="mx-auto max-w-2xl space-y-5">
@@ -67,6 +74,7 @@ export default async function PortalChatPage({
         tenantName={tenant.name}
         contactId={activeContact?.id ?? null}
         contactName={activeContact?.full_name ?? null}
+        pipelineCustomers={pipelineCustomers}
         isDanish={isDanish}
         initialMessages={messages}
         initialState={state}

@@ -15,6 +15,7 @@ import {
   RefreshCw,
   SlidersHorizontal,
   Sparkles,
+  Tag,
   UserRound,
   Video,
   WifiOff,
@@ -23,11 +24,19 @@ import {
 import type { AgencyClientMessage, ChatState } from '@/contracts/schemas';
 import { SPRING, SPRING_SOFT, springFor } from '@/lib/motion/springs';
 
+interface PipelineCustomerOption {
+  id: string;
+  full_name: string | null;
+  pipeline_stage: string;
+}
+
 interface ClientDirectChatPanelProps {
   tenantId: string;
   tenantName: string;
   contactId?: string | null;
   contactName?: string | null;
+  pipelineCustomers?: PipelineCustomerOption[];
+  compact?: boolean;
   isDanish?: boolean;
   initialMessages: AgencyClientMessage[];
   initialState: ChatState;
@@ -120,12 +129,16 @@ export function ClientDirectChatPanel({
   tenantName,
   contactId = null,
   contactName = null,
+  pipelineCustomers = [],
+  compact = false,
   isDanish = true,
   initialMessages,
   initialState,
 }: ClientDirectChatPanelProps) {
   const reduceMotion = Boolean(useReducedMotion());
   const t = useCallback((da: string, en: string) => (isDanish ? da : en), [isDanish]);
+  const [selectedContactId, setSelectedContactId] = useState<string | null>(contactId);
+  const [selectedContactName, setSelectedContactName] = useState<string | null>(contactName);
   const [messages, setMessages] = useState<AgencyClientMessage[]>(initialMessages);
   const [state, setState] = useState<ChatState>(initialState);
   const [draft, setDraft] = useState('');
@@ -181,6 +194,7 @@ export function ClientDirectChatPanel({
       setDraft('');
 
       try {
+        const contactId = selectedContactId;
         const response = await fetch('/api/portal/chat', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -218,7 +232,7 @@ export function ClientDirectChatPanel({
         setThinking(false);
       }
     },
-    [pending, uploading, tenantId, contactId, t],
+    [pending, uploading, tenantId, selectedContactId, t],
   );
 
   const send = useCallback(() => sendMessageText(draft), [draft, sendMessageText]);
@@ -241,7 +255,7 @@ export function ClientDirectChatPanel({
 
       const formData = new FormData();
       formData.append('tenantId', tenantId);
-      if (contactId) formData.append('contactId', contactId);
+      if (selectedContactId) formData.append('contactId', selectedContactId);
       if (draft.trim()) formData.append('note', draft.trim());
 
       Array.from(fileList)
@@ -277,7 +291,7 @@ export function ClientDirectChatPanel({
         setThinking(false);
       }
     },
-    [pending, uploading, tenantId, contactId, draft, t],
+    [pending, uploading, tenantId, selectedContactId, draft, t],
   );
 
   const canSend = !pending && !uploading && draft.trim().length > 0;
@@ -285,7 +299,9 @@ export function ClientDirectChatPanel({
   return (
     <section
       data-guide="ai-assistant"
-      className="flex min-h-[66vh] flex-col overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--panel)] shadow-sm"
+      className={`flex flex-col overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--panel)] shadow-sm ${
+        compact ? 'h-[470px]' : 'min-h-[66vh]'
+      }`}
       aria-label={t(`Samtale med ${tenantName}`, `Chat with ${tenantName}`)}
     >
       {/* Header with animated orbital core */}
@@ -319,35 +335,64 @@ export function ClientDirectChatPanel({
         </span>
       </header>
 
-      {/* Active customer banner when opened via Build quote */}
-      <AnimatePresence initial={false}>
-        {contactId ? (
-          <motion.div
-            initial={reduceMotion ? false : { opacity: 0, y: -6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={reduceMotion ? undefined : { opacity: 0, y: -6 }}
-            transition={springFor(reduceMotion, SPRING_SOFT)}
-            className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--accent-soft)] px-4 py-2 text-[12px]"
-          >
-            <div className="flex min-w-0 items-center gap-2">
-              <span className="text-[var(--text-muted)]">{t('Tilbud til:', 'Quoting for:')}</span>
-              <Link
-                href={`/portal/leads/${contactId}`}
-                className="truncate font-semibold text-[var(--text)] hover:underline"
+      {/* Customer tag bar (auto-linked from profile or picked from pipeline) */}
+      {(selectedContactId || pipelineCustomers.length > 0) ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--surface-raised)]/70 px-4 py-2 text-[12px]">
+          <div className="flex min-w-0 items-center gap-2">
+            <Tag size={13} className="shrink-0 text-[var(--accent-primary)]" aria-hidden />
+            {selectedContactId ? (
+              <div className="flex min-w-0 items-center gap-1.5">
+                <span className="text-[var(--text-muted)]">{t('Kunde:', 'Customer:')}</span>
+                <Link
+                  href={`/portal/leads/${selectedContactId}`}
+                  className="truncate font-semibold text-[var(--text)] hover:underline"
+                >
+                  {selectedContactName || t('Valgt kunde', 'Selected customer')}
+                </Link>
+              </div>
+            ) : (
+              <span className="text-[var(--text-muted)]">
+                {t('Tag en kunde:', 'Tag customer:')}
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-1.5">
+            {pipelineCustomers.length > 0 ? (
+              <select
+                aria-label={t('Vælg kunde fra pipeline', 'Select customer from pipeline')}
+                value={selectedContactId ?? ''}
+                onChange={(e) => {
+                  const nextId = e.target.value || null;
+                  const match = pipelineCustomers.find((c) => c.id === nextId);
+                  setSelectedContactId(nextId);
+                  setSelectedContactName(match?.full_name ?? null);
+                }}
+                className="h-7 max-w-[180px] rounded-lg border border-[var(--border-subtle)] bg-[var(--panel)] px-2 text-[11.5px] text-[var(--text)] outline-none focus:border-[var(--accent-primary)]"
               >
-                {contactName || t('Valgt kunde', 'Selected customer')}
-              </Link>
-            </div>
-            <Link
-              href="/portal/chat"
-              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-[var(--panel)] hover:text-[var(--text)]"
-              aria-label={t('Fjern valgt kunde', 'Clear selected customer')}
-            >
-              <X size={13} />
-            </Link>
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
+                <option value="">{t('Ingen kunde valgt', 'No customer tagged')}</option>
+                {pipelineCustomers.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.full_name || t('Unavngivet kunde', 'Unnamed')}
+                  </option>
+                ))}
+              </select>
+            ) : null}
+            {selectedContactId && !compact ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedContactId(null);
+                  setSelectedContactName(null);
+                }}
+                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-[var(--panel)] hover:text-[var(--text)]"
+                aria-label={t('Fjern valgt kunde', 'Clear selected customer')}
+              >
+                <X size={13} />
+              </button>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
 
       {/* Message stream */}
       <div className="flex-1 space-y-3.5 overflow-y-auto px-4 py-5">
@@ -365,15 +410,15 @@ export function ClientDirectChatPanel({
               reduceMotion={reduceMotion}
             />
             <p className="mt-4 text-[15px] font-semibold tracking-[-0.01em] text-[var(--text)]">
-              {contactId
-                ? t(`Klar til tilbud for ${contactName || 'kunden'}`, `Ready to quote ${contactName || 'this customer'}`)
+              {selectedContactId
+                ? t(`Klar for ${selectedContactName || 'kunden'}`, `Ready for ${selectedContactName || 'this customer'}`)
                 : t('Hvad skal vi ordne i dag?', 'What can I help you with today?')}
             </p>
             <p className="mt-1.5 text-[12.5px] leading-relaxed text-[var(--text-muted)]">
-              {contactId
+              {selectedContactId
                 ? t(
-                    'Skriv dine mål (f.eks. 12 m² badeværelse eller 45 m² tag), så regner jeg pris og materialer ud.',
-                    'Type your measurements (e.g. 12 m² bathroom or 45 m² roof) and I will calculate the full quote.',
+                    'Skriv dine mål (f.eks. 12 m² badeværelse), eller bed assistenten sende eller skrive noget til kunden.',
+                    'Type measurements (e.g. 12 m² bathroom) or ask your assistant to draft or handle something for this customer.',
                   )
                 : t(
                     'Få dagens to-do liste fra din pipeline, lav et tilbud på mål, eller opdater dine priser og regler.',
@@ -616,10 +661,10 @@ export function ClientDirectChatPanel({
             disabled={pending || uploading}
             onClick={() =>
               setDraft(
-                contactId
+                selectedContactId
                   ? t(
-                      `Lav tilbud til ${contactName || 'kunden'}: `,
-                      `Build quote for ${contactName || 'customer'}: `,
+                      `Lav tilbud til ${selectedContactName || 'kunden'}: `,
+                      `Build quote for ${selectedContactName || 'customer'}: `,
                     )
                   : t('Lav tilbud til ', 'Create a quote for '),
               )
@@ -678,10 +723,10 @@ export function ClientDirectChatPanel({
             onChange={(event) => setDraft(event.target.value)}
             rows={1}
             placeholder={
-              contactId
+              selectedContactId
                 ? t(
-                    `Skriv mål for ${contactName || 'kunden'} (f.eks. 45 m² tagrens)…`,
-                    `Enter measurements for ${contactName || 'customer'} (e.g. 45 m² roof)…`,
+                    `Skriv til AI om ${selectedContactName || 'kunden'}…`,
+                    `Message AI about ${selectedContactName || 'customer'}…`,
                   )
                 : t('Skriv til din assistent eller opdater priser…', 'Ask your assistant or update prices…')
             }

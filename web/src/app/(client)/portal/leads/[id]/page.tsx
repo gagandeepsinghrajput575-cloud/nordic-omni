@@ -33,7 +33,9 @@ import { CallRecording } from '@/components/call/CallRecording';
 import { signMediaUploadToken } from '@/lib/media/tokens';
 import { signReviewToken } from '@/lib/review/tokens';
 import { signFormalOfferToken } from '@/lib/quotes/offer-tokens';
+import { getChatState, listChatMessages } from '@/lib/db/client-chat';
 import { AskReviewButton } from '@/components/portal/AskReviewButton';
+import { CustomerAiWidgetButton } from '@/components/portal/CustomerAiWidgetButton';
 import { LeadDetailForm } from './LeadDetailForm';
 import { getServerLocale } from '@/lib/i18n/server';
 import { isFeatureEnabled } from '@/lib/features/provisioning';
@@ -65,6 +67,8 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
     contractorQuotes,
     overrunAlerts,
     serviceJobs,
+    widgetMessages,
+    widgetChatState,
   ] = await Promise.all([
     listMessages(session.userId, contact.id),
     listCallsForContact(session.userId, contact.id),
@@ -74,6 +78,13 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
     listContractorQuotes(session.userId, contact.id),
     listQuoteOverrunAlerts(session.userId, contact.id),
     listServiceJobs(session.userId, contact.id),
+    listChatMessages(session.userId, tenantId, { contactId: contact.id, limit: 50 }).catch(() => []),
+    getChatState(session.userId, tenantId).catch(() => ({
+      tenantId,
+      aiEnabled: true,
+      pausedReason: null,
+      updatedAt: new Date(0).toISOString(),
+    })),
   ]);
 
   const locale = await getServerLocale(tenant.default_language === 'da-DK' ? 'da' : 'en');
@@ -161,6 +172,15 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
                   {contact.email}
                 </a>
               ) : null}
+              <CustomerAiWidgetButton
+                tenantId={tenant.id}
+                tenantName={tenant.name}
+                contactId={contact.id}
+                contactName={contact.full_name ?? t('Kunde', 'Customer')}
+                isDanish={isDanish}
+                initialMessages={widgetMessages}
+                initialState={widgetChatState}
+              />
               <Link href={`/portal/chat?contactId=${contact.id}`} className={buttonClass('primary', 'sm')}>
                 {t('Byg tilbud', 'Build quote')}
               </Link>
