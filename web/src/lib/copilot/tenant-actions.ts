@@ -1656,7 +1656,7 @@ export async function tryHandleTenantCopilotAction(input: {
 
         await tx`
           update public.tenants
-             set pricing_catalog = ${JSON.stringify(nextCatalog)}::jsonb,
+             set pricing_catalog = ${tx.json(nextCatalog)},
                  updated_at = now()
            where id = ${input.tenantId}::uuid
         `;
