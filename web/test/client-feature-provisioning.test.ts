@@ -42,8 +42,6 @@ test('feature provisioning: isFeatureEnabled strictly gates on enabled_features 
   assert.equal(isFeatureEnabled(tenant, 'chatbot'), true);
   assert.equal(isFeatureEnabled(tenant, 'ai_caller'), false);
   assert.equal(isFeatureEnabled(tenant, 'leads_crm'), false);
-  assert.equal(isFeatureEnabled(tenant, 'meta_ads'), false);
-  assert.equal(isFeatureEnabled(tenant, 'ai_seo'), false);
 });
 
 test('feature provisioning: filterClientNavigation hides disabled features completely from client navigation', () => {

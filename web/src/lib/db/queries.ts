@@ -55,6 +55,7 @@ export async function listTenants(userId: string): Promise<TenantSummary[]> {
         where status <> 'resolved' and urgency >= 4
         group by tenant_id
       ) e on e.tenant_id = t.id
+      where t.slug !~ '^test-[ab]-[0-9a-f]{8}$'
       order by t.name
     `;
     return rows as unknown as TenantSummary[];

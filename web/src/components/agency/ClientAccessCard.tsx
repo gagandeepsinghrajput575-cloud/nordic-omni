@@ -95,7 +95,6 @@ export function ClientAccessCard({
             </a>
             <Link
               href={`/showcase/${tenantSlug}`}
-              target="_blank"
               className={buttonClass('ghost', 'sm')}
             >
               <ExternalLink size={13} />

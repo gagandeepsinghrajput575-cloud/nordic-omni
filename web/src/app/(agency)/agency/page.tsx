@@ -78,7 +78,6 @@ export default async function AgencyDashboardPage() {
                 <div className="flex flex-wrap items-center gap-2">
                   <Link
                     href={`/showcase/${tenant.slug}`}
-                    target="_blank"
                     className={buttonClass('ghost', 'sm')}
                   >
                     Showcase

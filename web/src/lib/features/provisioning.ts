@@ -9,8 +9,6 @@ export type FeatureKey =
   | 'antigravity'
   | 'ai_caller'
   | 'leads_crm'
-  | 'meta_ads'
-  | 'ai_seo'
   | 'settings';
 
 export interface FeatureDefinition {
@@ -54,22 +52,6 @@ export const ALL_FEATURES: FeatureDefinition[] = [
     description: 'Lead stages, estimated caller value, and escalation tracking',
     descriptionDa: 'Lead-stadier, anslået kundeværdi og opfølgningssager',
     defaultEnabled: true,
-  },
-  {
-    key: 'meta_ads',
-    label: 'Meta Ads Manager',
-    labelDa: 'Meta Annoncestyring',
-    description: 'Automated ad set creation, copy generation, and budget guardrails',
-    descriptionDa: 'Automatiseret oprettelse af annoncesæt, tekster og budgetgrænser',
-    defaultEnabled: false,
-  },
-  {
-    key: 'ai_seo',
-    label: 'AI SEO & GEO Plugin',
-    labelDa: 'AI SEO & GEO Plugin',
-    description: 'Generative Engine Optimization for Perplexity, ChatGPT, and AI Search citation',
-    descriptionDa: 'Generative Engine Optimization til synlighed i Perplexity, ChatGPT og AI-søgning',
-    defaultEnabled: false,
   },
   {
     key: 'settings',

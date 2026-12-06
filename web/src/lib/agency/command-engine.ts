@@ -71,10 +71,6 @@ const FEATURE_ALIASES: Record<string, string> = {
   copilot: 'antigravity',
   antigravity: 'antigravity',
   settings: 'settings',
-  meta: 'meta_ads',
-  meta_ads: 'meta_ads',
-  seo: 'ai_seo',
-  ai_seo: 'ai_seo',
   calendar: 'calendar',
 };
 
