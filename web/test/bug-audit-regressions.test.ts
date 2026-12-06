@@ -594,7 +594,6 @@ test('Zen Mode regressions: 11 bug fixes, Acid Volt & Signal Vermilion themes, a
   assert.match(read('src/lib/ai/inference.ts'), /The model returned malformed JSON/);
   assert.match(read('src/app/api/recordings/[callId]/route.ts'), /export const dynamic = 'force-dynamic'/);
   assert.match(read('src/app/(client)/portal/escalation-actions.ts'), /UUID_RE\.test\(escalationId\)/);
-  assert.match(read('src/app/(client)/portal/ai-actions.ts'), /hourNum > 23/);
   assert.match(read('../agent-worker/services/dawa.py'), /async def async_lookup_danish_address_dawa/);
 
   const cmdEngine = read('src/lib/agency/command-engine.ts');
@@ -946,7 +945,6 @@ test('Zen Mode Client App vs Agency Console separation regressions (VAL-SEP-001.
   // All portal server actions & scope delegate to resolvePortalTenant
   assert.match(read('src/lib/actions/scope.ts'), /resolvePortalTenant/);
   assert.match(read('src/app/(client)/portal/escalation-actions.ts'), /resolvePortalTenant/);
-  assert.match(read('src/app/(client)/portal/ai-actions.ts'), /resolvePortalTenant/);
 });
 
 test('Tier 1 PWA, 1-tap Magic Link, AI-first 1-time confirmation, Offline Queue & 48px Call UX regressions', () => {

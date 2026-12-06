@@ -12,7 +12,6 @@ const motion = read('src/lib/motion/springs.ts');
 const motionUi = read('src/components/ui/motion.tsx');
 const shell = read('src/components/shell/AppShell.tsx');
 const switcher = read('src/components/theme/ThemeSwitcher.tsx');
-const copilot = read('src/components/portal/AiCopilotBar.tsx');
 const clientChat = read('src/components/portal/ClientDirectChatPanel.tsx');
 const agencyChat = read('src/components/agency/AgencyClientChatPanel.tsx');
 
@@ -245,25 +244,6 @@ test('the magnetic hover is pointer-only and disabled for reduced motion', () =>
 // 5. The four-tier hierarchy
 // -----------------------------------------------------------------------------
 
-test('tier 1 — the co-pilot is an AI surface with a live state, not a passive card', () => {
-  // It presents itself as an instrument panel and reports a real working state.
-  assert.match(copilot, /studio-panel/);
-  assert.match(copilot, /EqualizerBadge/);
-  assert.match(copilot, /aria-busy=\{busy\}/);
-  // Keyboard access to the command line.
-  assert.match(copilot, /event\.key\.toLowerCase\(\) === 'k'/);
-  assert.match(copilot, /metaKey \|\| event\.ctrlKey/);
-  // The listener is removed on unmount.
-  assert.match(copilot, /removeEventListener\('keydown', onKey\)/);
-});
-
-test('tier 1 — the co-pilot still never executes an ungrounded change', () => {
-  // It may only act through the server action, never by writing directly.
-  assert.match(copilot, /executeClientAiCommand\(prompt\)/);
-  assert.doesNotMatch(copilot, /fetch\(/);
-  assert.doesNotMatch(copilot, /price|pris/i, 'pricing must never be mutated client-side');
-});
-
 test('tier 2 — search and tabs are first-class controls', () => {
   const directory = read('src/components/portal/CallerDirectory.tsx');
   // The search field ignites on focus and its results are announced.
@@ -329,7 +309,6 @@ test('the new modules carry no loose any or type suppressions', () => {
     ['springs.ts', motion],
     ['motion.tsx', motionUi],
     ['ThemeSwitcher.tsx', switcher],
-    ['AiCopilotBar.tsx', copilot],
     ['ClientDirectChatPanel.tsx', clientChat],
     ['AgencyClientChatPanel.tsx', agencyChat],
     ['theme-script.ts', themeScript],
