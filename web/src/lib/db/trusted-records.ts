@@ -1087,13 +1087,16 @@ export async function recordPortalCopilotReply(
   attachments: postgres.JSONValue[], metadata: postgres.JSONValue,
 ) {
   const [row] = await adminSql`
-    with reply as (
+    with _cfg as (
+      select set_config('app.is_agency', 'true', true)
+    ), reply as (
       insert into public.agency_client_messages
         (tenant_id, contact_id, sender_role, sender_ref, channel, kind, body, attachments, metadata)
       select m.tenant_id, m.contact_id, 'ai_copilot', null, 'web_chat', 'message',
              ${body}, ${jsonb(attachments)}, ${jsonb(metadata)}
         from public.agency_client_messages m
         left join public.agency_client_chat_state s on s.tenant_id = m.tenant_id
+       cross join _cfg
        where m.id = ${messageId} and m.sender_role = 'client' and m.sender_ref = ${userId}
          and coalesce(s.ai_enabled, true)
       returning *
