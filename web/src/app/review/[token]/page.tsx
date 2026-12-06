@@ -104,10 +104,23 @@ export default function NeutralReviewPage({
         }),
       });
 
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Fejl ved indsendelse');
+      const data = (await res.json()) as NeutralSubmitResult;
+      if (!res.ok) throw new Error((data as unknown as { error?: string }).error || 'Fejl ved indsendelse');
+
+      if (feedback.trim()) {
+        try {
+          await navigator.clipboard.writeText(feedback.trim());
+          setCopiedForGoogle(true);
+        } catch {
+          setCopiedForGoogle(false);
+        }
+      }
 
       setResult(data);
+
+      if (data.googleUrl) {
+        window.open(data.googleUrl, '_blank', 'noopener,noreferrer');
+      }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Kunne ikke indsende anmeldelse');
     } finally {
@@ -182,9 +195,13 @@ export default function NeutralReviewPage({
         <div className="max-w-lg w-full bg-slate-900 border border-slate-800 rounded-3xl p-8 text-center shadow-2xl space-y-5">
           <CheckCircle2 className="w-14 h-14 text-emerald-400 mx-auto" />
           <div>
-            <h1 className="text-2xl font-bold mb-2">Tak for din tilbagemelding</h1>
+            <h1 className="text-2xl font-bold mb-2">
+              {result.googleUrl ? 'Tak! Sender dig videre til Google…' : 'Tak for din ærlige anmeldelse'}
+            </h1>
             <p className="text-slate-300 text-sm leading-relaxed">
-              {result.message}
+              {result.googleUrl && copiedForGoogle
+                ? 'Din tekst er allerede kopieret! På Google skal du bare vælge stjerner og trykke Indsæt.'
+                : result.message}
             </p>
           </div>
 
@@ -271,10 +288,10 @@ export default function NeutralReviewPage({
             <Star className="w-7 h-7 fill-amber-400" />
           </div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-100">
-            Tusind tak for samarbejdet med {info.businessName}
+            Hvordan var vores arbejde &amp; kommunikation?
           </h1>
-          <p className="text-sm text-slate-400 mt-2 leading-relaxed">
-            {info.customerName ? `Hej ${info.customerName} — ` : ''}vi håber, du er rigtig glad for resultatet på {info.jobTitle}. Hvis du har et kort øjeblik, vil vi sætte stor pris på din ærlige tilbagemelding.
+          <p className="text-sm text-slate-300 mt-2 leading-relaxed">
+            {info.customerName ? `Hej ${info.customerName} — ` : ''}tusind tak fordi du valgte {info.businessName} til {info.jobTitle}. Vi vil sætte kæmpe pris på en ærlig anmeldelse: var arbejdet i orden, og var vores kommunikation på plads?
           </p>
         </div>
 

@@ -23,6 +23,7 @@ import {
   listMessages,
   listProjectEstimates,
   listQuoteOverrunAlerts,
+  listServiceJobs,
 } from '@/lib/db/queries';
 import { Badge, Card, CardHeader, StagePill } from '@/components/ui/core';
 import { Avatar, EmptyState, PageHeader, ScoreBar, SectionTitle } from '@/components/ui/feedback';
@@ -30,7 +31,9 @@ import { buttonClass } from '@/components/ui/form';
 import { CallPanel } from '@/components/call/CallPanel';
 import { CallRecording } from '@/components/call/CallRecording';
 import { signMediaUploadToken } from '@/lib/media/tokens';
+import { signReviewToken } from '@/lib/review/tokens';
 import { signFormalOfferToken } from '@/lib/quotes/offer-tokens';
+import { AskReviewButton } from '@/components/portal/AskReviewButton';
 import { LeadDetailForm } from './LeadDetailForm';
 import { getServerLocale } from '@/lib/i18n/server';
 import { isFeatureEnabled } from '@/lib/features/provisioning';
@@ -61,6 +64,7 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
     mediaItems,
     contractorQuotes,
     overrunAlerts,
+    serviceJobs,
   ] = await Promise.all([
     listMessages(session.userId, contact.id),
     listCallsForContact(session.userId, contact.id),
@@ -69,6 +73,7 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
     listContactMedia(session.userId, contact.id),
     listContractorQuotes(session.userId, contact.id),
     listQuoteOverrunAlerts(session.userId, contact.id),
+    listServiceJobs(session.userId, contact.id),
   ]);
 
   const locale = await getServerLocale(tenant.default_language === 'da-DK' ? 'da' : 'en');
@@ -83,6 +88,11 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
     });
 
   const appOrigin = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
+  const completedJob = serviceJobs.find((job) => job.status === 'completed' && Boolean(job.completed_at)) ?? null;
+  const reviewToken = completedJob
+    ? signReviewToken(tenant.id, contact.id, 30 * 24 * 3600, { jobId: completedJob.id })
+    : null;
+  const reviewUrl = reviewToken ? `${appOrigin}/review/${reviewToken}` : null;
   const mediaToken = signMediaUploadToken(tenant.id, contact.id);
   const mediaUploadUrl = `${appOrigin}/media/upload?token=${mediaToken}`;
 
@@ -154,6 +164,12 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
               <Link href={`/portal/chat?contactId=${contact.id}`} className={buttonClass('primary', 'sm')}>
                 {t('Byg tilbud', 'Build quote')}
               </Link>
+              <AskReviewButton
+                customerName={contact.full_name ?? ''}
+                businessName={tenant.name}
+                reviewUrl={reviewUrl}
+                isDanish={isDanish}
+              />
               <Link href={`/chat/${contact.id}`} className={buttonClass('ghost', 'sm')}>
                 <MessageSquare size={13} />
                 {t('Åbn chatside', 'Open chat page')}
