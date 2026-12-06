@@ -1,244 +1,122 @@
-import Link from "next/link";
-import { AlertTriangle, ArrowRight, Building2, ExternalLink, Plus, PhoneCall, Radio } from "lucide-react";
-import { requireAgency } from "@/lib/auth/guard";
-import { listTenants } from "@/lib/db/queries";
-import { Waveform } from "@/components/audio/Waveform";
-import { AgencyCommandCenter } from "@/components/agency/AgencyCommandCenter";
-import { Pill, Stat } from "@/components/ui/primitives";
-import { buttonClass } from "@/components/ui/form";
-import { resolveProvider } from "@/lib/ai/config";
-import { getAgencyWorkspace } from "@/lib/data";
+import Link from 'next/link';
+import { ArrowRight, Building2, ExternalLink, Plus } from 'lucide-react';
+import { requireAgency } from '@/lib/auth/guard';
+import { listTenants } from '@/lib/db/queries';
+import { DemoMakerPanel } from '@/components/agency/DemoMakerPanel';
+import { PreviewPortalButton } from '@/components/agency/PreviewPortalButton';
+import { Pill } from '@/components/ui/primitives';
+import { buttonClass } from '@/components/ui/form';
 
-export const dynamic = "force-dynamic";
-export const metadata = { title: "Agency Console" };
+export const dynamic = 'force-dynamic';
+export const metadata = { title: 'Clients & Demo Maker' };
 
-const dkk = (value: number) => value.toLocaleString("da-DK", { maximumFractionDigits: 0 });
-
-export default async function AgencyPortfolioPage() {
+export default async function AgencyDashboardPage() {
   const session = await requireAgency();
-  const [tenants, agencyWorkspace] = await Promise.all([
-    listTenants(session.userId),
-    getAgencyWorkspace().catch(() => null),
-  ]);
-
-  const totalPipeline = tenants.reduce((sum, tenant) => sum + tenant.pipeline_dkk, 0);
-  const totalContacts = tenants.reduce((sum, tenant) => sum + tenant.contact_count, 0);
-  const totalCalls = tenants.reduce((sum, tenant) => sum + tenant.call_count, 0);
-  const totalDire = tenants.reduce((sum, tenant) => sum + tenant.open_dire, 0);
-
-  const provider = agencyWorkspace
-    ? resolveProvider(agencyWorkspace)
-    : { configured: false, label: "local brain", source: "none" };
+  const tenants = await listTenants(session.userId);
 
   return (
-    <div className="space-y-7">
-      {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
+    <div className="space-y-6">
+      {/* Clean Header */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <p className="text-[12px] font-medium text-[var(--muted)]">
-            Agency console
-          </p>
-          <h1 className="display mt-1 text-[28px] font-medium tracking-[-0.025em] text-[var(--text-primary)] sm:text-[32px]">
-            Portfolio & Voice Operations
+          <h1 className="display text-[26px] font-medium tracking-[-0.025em] text-[var(--text-primary)] sm:text-[30px]">
+            Clients &amp; Demo Maker
           </h1>
-          <p className="mt-1 max-w-xl text-[13px] leading-relaxed text-[var(--text-secondary)]">
-            Client workspaces, voice receptionists and live partner showcases across Denmark
+          <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
+            {tenants.length} active {tenants.length === 1 ? 'client' : 'clients'} · paste prospect websites below to spin up ready-to-pitch demos
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Pill tone={provider.configured ? "live" : "warn"}>
-            <span className={provider.configured ? "dot-live" : "dot-thinking"} />
-            {provider.configured ? provider.label : "Local Grounded Brain"}
-          </Pill>
-          <Link href="/agency/clients/new" className={buttonClass("primary", "sm")}>
-            <Plus size={15} />
-            New Client Workspace
-          </Link>
-        </div>
+        <Link href="/agency/clients/new" className={buttonClass('ghost', 'sm')}>
+          <Plus size={15} />
+          Manual New Client
+        </Link>
       </div>
 
-      {/* Personal Agency AI Command Center (Zero-Click Control) */}
-      <AgencyCommandCenter mode="inline" defaultSlug={tenants[0]?.slug} />
+      {/* Swarm-Powered Demo Maker */}
+      <DemoMakerPanel />
 
-      {/* Emergency Alert Banner if any open critical issues */}
-      {totalDire > 0 ? (
-        <div className="notice notice-danger flex items-center justify-between rounded-xl border border-[var(--wash-4)] bg-[var(--wash-2)] p-4 text-[13px]">
-          <div className="flex items-center gap-3">
-            <AlertTriangle size={18} className="text-[var(--danger)] shrink-0" aria-hidden />
-            <span className="font-medium text-[var(--text-primary)]">
-              {totalDire} open {totalDire === 1 ? "emergency escalation requires" : "emergencies require"} immediate operator attention.
-            </span>
-          </div>
-          <Link href="/agency/clients" className={buttonClass("ghost", "sm", "text-[var(--danger)]")}>
-            Review cases <ArrowRight size={14} />
-          </Link>
-        </div>
-      ) : null}
-
-      {/* Hero Executive Statistics Grid */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat
-          label="Total Managed Pipeline"
-          value={`${dkk(totalPipeline)} DKK`}
-          tone="accent"
-          hint="Grounded estimate quotes across all clients"
-        />
-        <Stat
-          label="Active Workspaces"
-          value={`${tenants.filter((t) => t.status === "active").length} / ${tenants.length}`}
-          hint="Accepting calls & client sign-ins"
-        />
-        <Stat
-          label="Combined Call Volume"
-          value={`${totalCalls} calls`}
-          hint={`${totalContacts} callers managed`}
-        />
-        <Stat
-          label="Urgent Escalations"
-          value={totalDire}
-          tone={totalDire > 0 ? "warn" : "default"}
-          hint="Cases with urgency 4–5"
-        />
-      </div>
-
-      {/* Client Workspaces Section */}
-      <section className="space-y-4">
+      {/* Current Clients */}
+      <section className="space-y-3">
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <span className="dot-live" />
-            <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-[var(--text-primary)]">
-              Active Client Workspaces ({tenants.length})
-            </h2>
-          </div>
-          <Link href="/agency/clients" className="text-[12px] font-medium text-[var(--accent-secondary)] hover:underline flex items-center gap-1">
-            Manage all clients <ArrowRight size={13} />
+          <h2 className="text-[14px] font-medium text-[var(--text-primary)]">
+            Current Clients ({tenants.length})
+          </h2>
+          <Link
+            href="/agency/clients"
+            className="flex items-center gap-1 text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+          >
+            All clients <ArrowRight size={13} />
           </Link>
         </div>
 
         {tenants.length === 0 ? (
           <div className="card p-8 text-center">
             <Building2 size={24} className="mx-auto text-[var(--text-muted)]" />
-            <p className="mt-3 text-[14px] font-medium text-[var(--text-primary)]">Ready for your first client</p>
-            <p className="mt-1 text-[12px] text-[var(--text-secondary)]">
-              Create a workspace with an AI receptionist, custom knowledge base, and zero-telephony showcase in minutes.
+            <p className="mt-3 text-[14px] font-medium text-[var(--text-primary)]">
+              No clients yet
             </p>
-            <Link href="/agency/clients/new" className={`${buttonClass("primary", "sm")} mt-4 inline-flex`}>
-              <Plus size={14} /> Create a client
-            </Link>
+            <p className="mt-1 text-[12px] text-[var(--text-secondary)]">
+              Paste a website in Demo Maker above or add a client manually.
+            </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
             {tenants.map((tenant) => (
               <div
                 key={tenant.id}
-                className="card card-interactive group flex flex-col justify-between overflow-hidden border border-[var(--line)] bg-[var(--panel)] p-5 transition-colors hover:border-[var(--border-control)]"
+                className="card flex flex-col justify-between gap-4 border border-[var(--line)] bg-[var(--panel)] p-4 transition-colors hover:border-[var(--border-control)]"
               >
-                <div>
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <h3 className="truncate text-[16px] font-medium text-[var(--text-primary)]">
-                          {tenant.name}
-                        </h3>
-                        <Pill tone={tenant.status === "active" ? "live" : "warn"}>
-                          {tenant.status}
-                        </Pill>
-                      </div>
-                      <p className="mt-1 font-mono text-[12px] text-[var(--muted)]">
-                        /{tenant.slug} · {tenant.default_language === "da-DK" || tenant.default_language === "da" ? "Dansk (da-DK)" : "English (en-GB)"}
-                      </p>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <h3 className="truncate text-[15px] font-medium text-[var(--text-primary)]">
+                        {tenant.name}
+                      </h3>
+                      <Pill tone={tenant.status === 'active' ? 'live' : 'warn'}>
+                        {tenant.status}
+                      </Pill>
                     </div>
+                    <p className="mt-0.5 font-mono text-[12px] text-[var(--muted)]">
+                      /{tenant.slug} · {tenant.default_language.startsWith('da') ? 'Dansk' : 'English'}
+                      {tenant.flynumber_did ? ` · ${tenant.flynumber_did}` : ''}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-4 text-right font-mono text-[12px]">
+                    <div>
+                      <span className="block text-[10px] text-[var(--text-muted)]">Leads</span>
+                      <span className="font-semibold text-[var(--text-primary)]">{tenant.contact_count}</span>
+                    </div>
+                    <div>
+                      <span className="block text-[10px] text-[var(--text-muted)]">Calls</span>
+                      <span className="font-semibold text-[var(--text-primary)]">{tenant.call_count}</span>
+                    </div>
+                  </div>
+                </div>
 
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-3">
+                  <div className="flex flex-wrap items-center gap-2">
                     <Link
                       href={`/showcase/${tenant.slug}`}
                       target="_blank"
-                      className="btn btn-ghost btn-sm text-[12px]"
-                      title="Launch Web Voice Partner Showcase"
+                      className={buttonClass('ghost', 'sm')}
                     >
                       Showcase
                       <ExternalLink size={13} strokeWidth={1.5} />
                     </Link>
-                  </div>
-
-                  {/* Audio Telemetry & Phone Indicator */}
-                  <div className="mt-4 flex items-center gap-2 border-t border-[var(--line)] pt-3 text-[12px] text-[var(--text-secondary)]">
-                    <Radio size={14} strokeWidth={1.5} className="text-[var(--muted)]" />
-                    <span className="font-mono text-[11px]">
-                      {tenant.flynumber_did ? tenant.flynumber_did : "WebRTC Browser Voice only"}
-                    </span>
-                    <span className="ml-auto text-[11px] font-mono text-[var(--text-muted)]">
-                      {tenant.reception_mode === "human_forward"
-                        ? "Human forward"
-                        : tenant.reception_mode === "hybrid"
-                        ? "Hybrid reception"
-                        : "Autonomous AI"}
-                    </span>
-                  </div>
-
-                  {/* Metrics Snapshot */}
-                  <dl className="mt-4 grid grid-cols-3 gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-3">
-                    <div>
-                      <dt className="text-[11px] text-[var(--text-muted)]">Callers</dt>
-                      <dd className="mt-1 font-mono text-[17px] font-semibold text-[var(--text-primary)]">
-                        {tenant.contact_count}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-[11px] text-[var(--text-muted)]">Pipeline</dt>
-                      <dd className="mt-1 font-mono text-[17px] font-semibold text-[var(--text-primary)]">
-                        {dkk(tenant.pipeline_dkk)} <span className="text-[11px] text-[var(--text-muted)]">DKK</span>
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-[11px] text-[var(--text-muted)]">Calls</dt>
-                      <dd className="mt-1 font-mono text-[17px] font-semibold text-[var(--text-primary)]">
-                        {tenant.call_count}
-                      </dd>
-                    </div>
-                  </dl>
-                </div>
-
-                {/* Footer Link & Emergency status */}
-                <div className="mt-5 flex items-center justify-between border-t border-[var(--border-subtle)] pt-3">
-                  <div>
-                    {tenant.open_dire > 0 ? (
-                      <span className="flex items-center gap-1.5 text-[12px] font-medium text-[var(--danger)]">
-                        <AlertTriangle size={13} />
-                        {tenant.open_dire} urgent case{tenant.open_dire === 1 ? "" : "s"}
-                      </span>
-                    ) : (
-                      <span className="text-[11px] text-[var(--text-muted)]">No open emergencies</span>
-                    )}
+                    <PreviewPortalButton tenantId={tenant.id} />
                   </div>
                   <Link
                     href={`/agency/clients/${tenant.id}`}
-                    className="flex items-center gap-1.5 text-[12px] font-medium text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
+                    className={buttonClass('primary', 'sm')}
                   >
-                    Open studio <ArrowRight size={13} />
+                    Open
+                    <ArrowRight size={13} />
                   </Link>
                 </div>
               </div>
             ))}
           </div>
         )}
-      </section>
-
-      {/* Mini Audio Visualizer preview strip */}
-      <section className="card flex flex-wrap items-center justify-between gap-4 border border-[var(--border-subtle)] bg-[var(--panel)] p-4">
-        <div className="flex items-center gap-3">
-          <PhoneCall size={18} className="text-[var(--accent-primary)]" />
-          <div>
-            <p className="text-[13px] font-medium text-[var(--text-primary)]">Live Speech-to-Speech Engine</p>
-            <p className="text-[11px] text-[var(--text-muted)]">Sub-150ms real-time barge-in active across all tenant receptionists.</p>
-          </div>
-        </div>
-        <div className="flex items-center gap-3">
-          <Link href="/agency/telephony" className="btn btn-ghost btn-sm">Telephony Hub</Link>
-          <Link href="/agency/clients" className="btn btn-ghost btn-sm">Clients</Link>
-          <div className="hidden w-40 sm:block">
-            <Waveform active bars={24} className="h-6" tone="accent" />
-          </div>
-        </div>
       </section>
     </div>
   );

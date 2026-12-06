@@ -607,7 +607,13 @@ test('Zen Mode regressions: 11 bug fixes, Acid Volt & Signal Vermilion themes, a
   assert.match(cmdEngine, /tenant\.broadcast_all_confirm/);
   assert.doesNotMatch(cmdUi, /#[0-9a-fA-F]{3,8}\b/);
   assert.match(read('src/app/(agency)/agency/layout.tsx'), /AgencyCommandCenter mode="modal"/);
-  assert.match(read('src/app/(agency)/agency/page.tsx'), /AgencyCommandCenter mode="inline"/);
+  assert.match(read('src/app/(agency)/agency/page.tsx'), /DemoMakerPanel/);
+  const demoMakerRoute = read('src/app/api/agency/demo-maker/route.ts');
+  assert.doesNotMatch(demoMakerRoute, /adminSql/);
+  assert.match(demoMakerRoute, /apiRequireAgency/);
+  assert.match(demoMakerRoute, /Promise\.allSettled/);
+  assert.doesNotMatch(read('src/components/agency/DemoMakerPanel.tsx'), /#[0-9a-fA-F]{3,8}\b/);
+  assert.doesNotMatch(read('src/components/agency/PreviewPortalButton.tsx'), /#[0-9a-fA-F]{3,8}\b/);
 
   const css = read('src/app/globals.css');
   assert.match(css, /\[data-palette='volt'\]/);
