@@ -295,6 +295,13 @@
 
 /* 1. Nordic Craft & Brass */
 :root[data-theme='dark'][data-palette='brass'] {
+  --bg: #0c0a08;
+  --shell: #110e0b;
+  --panel: #16120e;
+  --panel-2: #1f1914;
+  --bg-raised: #1f1914;
+  --surface-raised: #1f1914;
+  --line: rgba(245, 224, 194, 0.1);
   --accent-primary: #f59e0b;
   --accent-secondary: #fbbf24;
   --accent-strong: #fbbf24;
@@ -318,7 +325,13 @@
 }
 
 :root[data-theme='light'][data-palette='brass'] {
-  --bg: #f9f8f6;
+  --bg: #f8f5f0;
+  --shell: #f2ede5;
+  --panel: #ffffff;
+  --panel-2: #efeae1;
+  --bg-raised: #efeae1;
+  --surface-raised: #efeae1;
+  --line: rgba(44, 34, 20, 0.11);
   --accent-primary: #b45309;
   --accent-secondary: #d97706;
   --accent-strong: #92400e;
@@ -343,6 +356,13 @@
 
 /* 2. Cobalt Precision */
 :root[data-theme='dark'][data-palette='cobalt'] {
+  --bg: #070b14;
+  --shell: #0a101d;
+  --panel: #0e1627;
+  --panel-2: #142038;
+  --bg-raised: #142038;
+  --surface-raised: #142038;
+  --line: rgba(147, 197, 253, 0.12);
   --accent-primary: #60a5fa;
   --accent-secondary: #93c5fd;
   --accent-strong: #93c5fd;
@@ -366,6 +386,13 @@
 }
 
 :root[data-theme='light'][data-palette='cobalt'] {
+  --bg: #f3f6fc;
+  --shell: #eaf0fa;
+  --panel: #ffffff;
+  --panel-2: #e6edf8;
+  --bg-raised: #e6edf8;
+  --surface-raised: #e6edf8;
+  --line: rgba(23, 37, 84, 0.11);
   --accent-primary: #1d4ed8;
   --accent-secondary: #2563eb;
   --accent-strong: #1e40af;
@@ -390,7 +417,13 @@
 
 /* 3. Forest Emerald & Slate */
 :root[data-theme='dark'][data-palette='emerald'] {
-  --bg: #070b0a;
+  --bg: #060d0b;
+  --shell: #091310;
+  --panel: #0d1a16;
+  --panel-2: #132620;
+  --bg-raised: #132620;
+  --surface-raised: #132620;
+  --line: rgba(110, 231, 183, 0.12);
   --accent-primary: #34d399;
   --accent-secondary: #6ee7b7;
   --accent-strong: #6ee7b7;
@@ -414,7 +447,13 @@
 }
 
 :root[data-theme='light'][data-palette='emerald'] {
-  --bg: #f8faf9;
+  --bg: #f3f8f6;
+  --shell: #e9f2ee;
+  --panel: #ffffff;
+  --panel-2: #e4efe9;
+  --bg-raised: #e4efe9;
+  --surface-raised: #e4efe9;
+  --line: rgba(6, 78, 59, 0.11);
   --accent-primary: #047857;
   --accent-secondary: #059669;
   --accent-strong: #065f46;
@@ -439,6 +478,13 @@
 
 /* 4. Acid Volt / Obsidian (Teenage Engineering x Vercel — WCAG AA verified) */
 :root[data-theme='dark'][data-palette='volt'] {
+  --bg: #070708;
+  --shell: #0c0d0e;
+  --panel: #111214;
+  --panel-2: #191b1e;
+  --bg-raised: #191b1e;
+  --surface-raised: #191b1e;
+  --line: rgba(212, 255, 0, 0.13);
   --accent-primary: #d4ff00;
   --accent-secondary: #00f0b5;
   --accent-strong: #e2ff4d;
@@ -462,6 +508,13 @@
 }
 
 :root[data-theme='light'][data-palette='volt'] {
+  --bg: #f6f8f1;
+  --shell: #eef2e5;
+  --panel: #ffffff;
+  --panel-2: #eaf0de;
+  --bg-raised: #eaf0de;
+  --surface-raised: #eaf0de;
+  --line: rgba(54, 83, 20, 0.13);
   --accent-primary: #3f6212;
   --accent-secondary: #047857;
   --accent-strong: #365314;
@@ -486,6 +539,13 @@
 
 /* 5. Signal Vermilion / Carbon (Dieter Rams Braun x Palantir — WCAG AA verified) */
 :root[data-theme='dark'][data-palette='vermilion'] {
+  --bg: #0d0908;
+  --shell: #130d0b;
+  --panel: #18110e;
+  --panel-2: #221814;
+  --bg-raised: #221814;
+  --surface-raised: #221814;
+  --line: rgba(255, 112, 82, 0.13);
   --accent-primary: #ff5733;
   --accent-secondary: #ff7052;
   --accent-strong: #ff7052;
@@ -509,6 +569,13 @@
 }
 
 :root[data-theme='light'][data-palette='vermilion'] {
+  --bg: #faf5f3;
+  --shell: #f4ebe7;
+  --panel: #ffffff;
+  --panel-2: #f1e5e0;
+  --bg-raised: #f1e5e0;
+  --surface-raised: #f1e5e0;
+  --line: rgba(124, 29, 12, 0.11);
   --accent-primary: #c2270a;
   --accent-secondary: #9e1f08;
   --accent-strong: #9e1f08;

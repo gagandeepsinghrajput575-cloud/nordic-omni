@@ -147,7 +147,7 @@ export function AppShell({ nav, brandEyebrow, brandName, brandHref, footer, tool
                 <ChevronRight size={14} strokeWidth={1.5} className="shrink-0 text-[var(--muted)]" aria-hidden />
                 <span className="shrink-0 font-medium text-[var(--text)]">{current?.label ?? brandEyebrow}</span>
               </div>
-              <div className="flex shrink-0 items-center gap-2">{toolbar}<LocaleSwitcher /><ThemeSwitcher showPalettes={false} /></div>
+              <div className="flex shrink-0 items-center gap-2">{toolbar}<LocaleSwitcher /><ThemeSwitcher /></div>
             </div>
           </div>
 

@@ -361,6 +361,10 @@ const CHROMATIC_ALLOWLIST = new Set([
   '#059669', '#10b981', '#6ee7b7', '#a7f3d0', '#065f46',
   '#d4ff00', '#e2ff4d', '#e6ff66', '#00f0b5', '#3f6212', '#365314', '#1a2e05',
   '#ff5733', '#ff7052', '#ff7a59', '#c2270a', '#9e1f08', '#9a1d06',
+  // Studio Palette tinted surface & shell ramps (dark + light)
+  '#f2ede5', '#efeae1', '#070b14', '#0a101d', '#0e1627', '#142038', '#eaf0fa', '#e6edf8',
+  '#0d1a16', '#132620', '#eef2e5', '#eaf0de', '#221814', '#f4ebe7', '#f1e5e0',
+  'rgba(245, 224, 194', 'rgba(44, 34, 20', 'rgba(23, 37, 84', 'rgba(6, 78, 59', 'rgba(54, 83, 20', 'rgba(124, 29, 12',
   // Unslop Workshop Graphite & Architectural Paper accent + semantic pigments (WCAG AA verified)
   '#e08256', '#a84323', '#8f361a', '#fda4af', '#a16207', '#93c5fd', '#6ee7b7', '#fcd34d',
   // Matching rgba() tints used exclusively in data-palette blocks in globals.css
