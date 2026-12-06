@@ -525,7 +525,7 @@ export function CallerDirectory({ contacts, isDanish }: { contacts: ContactRow[]
                     </a>
                   ) : null}
                   <Link
-                    href="/portal/chat"
+                    href={`/portal/chat?contactId=${selectedContact.id}`}
                     className={`flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface-raised)] px-3 text-[13px] font-medium text-[var(--text)] transition-colors hover:border-[var(--accent-primary)] ${
                       selectedContact.phone_number ? '' : 'col-span-2'
                     }`}

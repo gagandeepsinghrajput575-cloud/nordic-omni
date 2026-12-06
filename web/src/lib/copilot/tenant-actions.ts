@@ -41,6 +41,7 @@ export interface TenantActionOutcome {
     | 'routine_confirmed'
     | 'web_research'
     | 'owner_quote_builder'
+    | 'owner_rate_updated'
     | 'owner_preference_saved'
     | 'owner_book_list'
     | 'owner_book_forgot';
@@ -1579,14 +1580,94 @@ export async function tryHandleTenantCopilotAction(input: {
     };
   }
 
+  // 3b-2. Direct rate & price catalog updates (e.g. "change hourly rate to 750 kr", "set roof cleaning to 160 kr/m2")
+  const rateChangeMatch = text.match(
+    /^(?:change|update|set|adjust|skift|opdater|ændr|sæt)\s+(?:my\s+|our\s+|min\s+|vores\s+)?(.+?)\s+(?:rate|price|pricing|fee|pris|timepris|takst)\s+(?:to|at|til)\s+(\d+(?:[.,]\d+)?)\s*(?:kr\.?|dkk)?(?:\s*(?:\/|\s*pr\.?\s*|\s*per\s*)(m2|m²|kvm|hour|hr|time|stk|unit))?/i,
+  );
+  if (rateChangeMatch) {
+    const targetServiceRaw = rateChangeMatch[1].trim();
+    const newPrice = Math.round(Number(rateChangeMatch[2].replace(',', '.')));
+    const unitHint = rateChangeMatch[3]?.toLowerCase() ?? '';
+    if (Number.isFinite(newPrice) && newPrice > 0) {
+      const updated = await withUser(input.userId, async (tx) => {
+        const [tenantRow] = await tx<
+          Array<{ pricing_catalog: Array<{ id: string; service: string; price_dkk: number; unit: string }> | null }>
+        >`
+          select pricing_catalog from public.tenants where id = ${input.tenantId}::uuid limit 1
+        `;
+        const catalog = Array.isArray(tenantRow?.pricing_catalog) ? [...tenantRow.pricing_catalog] : [];
+        const needle = targetServiceRaw.toLowerCase();
+        const isHourly = /\b(hourly|hour|time|timer|labor|arbejdstid)\b/i.test(needle);
+        let matchedNames: string[] = [];
+
+        const nextCatalog = catalog.map((item) => {
+          const svc = (item.service || '').toLowerCase();
+          const unit = (item.unit || '').toLowerCase();
+          const matchesService = svc.includes(needle) || needle.split(/\s+/).every((w) => w.length > 2 && svc.includes(w));
+          const matchesHourly = isHourly && (unit.includes('time') || unit.includes('hour') || svc.includes('time') || svc.includes('hour'));
+          if (matchesService || matchesHourly) {
+            matchedNames.push(item.service);
+            return { ...item, price_dkk: newPrice };
+          }
+          return item;
+        });
+
+        if (matchedNames.length === 0) {
+          const newUnit = unitHint
+            ? unitHint.includes('m') ? 'pr. m²' : unitHint.includes('h') || unitHint.includes('t') ? 'pr. time' : 'fast pris'
+            : isHourly ? 'pr. time' : 'fast pris';
+          nextCatalog.push({
+            id: `custom_${randomUUID().slice(0, 8)}`,
+            service: targetServiceRaw,
+            price_dkk: newPrice,
+            unit: newUnit,
+          });
+          matchedNames = [targetServiceRaw];
+        }
+
+        await tx`
+          update public.tenants
+             set pricing_catalog = ${JSON.stringify(nextCatalog)}::jsonb,
+                 updated_at = now()
+           where id = ${input.tenantId}::uuid
+        `;
+        await tx`
+          insert into public.knowledge_items (tenant_id, title, content, category, priority)
+          values (
+            ${input.tenantId}::uuid,
+            ${`Opdateret pris: ${matchedNames.join(', ')}`},
+            ${`${matchedNames.join(', ')}: ${newPrice} DKK (${text.slice(0, 200)})`},
+            'pricing',
+            9
+          )
+        `;
+        return matchedNames;
+      });
+
+      return {
+        handled: true,
+        intent: 'owner_rate_updated',
+        replyBody: t(
+          `Klart — jeg har opdateret prisen for **${updated.join(', ')}** til **${newPrice.toLocaleString('da-DK')} DKK** i både dit priskatalog og din AI-receptionist.`,
+          `Done — I updated **${updated.join(', ')}** to **${newPrice.toLocaleString('da-DK')} DKK** across both your pricing catalog and your AI receptionist.`,
+        ),
+        attachments: [],
+      };
+    }
+  }
+
   // 3c. Owner-Only Post-Site-Visit Quote Builder (exclusively inside the contractor's private portal)
-  // e.g. "Build a quote for Mikkel: 8 m2 bathroom renovation, standard" or "Lav tilbud til Mikkel: 8 m2 badeværelse"
+  // e.g. "Build a quote for Mikkel: 8 m2 bathroom renovation, standard" or direct measurements when contactId is open
   const ownerQuoteMatch = text.match(
     /^(?:build\s+(?:a\s+)?quote|create\s+(?:a\s+)?quote|draft\s+(?:a\s+)?quote|quote|lav\s+(?:et\s+)?tilbud|byg\s+(?:et\s+)?tilbud|beregn\s+(?:et\s+)?tilbud)\s+(?:for|til|på)\s+([^:]+?)(?::\s*(.+))?$/i,
   );
-  if (ownerQuoteMatch) {
-    const rawTarget = ownerQuoteMatch[1].trim();
-    const siteNotes = (ownerQuoteMatch[2] ?? text).trim();
+  const hasContactMeasurement =
+    Boolean(input.contactId) &&
+    (/\d+(?:[.,]\d+)?\s*(?:m2|m²|kvm|kvadratmeter|hours?|timer|stk|meter)/i.test(text) ||
+      /\b(quote|tilbud|estimate|beregn)\b/i.test(text));
+  if (ownerQuoteMatch || hasContactMeasurement) {
+    const rawTarget = ownerQuoteMatch ? ownerQuoteMatch[1].trim() : '';
+    const siteNotes = (ownerQuoteMatch?.[2] ?? text).trim();
     const m2Match = siteNotes.match(/(\d+(?:[.,]\d+)?)\s*(?:m2|m²|kvm|kvadratmeter|hours?|timer)/i);
     const scopeValue = m2Match ? Number(m2Match[1].replace(',', '.')) : null;
     const finishTier: 'budget' | 'standard' | 'premium' = /\b(premium|luksus|high[- ]?end)\b/i.test(siteNotes)
@@ -1597,14 +1678,22 @@ export async function tryHandleTenantCopilotAction(input: {
 
     const [contactMatches, templates] = await withUser(input.userId, (tx) =>
       Promise.all([
-        tx<Array<{ id: string; full_name: string | null; phone_number: string | null; shared_memory_summary: string | null }>>`
-          select id, full_name, phone_number, shared_memory_summary
-            from public.contacts
-           where tenant_id = ${input.tenantId}::uuid
-             and lower(coalesce(full_name, '')) like ${`%${rawTarget.toLowerCase()}%`}
-           order by updated_at desc
-           limit 1
-        `.catch(() => []),
+        input.contactId && !rawTarget
+          ? tx<Array<{ id: string; full_name: string | null; phone_number: string | null; shared_memory_summary: string | null }>>`
+              select id, full_name, phone_number, shared_memory_summary
+                from public.contacts
+               where tenant_id = ${input.tenantId}::uuid
+                 and id = ${input.contactId}::uuid
+               limit 1
+            `.catch(() => [])
+          : tx<Array<{ id: string; full_name: string | null; phone_number: string | null; shared_memory_summary: string | null }>>`
+              select id, full_name, phone_number, shared_memory_summary
+                from public.contacts
+               where tenant_id = ${input.tenantId}::uuid
+                 and lower(coalesce(full_name, '')) like ${`%${rawTarget.toLowerCase()}%`}
+               order by updated_at desc
+               limit 1
+            `.catch(() => []),
         tx<Array<{ catalog_item_id: string; name: string; trade_type: string }>>`
           select catalog_item_id, name, trade_type
             from public.trade_job_templates
@@ -1615,7 +1704,19 @@ export async function tryHandleTenantCopilotAction(input: {
       ]),
     );
 
-    const lead = contactMatches[0] ?? null;
+    const lead =
+      contactMatches[0] ??
+      (input.contactId
+        ? await withUser(input.userId, (tx) =>
+            tx<Array<{ id: string; full_name: string | null; phone_number: string | null; shared_memory_summary: string | null }>>`
+              select id, full_name, phone_number, shared_memory_summary
+                from public.contacts
+               where tenant_id = ${input.tenantId}::uuid
+                 and id = ${input.contactId}::uuid
+               limit 1
+            `.then((rows) => rows[0] ?? null),
+          ).catch(() => null)
+        : null);
     const contextText = `${siteNotes} ${lead?.shared_memory_summary ?? ''}`;
     const matchedTemplate = matchTradeTemplateForContext(templates, contextText);
 

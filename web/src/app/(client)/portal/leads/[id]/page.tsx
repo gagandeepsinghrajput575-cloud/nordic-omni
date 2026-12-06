@@ -151,6 +151,9 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
                   {contact.email}
                 </a>
               ) : null}
+              <Link href={`/portal/chat?contactId=${contact.id}`} className={buttonClass('primary', 'sm')}>
+                {t('Byg tilbud', 'Build quote')}
+              </Link>
               <Link href={`/chat/${contact.id}`} className={buttonClass('ghost', 'sm')}>
                 <MessageSquare size={13} />
                 {t('Åbn chatside', 'Open chat page')}

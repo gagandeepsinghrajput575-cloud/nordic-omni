@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
 import { requireUser } from '@/lib/auth/guard';
 import { resolvePortalTenant } from '@/lib/auth/portal-context';
-import { getTenantFacts } from '@/lib/db/queries';
+import { getContact, getTenantFacts } from '@/lib/db/queries';
 import { getChatState, listChatMessages } from '@/lib/db/client-chat';
 import { ClientDirectChatPanel } from '@/components/portal/ClientDirectChatPanel';
 import { PageHeader } from '@/components/ui/feedback';
@@ -17,7 +17,12 @@ export const metadata = { title: 'AI Assistant' };
  * Non-agency users are always pinned to their own session tenant via
  * `resolvePortalTenant`, never from the URL.
  */
-export default async function PortalChatPage() {
+export default async function PortalChatPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ contactId?: string }>;
+}) {
+  const { contactId: rawContactId } = await searchParams;
   const session = await requireUser();
   const { tenantId } = await resolvePortalTenant(session);
 
@@ -28,8 +33,16 @@ export default async function PortalChatPage() {
   const locale = await getServerLocale(tenant.default_language === 'da-DK' ? 'da' : 'en');
   const isDanish = locale === 'da';
 
+  const activeContact =
+    rawContactId && /^[0-9a-f-]{36}$/i.test(rawContactId)
+      ? await getContact(session.userId, rawContactId).catch(() => null)
+      : null;
+
   const [messages, state] = await Promise.all([
-    listChatMessages(session.userId, tenantId, { limit: 200 }).catch(() => []),
+    listChatMessages(session.userId, tenantId, {
+      contactId: activeContact?.id ?? null,
+      limit: 200,
+    }).catch(() => []),
     getChatState(session.userId, tenantId).catch(() => ({
       tenantId,
       aiEnabled: true,
@@ -52,6 +65,8 @@ export default async function PortalChatPage() {
       <ClientDirectChatPanel
         tenantId={tenantId}
         tenantName={tenant.name}
+        contactId={activeContact?.id ?? null}
+        contactName={activeContact?.full_name ?? null}
         isDanish={isDanish}
         initialMessages={messages}
         initialState={state}

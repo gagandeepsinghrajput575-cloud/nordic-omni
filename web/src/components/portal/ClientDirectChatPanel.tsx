@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
+import Link from 'next/link';
 import {
   AlertTriangle,
   FileSpreadsheet,
@@ -16,6 +17,7 @@ import {
   UserRound,
   Video,
   WifiOff,
+  X,
 } from 'lucide-react';
 import type { AgencyClientMessage, ChatState } from '@/contracts/schemas';
 
@@ -23,6 +25,7 @@ interface ClientDirectChatPanelProps {
   tenantId: string;
   tenantName: string;
   contactId?: string | null;
+  contactName?: string | null;
   isDanish?: boolean;
   initialMessages: AgencyClientMessage[];
   initialState: ChatState;
@@ -62,6 +65,7 @@ export function ClientDirectChatPanel({
   tenantId,
   tenantName,
   contactId = null,
+  contactName = null,
   isDanish = true,
   initialMessages,
   initialState,
@@ -249,6 +253,27 @@ export function ClientDirectChatPanel({
         />
       </header>
 
+      {contactId ? (
+        <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--surface-raised)] px-4 py-2 text-[12px]">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="text-[var(--text-muted)]">{t('Tilbud til:', 'Quoting for:')}</span>
+            <Link
+              href={`/portal/leads/${contactId}`}
+              className="truncate font-medium text-[var(--text)] hover:underline"
+            >
+              {contactName || t('Valgt kunde', 'Selected customer')}
+            </Link>
+          </div>
+          <Link
+            href="/portal/chat"
+            className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[var(--text-muted)] hover:text-[var(--text)]"
+            aria-label={t('Fjern valgt kunde', 'Clear selected customer')}
+          >
+            <X size={13} />
+          </Link>
+        </div>
+      ) : null}
+
       <div className="flex-1 space-y-3 overflow-y-auto px-4 py-5">
         {messages.length === 0 ? (
           <div className="mx-auto flex max-w-sm flex-col items-center justify-center py-12 text-center">
@@ -419,7 +444,16 @@ export function ClientDirectChatPanel({
           <button
             type="button"
             disabled={pending || uploading}
-            onClick={() => setDraft(t('Lav tilbud til ', 'Create a quote for '))}
+            onClick={() =>
+              setDraft(
+                contactId
+                  ? t(
+                      `Lav tilbud til ${contactName || 'kunden'}: `,
+                      `Build quote for ${contactName || 'customer'}: `,
+                    )
+                  : t('Lav tilbud til ', 'Create a quote for '),
+              )
+            }
             className="min-h-[34px] rounded-full border border-[var(--border-subtle)] bg-[var(--surface-raised)] px-3 py-1 text-[12px] font-medium text-[var(--text)] transition-colors hover:border-[var(--accent-primary)] disabled:opacity-50"
           >
             {t('Lav tilbud', 'Create a quote')}
@@ -470,7 +504,14 @@ export function ClientDirectChatPanel({
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             rows={1}
-            placeholder={t('Skriv til din assistent eller opdater priser…', 'Ask your assistant or update prices…')}
+            placeholder={
+              contactId
+                ? t(
+                    `Skriv mål for ${contactName || 'kunden'} (f.eks. 45 m² tagrens)…`,
+                    `Enter measurements for ${contactName || 'customer'} (e.g. 45 m² roof)…`,
+                  )
+                : t('Skriv til din assistent eller opdater priser…', 'Ask your assistant or update prices…')
+            }
             aria-label={t('Din besked', 'Your message')}
             className="max-h-32 min-h-[44px] flex-1 resize-none overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--input)] px-3 py-2.5 text-[13px] text-[var(--text)] outline-none transition-[border-color,box-shadow] focus:border-[var(--accent-primary)] focus:shadow-[0_0_0_3px_var(--focus-ring)]"
             onKeyDown={(event) => {

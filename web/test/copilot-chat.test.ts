@@ -214,7 +214,7 @@ test('a portal session cannot read another tenant because the id comes from the 
   // The client page pins the tenant via resolvePortalTenant(session) too.
   const page = source('../src/app/(client)/portal/chat/page.tsx');
   assert.match(page, /resolvePortalTenant\(session\)/);
-  assert.doesNotMatch(page, /params|searchParams/);
+  assert.doesNotMatch(page, /searchParams[^\n]*tenantId/);
 });
 
 test('messages are append-only and tenant_id is immutable', () => {
