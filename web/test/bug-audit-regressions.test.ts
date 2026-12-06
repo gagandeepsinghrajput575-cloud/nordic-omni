@@ -880,7 +880,7 @@ test('Context-aware photo/video inspection discrepancies, post-1990 respect & co
   // 5. ClientDirectChatPanel has zero raw hex colors and includes onboarding pills & file upload
   const chatPanel = read('src/components/portal/ClientDirectChatPanel.tsx');
   assert.doesNotMatch(chatPanel, /#[0-9a-fA-F]{3,8}\b/);
-  assert.match(chatPanel, /Start onboarding/);
+  assert.match(chatPanel, /Check setup/);
   assert.match(chatPanel, /Onboarding status/);
   assert.match(chatPanel, /\/api\/portal\/chat\/upload/);
 

@@ -23,6 +23,7 @@ interface ClientDirectChatPanelProps {
   tenantId: string;
   tenantName: string;
   contactId?: string | null;
+  isDanish?: boolean;
   initialMessages: AgencyClientMessage[];
   initialState: ChatState;
 }
@@ -61,9 +62,11 @@ export function ClientDirectChatPanel({
   tenantId,
   tenantName,
   contactId = null,
+  isDanish = true,
   initialMessages,
   initialState,
 }: ClientDirectChatPanelProps) {
+  const t = useCallback((da: string, en: string) => (isDanish ? da : en), [isDanish]);
   const reduceMotion = useReducedMotion();
   const [messages, setMessages] = useState<AgencyClientMessage[]>(initialMessages);
   const [state, setState] = useState<ChatState>(initialState);
@@ -222,15 +225,19 @@ export function ClientDirectChatPanel({
   return (
     <section
       className="flex min-h-[60vh] flex-col overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]"
-      aria-label={`Samtale med ${tenantName}`}
+      aria-label={t(`Samtale med ${tenantName}`, `Chat with ${tenantName}`)}
     >
       <header className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4 py-3">
-        <div className="flex min-w-0 items-center gap-2">
-          <Store size={16} className="shrink-0 text-[var(--accent-primary)]" aria-hidden />
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--line)] bg-[var(--surface-raised)] text-[var(--accent-primary)]" aria-hidden>
+            <Store size={15} />
+          </span>
           <div className="min-w-0">
-            <p className="truncate text-[13px] font-semibold">{tenantName}</p>
-            <p className="text-[10.5px] text-[var(--text-muted)]">
-              {state.aiEnabled ? 'Assistenten svarer med det samme' : 'En medarbejder svarer dig'}
+            <p className="truncate text-[13px] font-semibold text-[var(--text)]">{tenantName}</p>
+            <p className="text-[11px] text-[var(--text-muted)]">
+              {state.aiEnabled
+                ? t('Assistenten svarer med det samme', 'Assistant replies right away')
+                : t('En medarbejder svarer dig', 'A team member will reply')}
             </p>
           </div>
         </div>
@@ -242,11 +249,22 @@ export function ClientDirectChatPanel({
         />
       </header>
 
-      <div className="flex-1 space-y-3 overflow-y-auto px-3 py-4">
+      <div className="flex-1 space-y-3 overflow-y-auto px-4 py-5">
         {messages.length === 0 ? (
-          <p className="px-3 py-10 text-center text-[12.5px] text-[var(--text-muted)]">
-            Skriv din første besked, klik &ldquo;Start onboarding&rdquo;, eller upload prisliste (CSV/PDF), billeder eller video.
-          </p>
+          <div className="mx-auto flex max-w-sm flex-col items-center justify-center py-12 text-center">
+            <span className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--line)] bg-[var(--surface-raised)] text-[var(--accent-primary)]" aria-hidden>
+              <MessageSquare size={18} strokeWidth={1.6} />
+            </span>
+            <p className="text-[14px] font-medium text-[var(--text)]">
+              {t('Klar til at hjælpe', 'Ready to help')}
+            </p>
+            <p className="mt-1 text-[12.5px] leading-relaxed text-[var(--text-muted)]">
+              {t(
+                'Skriv en besked, vælg en genvej nedenfor, eller upload prislister, billeder eller video.',
+                'Write a message, pick a quick action below, or upload price sheets, photos, or video.',
+              )}
+            </p>
+          </div>
         ) : (
           messages.map((message) => {
             const mine = message.senderRole === 'client';
@@ -282,7 +300,7 @@ export function ClientDirectChatPanel({
                 >
                   {!mine ? (
                     <p className="mb-1 text-[11px] font-medium text-[var(--muted)]">
-                      {isCopilot ? 'Assistent' : 'Team'}
+                      {isCopilot ? t('Assistent', 'Assistant') : t('Team', 'Team')}
                     </p>
                   ) : null}
                   <p className="whitespace-pre-wrap text-[13px] leading-relaxed">{message.body}</p>
@@ -336,7 +354,7 @@ export function ClientDirectChatPanel({
                 />
               ))}
             </span>
-            {uploading ? 'Uploader og gennemgår filer…' : 'Assistenten skriver…'}
+            {uploading ? t('Uploader og gennemgår filer…', 'Uploading and reviewing files…') : t('Assistenten skriver…', 'Assistant is typing…')}
           </div>
         ) : null}
         <div ref={endRef} />
@@ -382,46 +400,30 @@ export function ClientDirectChatPanel({
       ) : null}
 
       <div className="border-t border-[var(--border-subtle)] p-3">
-        <div className="mb-2 flex flex-wrap gap-1.5">
+        <div className="mb-2.5 flex flex-wrap gap-1.5">
           <button
             type="button"
             disabled={pending || uploading}
-            onClick={() => setDraft('Lav tilbud til ')}
-            className="min-h-[34px] rounded-full border border-[var(--accent-line)] bg-[var(--accent-soft)] px-3 py-1 text-[11.5px] font-medium text-[var(--accent-primary)] transition-colors hover:border-[var(--accent-primary)] disabled:opacity-50"
+            onClick={() => setDraft(t('Lav tilbud til ', 'Create a quote for '))}
+            className="min-h-[34px] rounded-full border border-[var(--border-subtle)] bg-[var(--surface-raised)] px-3 py-1 text-[12px] font-medium text-[var(--text)] transition-colors hover:border-[var(--accent-primary)] disabled:opacity-50"
           >
-            Byg tilbud
+            {t('Lav tilbud', 'Create a quote')}
           </button>
           <button
             type="button"
             disabled={pending || uploading}
-            onClick={() => setDraft('Brug dette: ')}
-            className="min-h-[34px] rounded-full border border-[var(--border-subtle)] bg-[var(--surface-raised)] px-3 py-1 text-[11.5px] font-medium text-[var(--text)] transition-colors hover:border-[var(--accent-primary)] disabled:opacity-50"
+            onClick={() => setDraft(t('Opdater priser eller regler: ', 'Update prices or rules: '))}
+            className="min-h-[34px] rounded-full border border-[var(--border-subtle)] bg-[var(--surface-raised)] px-3 py-1 text-[12px] font-medium text-[var(--text)] transition-colors hover:border-[var(--accent-primary)] disabled:opacity-50"
           >
-            Gem i regelbog
-          </button>
-          <button
-            type="button"
-            disabled={pending || uploading}
-            onClick={() => void sendMessageText('Vis min bog')}
-            className="min-h-[34px] rounded-full border border-[var(--border-subtle)] bg-[var(--surface-raised)] px-3 py-1 text-[11.5px] font-medium text-[var(--text)] transition-colors hover:border-[var(--accent-primary)] disabled:opacity-50"
-          >
-            Vis regelbog
-          </button>
-          <button
-            type="button"
-            disabled={pending || uploading}
-            onClick={() => void sendMessageText('Start onboarding')}
-            className="min-h-[34px] rounded-full border border-[var(--border-subtle)] bg-[var(--surface-raised)] px-3 py-1 text-[11.5px] font-medium text-[var(--text)] transition-colors hover:border-[var(--accent-primary)] disabled:opacity-50"
-          >
-            Start onboarding
+            {t('Opdater priser & regler', 'Update prices & rules')}
           </button>
           <button
             type="button"
             disabled={pending || uploading}
             onClick={() => void sendMessageText('Onboarding status')}
-            className="min-h-[34px] rounded-full border border-[var(--border-subtle)] bg-[var(--surface-raised)] px-3 py-1 text-[11.5px] font-medium text-[var(--text)] transition-colors hover:border-[var(--accent-primary)] disabled:opacity-50"
+            className="min-h-[34px] rounded-full border border-[var(--border-subtle)] bg-[var(--surface-raised)] px-3 py-1 text-[12px] font-medium text-[var(--text)] transition-colors hover:border-[var(--accent-primary)] disabled:opacity-50"
           >
-            Onboarding status
+            {t('Tjek opsætning', 'Check setup')}
           </button>
         </div>
 
@@ -440,8 +442,8 @@ export function ClientDirectChatPanel({
             onClick={() => fileInputRef.current?.click()}
             disabled={pending || uploading}
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)] text-[var(--text-muted)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--text)] disabled:opacity-50"
-            aria-label="Upload filer (CSV, PDF, billeder eller video)"
-            title="Upload CSV, PDF, billeder eller video"
+            aria-label={t('Upload filer (CSV, PDF, billeder eller video)', 'Upload files (CSV, PDF, photos, or video)')}
+            title={t('Upload CSV, PDF, billeder eller video', 'Upload CSV, PDF, photos, or video')}
           >
             {uploading ? (
               <Loader2 size={16} className="animate-spin" aria-hidden />
@@ -453,9 +455,9 @@ export function ClientDirectChatPanel({
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             rows={1}
-            placeholder="Skriv en besked eller fortæl om dine priser, tider og områder…"
-            aria-label="Din besked"
-            className="max-h-32 min-h-[44px] flex-1 resize-none rounded-xl border border-[var(--border-subtle)] bg-[var(--input)] px-3 py-2.5 text-[13px] text-[var(--text)] outline-none transition-[border-color,box-shadow] focus:border-[var(--accent-primary)] focus:shadow-[0_0_0_3px_var(--focus-ring)]"
+            placeholder={t('Skriv til din assistent eller opdater priser…', 'Ask your assistant or update prices…')}
+            aria-label={t('Din besked', 'Your message')}
+            className="max-h-32 min-h-[44px] flex-1 resize-none overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--input)] px-3 py-2.5 text-[13px] text-[var(--text)] outline-none transition-[border-color,box-shadow] focus:border-[var(--accent-primary)] focus:shadow-[0_0_0_3px_var(--focus-ring)]"
             onKeyDown={(event) => {
               if (event.key === 'Enter' && !event.shiftKey) {
                 event.preventDefault();
@@ -468,7 +470,7 @@ export function ClientDirectChatPanel({
             onClick={() => void send()}
             disabled={pending || uploading || draft.trim().length === 0}
             className="btn btn-accent flex h-11 w-11 shrink-0 items-center justify-center rounded-xl p-0 disabled:opacity-50"
-            aria-label="Send besked"
+            aria-label={t('Send besked', 'Send message')}
           >
             {pending ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Send size={16} aria-hidden />}
           </button>

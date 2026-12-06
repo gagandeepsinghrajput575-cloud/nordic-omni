@@ -9,8 +9,6 @@ import {
   FileCheck2,
   MessageSquare,
   Phone,
-  ShieldCheck,
-  Star,
   Upload,
 } from 'lucide-react';
 import { requireUser } from '@/lib/auth/guard';
@@ -20,21 +18,17 @@ import {
   getTenantFacts,
   listCallsForContact,
   listContactMedia,
-  listContactReviews,
   listContractorQuotes,
   listInspectionRequests,
   listMessages,
   listProjectEstimates,
   listQuoteOverrunAlerts,
-  listServiceJobs,
 } from '@/lib/db/queries';
 import { Badge, Card, CardHeader, StagePill } from '@/components/ui/core';
 import { Avatar, EmptyState, PageHeader, ScoreBar, SectionTitle } from '@/components/ui/feedback';
 import { buttonClass } from '@/components/ui/form';
 import { CallPanel } from '@/components/call/CallPanel';
 import { CallRecording } from '@/components/call/CallRecording';
-import { PipelineIntelligenceHeader } from '@/components/leads/PipelineIntelligenceHeader';
-import { signReviewToken } from '@/lib/review/tokens';
 import { signMediaUploadToken } from '@/lib/media/tokens';
 import { signFormalOfferToken } from '@/lib/quotes/offer-tokens';
 import { LeadDetailForm } from './LeadDetailForm';
@@ -65,8 +59,6 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
     estimates,
     inspections,
     mediaItems,
-    reviews,
-    serviceJobs,
     contractorQuotes,
     overrunAlerts,
   ] = await Promise.all([
@@ -75,8 +67,6 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
     listProjectEstimates(session.userId, contact.id),
     listInspectionRequests(session.userId, contact.id),
     listContactMedia(session.userId, contact.id),
-    listContactReviews(session.userId, contact.id),
-    listServiceJobs(session.userId, contact.id),
     listContractorQuotes(session.userId, contact.id),
     listQuoteOverrunAlerts(session.userId, contact.id),
   ]);
@@ -93,12 +83,6 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
     });
 
   const appOrigin = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
-  const completedJob = serviceJobs.find((job) => job.status === 'completed' && Boolean(job.completed_at)) ?? null;
-  const reviewToken = completedJob
-    ? signReviewToken(tenant.id, contact.id, 30 * 24 * 3600, { jobId: completedJob.id })
-    : null;
-  const reviewUrl = reviewToken ? `${appOrigin}/review/${reviewToken}` : undefined;
-
   const mediaToken = signMediaUploadToken(tenant.id, contact.id);
   const mediaUploadUrl = `${appOrigin}/media/upload?token=${mediaToken}`;
 
@@ -117,16 +101,6 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
             {t('Alle kunder', 'All callers')}
           </Link>
         }
-      />
-
-      {/* Pipeline Intelligence Header */}
-      <PipelineIntelligenceHeader
-        stage={contact.pipeline_stage}
-        estimatedValueDkk={contact.estimated_value_dkk}
-        isDanish={isDanish}
-        customerName={contact.full_name}
-        reviewUrl={reviewUrl}
-        mediaUploadUrl={mediaUploadUrl}
       />
 
       <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
@@ -165,11 +139,6 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
                 </div>
               </dl>
             </div>
-            {contact.shared_memory_summary ? (
-              <p className="surface-raised mt-5 whitespace-pre-wrap p-4 text-[13px] leading-6 text-[var(--text-secondary)]">
-                {contact.shared_memory_summary}
-              </p>
-            ) : null}
             <div className="mt-5 flex flex-wrap gap-2 border-t border-[var(--line)] pt-4">
               {contact.phone_number ? (
                 <a href={`tel:${contact.phone_number}`} className={buttonClass('secondary', 'sm')}>
@@ -189,25 +158,66 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
             </div>
           </Card>
 
+          <Card>
+            <CardHeader
+              title={t('Samtale', 'Conversation')}
+              hint={
+                messages.length === 0
+                  ? t('Ingen beskeder endnu', 'No messages yet')
+                  : `${messages.length} ${t('beskeder', 'messages')}`
+              }
+              action={<MessageSquare size={15} className="text-[var(--muted)]" aria-hidden />}
+            />
+            {messages.length === 0 ? (
+              <EmptyState
+                icon={<MessageSquare size={20} />}
+                title={t('Ingen samtale endnu', 'No conversation yet')}
+                description={t(
+                  'Når kunden skriver eller taler med AI’en, vises det her.',
+                  'When the customer messages or talks to the AI, it appears here.',
+                )}
+              />
+            ) : (
+              <ul className="space-y-3 p-5">
+                {messages.map((message) => {
+                  const inbound = message.direction === 'inbound';
+                  return (
+                    <li key={message.id} className={inbound ? 'flex justify-start' : 'flex justify-end'}>
+                      <div className={`chat-bubble ${inbound ? 'chat-bubble-ai' : 'chat-bubble-customer'}`}>
+                        <div className="mb-1 flex flex-wrap items-center gap-2 text-[11px] text-[var(--muted)]">
+                          <span>{message.sender}</span>
+                          <span className="tabular-nums">{when(message.created_at)}</span>
+                        </div>
+                        <p className="whitespace-pre-wrap">{message.content}</p>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Card>
+
           {/* Project Media & Photos */}
           <Card>
             <CardHeader
-              title={t('Projektbilleder & Dokumentation', 'Project Photos & Media')}
+              title={t('Projektbilleder', 'Project Photos')}
               hint={
                 mediaItems.length === 0
                   ? t('Ingen billeder uploadet endnu', 'No photos uploaded yet')
                   : `${mediaItems.length} ${t('filer modtaget', 'files received')}`
               }
               action={
-                <a
-                  href={mediaUploadUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={buttonClass('ghost', 'sm')}
-                >
-                  <Upload size={12} />
-                  {t('Åbn uploadside', 'Open upload page')}
-                </a>
+                mediaItems.length > 0 ? (
+                  <a
+                    href={mediaUploadUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={buttonClass('ghost', 'sm')}
+                  >
+                    <Upload size={12} />
+                    {t('Upload flere', 'Upload more')}
+                  </a>
+                ) : undefined
               }
             />
             <div className="p-5">
@@ -371,122 +381,10 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
             </Card>
           )}
 
-          {/* Neutral Completed-Job Review Invitation & Verification */}
           <Card>
             <CardHeader
-              title={t('Neutral kundeanmeldelse', 'Neutral Completed-Job Review Invitation')}
-              hint={t(
-                'Alle kunder med et afsluttet service_jobs-forløb modtager samme neutrale invitation uden score-filtrering.',
-                'All completed-job customers receive the same neutral review invitation and public Google option without rating filtering.',
-              )}
-              action={
-                completedJob ? (
-                  <Badge tone="success" dot>
-                    <ShieldCheck size={12} className="mr-1" />
-                    {t('Afsluttet job verificeret', 'Completed job verified')}
-                  </Badge>
-                ) : (
-                  <Badge tone="neutral">
-                    {t('Afventer afsluttet job', 'Awaiting completed service job')}
-                  </Badge>
-                )
-              }
-            />
-            <div className="p-5 space-y-4">
-              {reviewUrl ? (
-                <div className="flex flex-wrap items-center justify-between gap-4 p-4 rounded-xl bg-[var(--surface-raised)] border border-[var(--line)]">
-                  <div>
-                    <span className="text-xs font-semibold text-[var(--text-primary)] block">
-                      {t('Job-bundet neutralt anmeldelseslink', 'Job-bound neutral review link')}
-                    </span>
-                    <span className="text-[11px] text-[var(--muted)] font-mono break-all block mt-0.5">
-                      {reviewUrl}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <a
-                      href={`https://wa.me/?text=${encodeURIComponent(`Hej ${contact.full_name || ''}, tak for samarbejdet! Du kan dele din ærlige feedback her: ${reviewUrl}`)}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className={buttonClass('secondary', 'sm')}
-                    >
-                      WhatsApp
-                    </a>
-                    <a
-                      href={reviewUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className={buttonClass('primary', 'sm')}
-                    >
-                      <ExternalLink size={11} />
-                      {t('Åbn', 'Open')}
-                    </a>
-                  </div>
-                </div>
-              ) : (
-                <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-raised)] p-4 text-xs text-[var(--text-secondary)]">
-                  {t(
-                    'Anmeldelsesinvitation kan først oprettes og sendes, når et konkret servicejob (service_jobs) er markeret som afsluttet.',
-                    'A review invitation can only be issued once an underlying service_jobs record is marked completed.',
-                  )}
-                </div>
-              )}
-
-              {reviews.length > 0 && (
-                <div className="space-y-2 pt-2">
-                  <span className="text-xs font-semibold text-[var(--text-primary)] block">
-                    {t('Modtagne anmeldelser & verifikation', 'Received reviews & verification disclosure')} ({reviews.length})
-                  </span>
-                  <div className="space-y-2">
-                    {reviews.map((rev) => (
-                      <div
-                        key={rev.id}
-                        className="p-3 rounded-xl border border-[var(--line)] bg-[var(--surface-raised)] text-xs flex items-start justify-between gap-3"
-                      >
-                        <div>
-                          <div className="flex flex-wrap items-center gap-1.5 mb-1">
-                            <div className="flex text-[var(--text)]">
-                              {Array.from({ length: Math.round(rev.rating) }).map((_, i) => (
-                                <Star key={i} size={12} className="fill-current" />
-                              ))}
-                            </div>
-                            <span className="font-semibold text-[var(--text-primary)]">
-                              {rev.rating} / 5
-                            </span>
-                            <span className="text-[var(--muted)]">•</span>
-                            <span className="text-[11px] text-[var(--muted)]">{when(rev.created_at)}</span>
-                          </div>
-                          <p className="text-[var(--text-secondary)] leading-relaxed">
-                            {rev.feedback_text || t('Ingen skriftlig kommentar', 'No written comment')}
-                          </p>
-                          <p className="mt-1 text-[10px] text-[var(--muted)]">
-                            {rev.is_verified_experience
-                              ? t(
-                                  `Verificeret kundeoplevelse (${rev.verification_method || 'service_job_completed'})`,
-                                  `Verified customer experience (${rev.verification_method || 'service_job_completed'})`,
-                                )
-                              : t(
-                                  `Ikke verificeret internt (${rev.verification_method || 'unverified'})`,
-                                  `Unverified experience (${rev.verification_method || 'unverified'})`,
-                                )}
-                          </p>
-                        </div>
-                        <Badge tone={rev.is_verified_experience ? 'success' : 'neutral'}>
-                          {rev.is_verified_experience ? t('Verificeret', 'Verified') : t('Ikke verificeret', 'Unverified')}
-                        </Badge>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-          </Card>
-
-          <Card>
-            <CardHeader
-              title={t('Ring til kunden', 'Call this customer')}
-              hint={t('Prøv AI-receptionisten i browseren med kundens kontekst.', 'Try the AI receptionist in your browser with this caller’s context.')}
-              action={<Badge tone="neutral">WebRTC</Badge>}
+              title={t('Test AI-opkald', 'Test AI voice')}
+              hint={t('Hør hvordan din AI svarer denne kunde.', 'Preview how your AI answers this customer.')}
             />
             <div className="p-5">
               <CallPanel
@@ -663,54 +561,18 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
             </Card>
           ) : null}
 
-          <Card>
-            <CardHeader
-              title={t('Samtale', 'Conversation')}
-              hint={
-                messages.length === 0
-                  ? t('Ingen beskeder endnu', 'No messages yet')
-                  : `${messages.length} ${t('beskeder', 'messages')}`
-              }
-              action={<MessageSquare size={15} className="text-[var(--muted)]" aria-hidden />}
-            />
-            {messages.length === 0 ? (
-              <EmptyState
-                icon={<MessageSquare size={20} />}
-                title={t('Ingen samtale endnu', 'No conversation yet')}
-                description={t(
-                  'Når kunden skriver eller taler med AI’en, vises det her.',
-                  'When the customer messages or talks to the AI, it appears here.',
-                )}
-              />
-            ) : (
-              <ul className="space-y-3 p-5">
-                {messages.map((message) => {
-                  const inbound = message.direction === 'inbound';
-                  return (
-                    <li key={message.id} className={inbound ? 'flex justify-start' : 'flex justify-end'}>
-                      <div className={`chat-bubble ${inbound ? 'chat-bubble-ai' : 'chat-bubble-customer'}`}>
-                        <div className="mb-1 flex flex-wrap items-center gap-2 text-[11px] text-[var(--muted)]">
-                          <span>{message.sender}</span>
-                          <span className="tabular-nums">{when(message.created_at)}</span>
-                        </div>
-                        <p className="whitespace-pre-wrap">{message.content}</p>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </Card>
         </div>
-        <LeadDetailForm
-          contactId={contact.id}
-          isDanish={isDanish}
-          defaultStage={contact.pipeline_stage}
-          defaultScore={contact.lead_score}
-          defaultValue={contact.estimated_value_dkk}
-          defaultSummary={contact.shared_memory_summary}
-          autoReply={contact.ai_auto_reply_enabled}
-        />
+        <div className="xl:sticky xl:top-20">
+          <LeadDetailForm
+            contactId={contact.id}
+            isDanish={isDanish}
+            defaultStage={contact.pipeline_stage}
+            defaultScore={contact.lead_score}
+            defaultValue={contact.estimated_value_dkk}
+            defaultSummary={contact.shared_memory_summary}
+            autoReply={contact.ai_auto_reply_enabled}
+          />
+        </div>
       </div>
       <p className="text-[12px] text-[var(--muted)]">
         {t('Oprettet', 'Created')} {when(contact.created_at)}

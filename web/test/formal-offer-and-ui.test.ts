@@ -344,17 +344,14 @@ test('UI compliance: zero raw hex literals, privacy banner before upload, neutra
   assert.match(uploadPage, /Pass 2: Guidet opfølgende optagelse/);
   assert.match(uploadPage, /Sikkerheds- og lovkravsbemærkninger/);
 
-  // VAL-REVIEW-001..003, VAL-COST-007 & RLS on leads/[id]/page.tsx
+  // VAL-COST-007 & RLS on leads/[id]/page.tsx
   assert.doesNotMatch(leadPage, /Google Review Gatekeeper/i);
   assert.doesNotMatch(leadPage, /adminSql/);
-  assert.match(leadPage, /Neutral Completed-Job Review Invitation/);
-  assert.match(leadPage, /listServiceJobs/);
   assert.match(leadPage, /listContractorQuotes/);
   assert.match(leadPage, /listQuoteOverrunAlerts/);
   assert.match(leadPage, /Base Renovation Scope/);
   assert.match(leadPage, /Triggered Statutory Compliance/);
   assert.match(leadPage, /Recommended Contingency/);
-  assert.match(leadPage, /is_verified_experience/);
 
   // VAL-COST-002 on CostLedgerPanel.tsx
   assert.match(costPanel, /verified_net/);

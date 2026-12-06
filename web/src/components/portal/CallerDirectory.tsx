@@ -45,7 +45,12 @@ export function CallerDirectory({ contacts, isDanish }: { contacts: ContactRow[]
   const [mounted, setMounted] = useState(false);
   const [isPending, startTransition] = useTransition();
 
-  useEffect(() => { setMounted(true); }, []);
+  useEffect(() => {
+    setMounted(true);
+    if (window.innerWidth < 768) {
+      setViewMode('list');
+    }
+  }, []);
 
   const selectedContact = useMemo(
     () => (selectedId ? items.find((c) => c.id === selectedId) ?? null : null),

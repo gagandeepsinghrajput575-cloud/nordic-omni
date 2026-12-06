@@ -6,9 +6,10 @@ import { getChatState, listChatMessages } from '@/lib/db/client-chat';
 import { ClientDirectChatPanel } from '@/components/portal/ClientDirectChatPanel';
 import { PageHeader } from '@/components/ui/feedback';
 import { isFeatureEnabled } from '@/lib/features/provisioning';
+import { getServerLocale } from '@/lib/i18n/server';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'AI Assistent' };
+export const metadata = { title: 'AI Assistant' };
 
 /**
  * The client's standalone AI Assistant & Self-Onboarding chat view.
@@ -24,7 +25,8 @@ export default async function PortalChatPage() {
   if (!tenant) redirect('/no-access');
   if (!isFeatureEnabled(tenant, 'chatbot')) redirect('/portal');
 
-  const isDanish = tenant.default_language === 'da-DK';
+  const locale = await getServerLocale(tenant.default_language === 'da-DK' ? 'da' : 'en');
+  const isDanish = locale === 'da';
 
   const [messages, state] = await Promise.all([
     listChatMessages(session.userId, tenantId, { limit: 200 }).catch(() => []),
@@ -43,13 +45,14 @@ export default async function PortalChatPage() {
         title={isDanish ? 'Din AI-assistent' : 'Your AI Assistant'}
         description={
           isDanish
-            ? 'Fortæl om dine priser, tider og områder, eller upload prisark (CSV/PDF), billeder og video — assistenten gemmer alt automatisk.'
-            : 'Share your rates, opening hours, and service areas, or drop price sheets (CSV/PDF), photos, and videos — your assistant saves everything automatically.'
+            ? 'Opdater priser, åbningstider og regler, eller upload en prisliste (CSV/PDF), billeder eller video.'
+            : 'Update your rates, opening hours, and rules, or upload a price sheet (CSV/PDF), photos, or video.'
         }
       />
       <ClientDirectChatPanel
         tenantId={tenantId}
         tenantName={tenant.name}
+        isDanish={isDanish}
         initialMessages={messages}
         initialState={state}
       />
