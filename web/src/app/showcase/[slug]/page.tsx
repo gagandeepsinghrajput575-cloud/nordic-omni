@@ -103,15 +103,10 @@ export default async function ShowcasePage({ params }: ShowcasePageProps) {
 
       <main className="mx-auto w-full max-w-[1180px] px-5 pb-14">
         <section className="pt-3 pb-6">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Pill tone="accent">
-              <span className="dot-live" /> Live AI Receptionist
-            </Pill>
-            <Pill>24/7 Voice &amp; Chat</Pill>
-            <Pill>{activeKnowledge} company knowledge items</Pill>
-            <Pill>Receptionist: {displayAgentName}</Pill>
-          </div>
-          <h1 className="display mt-4 max-w-3xl text-[32px] text-[var(--text-primary)] sm:text-[44px]">
+          <p className="font-mono text-[12px] text-[var(--text-muted)]">
+            Receptionist: {displayAgentName} · 24/7 Voice &amp; Chat · {activeKnowledge} sources
+          </p>
+          <h1 className="display mt-3 max-w-3xl text-[32px] text-[var(--text-primary)] sm:text-[44px]">
             {showcase.title}
           </h1>
           <p className="mt-3 max-w-2xl text-[13.5px] leading-relaxed text-[var(--text-secondary)]">

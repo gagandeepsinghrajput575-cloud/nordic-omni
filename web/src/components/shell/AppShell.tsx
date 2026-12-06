@@ -135,7 +135,6 @@ export function AppShell({ nav, brandEyebrow, brandName, brandHref, footer, tool
             </Link>
             <div className="flex shrink-0 items-center gap-1.5">
               <LocaleSwitcher />
-              <ThemeSwitcher showPalettes={false} />
               <button ref={menuRef} type="button" onClick={() => setOpen(true)} aria-label={dict.shell.openNav} aria-expanded={open} className={buttonClass('secondary', 'sm', 'icon-button shrink-0')}><Menu size={18} /></button>
             </div>
           </header>
@@ -148,7 +147,7 @@ export function AppShell({ nav, brandEyebrow, brandName, brandHref, footer, tool
                 <ChevronRight size={14} strokeWidth={1.5} className="shrink-0 text-[var(--muted)]" aria-hidden />
                 <span className="shrink-0 font-medium text-[var(--text)]">{current?.label ?? brandEyebrow}</span>
               </div>
-              <div className="flex shrink-0 items-center gap-2">{toolbar}<LocaleSwitcher /><ThemeSwitcher /></div>
+              <div className="flex shrink-0 items-center gap-2">{toolbar}<LocaleSwitcher /><ThemeSwitcher showPalettes={false} /></div>
             </div>
           </div>
 

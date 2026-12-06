@@ -45,9 +45,9 @@ export function Stat({ label, value, unit, hint, tone = 'default', icon }: {
         <span>{label}</span>
         {icon ? <span className="stat-ico" aria-hidden>{icon}</span> : null}
       </div>
-      <div className="mt-3 flex flex-wrap items-baseline gap-x-1.5 gap-y-1">
-        <span className="stat-val">{value}</span>
-        {unit ? <span className="text-[11px] font-normal text-[var(--muted)]">{unit}</span> : null}
+      <div className="mt-3 flex items-baseline gap-x-1.5">
+        <span className="stat-val whitespace-nowrap">{value}</span>
+        {unit ? <span className="whitespace-nowrap text-[11px] font-normal text-[var(--muted)]">{unit}</span> : null}
       </div>
       {hint ? <p className="stat-sub mt-2">{hint}</p> : null}
     </div>

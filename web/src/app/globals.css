@@ -1839,12 +1839,14 @@ button.pill[aria-pressed='true'], button.pill.is-active { color: var(--pill-acce
   flex-direction: column;
   gap: 2px;
   min-width: 0;
+  flex-shrink: 0;
 }
 
 .studio-transport-mode {
   font-size: 0.75rem;
   font-weight: 560;
   color: var(--text);
+  white-space: nowrap;
 }
 
 .studio-transport-time {
@@ -1853,6 +1855,7 @@ button.pill[aria-pressed='true'], button.pill.is-active { color: var(--pill-acce
   letter-spacing: 0.02em;
   color: var(--el-ink-muted);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .studio-play {
@@ -1882,6 +1885,19 @@ button.pill[aria-pressed='true'], button.pill.is-active { color: var(--pill-acce
   letter-spacing: 0.02em;
   color: var(--el-ink-muted);
   text-align: right;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+@media (max-width: 640px) {
+  .studio-transport {
+    flex-wrap: wrap;
+    row-gap: 10px;
+  }
+  .studio-mock-note {
+    margin-left: 0;
+    text-align: left;
+  }
 }
 
 /* ---------- Reduced motion ----------------------------------------------- */
@@ -2852,12 +2868,12 @@ button.pill[aria-pressed='true'], button.pill.is-active { color: var(--pill-acce
 /* ---------- Language tabs ---------------------------------------------- */
 .devc-tabs {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   padding: 8px 12px;
   border-bottom: 1px solid var(--studio-line);
   background: var(--studio-black);
-  overflow-x: auto;
 }
 
 .devc-tabs .el-segment {

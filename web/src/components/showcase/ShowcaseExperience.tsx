@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { OrbVisualizer } from "@/components/audio/OrbVisualizer";
-import { AudioStatePill, BargeInPill, LatencyPill, Waveform } from "@/components/audio/Waveform";
+import { Waveform } from "@/components/audio/Waveform";
 import { Icon, Pill } from "@/components/ui/primitives";
 import { VoicePlayground } from "@/components/showcase/VoicePlayground";
 import { useBrowserVoice } from "@/hooks/useBrowserVoice";
@@ -329,12 +329,14 @@ export function ShowcaseExperience({
         <div ref={consoleRef} className="grid items-start gap-5 lg:grid-cols-[1.02fr_0.98fr]">
           <section className="el-glass overflow-hidden">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--el-line)] px-4 py-3">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-3">
                 <Pill tone={mode === "live" ? "live" : "warn"}>
                   <span className={mode === "live" ? "dot-live" : "dot-thinking"} />
-                  {mode === "live" ? "Live model" : "Grounded demo"}
+                  {mode === "live" ? "Live" : "Demo"}
                 </Pill>
-                <Pill>{knowledgeCount} grounded sources</Pill>
+                <span className="font-mono text-[11px] text-[var(--text-muted)]">
+                  {knowledgeCount} sources
+                </span>
               </div>
               <div className="flex items-center gap-1">
                 {allowDanish ? (
@@ -358,23 +360,19 @@ export function ShowcaseExperience({
               </div>
             </div>
 
-            <div className="relative px-4 pt-4">
-              <div className="mx-auto w-full max-w-[340px]">
+            <div className="px-4 pt-4">
+              <div className="mx-auto w-full max-w-[300px]">
                 <OrbVisualizer
                   state={status === "muted" || status === "thinking" ? "idle" : status}
                   audioStream={voice.micStream}
                 />
               </div>
-              <div className="pointer-events-none absolute inset-x-0 bottom-14 flex justify-center">
-                <div className="rounded-md border border-[var(--line)] bg-[var(--panel)] px-3 py-1">
-                  <span className="font-mono text-[11px] text-[var(--text-secondary)]">
-                    {stateLabel[status]}
-                  </span>
-                </div>
-              </div>
+              <p className="mt-2 text-center font-mono text-[11px] text-[var(--text-secondary)]">
+                {stateLabel[status]}
+              </p>
             </div>
 
-            <div className="px-4 pb-4">
+            <div className="px-4 pb-4 pt-2">
               <Waveform
                 active={status === "listening" || status === "speaking"}
                 bars={56}
@@ -383,12 +381,10 @@ export function ShowcaseExperience({
                 tone={status === "muted" ? "muted" : "accent"}
               />
 
-              <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5">
-                <AudioStatePill state={status} />
-                <BargeInPill />
-                <LatencyPill latencyMs={latencyMs} mode={mode} />
-                {bargeIns > 0 ? <Pill tone="accent">{bargeIns} barge-in{bargeIns === 1 ? "" : "s"}</Pill> : null}
-              </div>
+              <p className="mt-3 text-center font-mono text-[11px] text-[var(--text-muted)]">
+                {status === "idle" ? "Ready" : status} · ~{latencyMs}ms
+                {bargeIns > 0 ? ` · ${bargeIns} barge-in${bargeIns === 1 ? "" : "s"}` : ""}
+              </p>
 
               {voice.interim ? (
                 <p className="mt-3 rounded-lg border border-[var(--line)] bg-[var(--surface-raised)] px-3 py-2 text-center text-[13px] text-[var(--text-secondary)]">
@@ -413,16 +409,18 @@ export function ShowcaseExperience({
                     </button>
                   </>
                 )}
-                <button
-                  type="button"
-                  className="btn btn-ghost"
-                  onClick={() => {
-                    voice.cancelSpeech();
-                    setStatus(started ? "listening" : "idle");
-                  }}
-                >
-                  Stop audio
-                </button>
+                {started || voice.speaking ? (
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => {
+                      voice.cancelSpeech();
+                      setStatus(started ? "listening" : "idle");
+                    }}
+                  >
+                    Stop audio
+                  </button>
+                ) : null}
               </div>
 
               <p className="mt-3 text-center text-[11px] leading-relaxed text-[var(--el-ink-muted)]">

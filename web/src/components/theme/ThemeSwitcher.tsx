@@ -102,7 +102,7 @@ export function ThemeSwitcher({ className = '', showPalettes = true }: { classNa
           padding: '3px 11px 3px 9px',
           border: '1px solid var(--line)',
           borderRadius: 999,
-          background: 'var(--accent-soft)',
+          background: 'var(--surface-raised)',
           color: 'var(--text)',
           fontSize: 11,
           fontWeight: 550,
@@ -118,13 +118,10 @@ export function ThemeSwitcher({ className = '', showPalettes = true }: { classNa
           transition={springFor(reduceMotion, SPRING)}
           style={{
             position: 'absolute',
-            insetBlock: 3,
-            left: isDark ? 'calc(50% - 1px)' : 3,
-            right: isDark ? 3 : 'calc(50% + 1px)',
+            inset: 2,
             borderRadius: 999,
-            background: isDark ? 'var(--wash-4)' : 'var(--chip-glass)',
+            background: 'var(--bg-raised)',
             border: '1px solid var(--line)',
-            boxShadow: 'var(--hl)',
           }}
         />
         <motion.span

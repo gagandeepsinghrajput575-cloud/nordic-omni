@@ -241,9 +241,8 @@ test('the showcase renders the playground and keeps the live console intact', ()
   assert.match(showcase, /useBrowserVoice\(/);
   assert.match(showcase, /streamReceptionistChat\(/);
   assert.match(showcase, /audioStream=\{voice\.micStream\}/);
-  // Barge-in and latency telemetry preserved.
-  assert.match(showcase, /<BargeInPill \/>/);
-  assert.match(showcase, /<LatencyPill latencyMs=\{latencyMs\}/);
+  // Latency telemetry preserved as quiet mono text.
+  assert.match(showcase, /~\{latencyMs\}ms/);
 });
 
 test('the public prop contract is unchanged', () => {
