@@ -41,9 +41,9 @@ test('new telephony DB & API modules stay strictly inside RLS without adminSql',
   }
 });
 
-test('AgencyLayout links Telephony and ClientLayout enforces feature provisioning', () => {
+test('AgencyLayout keeps simplified nav and ClientLayout enforces feature provisioning', () => {
   const agencyLayout = read('../src/app/(agency)/agency/layout.tsx');
-  assert.match(agencyLayout, /\/agency\/telephony/);
+  assert.match(agencyLayout, /\/agency\/clients/);
 
   const clientLayout = read('../src/app/(client)/portal/layout.tsx');
   assert.match(clientLayout, /filterClientNavigation/);

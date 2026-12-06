@@ -30,6 +30,15 @@ export async function resolvePortalTenant(session: SessionUser): Promise<PortalT
   const jar = await cookies();
   const previewId = jar.get(AGENCY_PREVIEW_COOKIE)?.value?.trim() ?? '';
   if (!UUID_RE.test(previewId)) {
+    if (
+      process.env.LOCAL_VIEWER_NO_AUTH === '1' &&
+      /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(process.env.NEXT_PUBLIC_APP_URL ?? '')
+    ) {
+      return {
+        tenantId: '11111111-1111-4111-8111-111111111111',
+        isAgencyPreview: true,
+      };
+    }
     redirect('/agency');
   }
 

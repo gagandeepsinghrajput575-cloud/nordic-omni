@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { ShieldCheck } from 'lucide-react';
 import { requireAgency } from '@/lib/auth/guard';
 import { AppShell, type NavItem } from '@/components/shell/AppShell';
@@ -13,8 +14,6 @@ export default async function AgencyLayout({ children }: { children: React.React
   const nav: NavItem[] = [
     { href: '/agency', label: dict.agencyNav.portfolio, icon: 'dashboard', exact: true },
     { href: '/agency/clients', label: dict.agencyNav.clients, icon: 'building' },
-    { href: '/agency/telephony', label: locale === 'da' ? 'Telefoni & Numre' : 'Telephony & Calls', icon: 'phone' },
-    { href: '/agency/webhooks', label: dict.agencyNav.webhooks, icon: 'webhook' },
   ];
 
   return (
@@ -26,6 +25,9 @@ export default async function AgencyLayout({ children }: { children: React.React
       accountEmail={session.email}
       toolbar={
         <div className="flex items-center gap-3">
+          <Link href="/portal" className="btn btn-ghost btn-sm">
+            Client Viewer
+          </Link>
           <AgencyCommandCenter mode="modal" />
           <span className="hidden md:inline text-[12px] text-[var(--muted)]">{session.email}</span>
         </div>

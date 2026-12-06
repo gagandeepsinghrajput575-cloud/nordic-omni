@@ -31,13 +31,30 @@ export async function listTenants(userId: string): Promise<TenantSummary[]> {
         t.reception_mode,
         t.flynumber_did,
         t.default_language::text as default_language,
-        (select count(*)::int from contacts c where c.tenant_id = t.id) as contact_count,
-        (select coalesce(sum(c.estimated_value_dkk), 0)::float from contacts c
-           where c.tenant_id = t.id and c.pipeline_stage <> 'closed_lost') as pipeline_dkk,
-        (select count(*)::int from call_logs cl where cl.tenant_id = t.id) as call_count,
-        (select count(*)::int from conversation_escalations e
-           where e.tenant_id = t.id and e.status <> 'resolved' and e.urgency >= 4) as open_dire
+        coalesce(c.contact_count, 0)::int as contact_count,
+        coalesce(c.pipeline_dkk, 0)::float as pipeline_dkk,
+        coalesce(cl.call_count, 0)::int as call_count,
+        coalesce(e.open_dire, 0)::int as open_dire
       from tenants t
+      left join (
+        select
+          tenant_id,
+          count(*)::int as contact_count,
+          coalesce(sum(estimated_value_dkk) filter (where pipeline_stage <> 'closed_lost'), 0)::float as pipeline_dkk
+        from contacts
+        group by tenant_id
+      ) c on c.tenant_id = t.id
+      left join (
+        select tenant_id, count(*)::int as call_count
+        from call_logs
+        group by tenant_id
+      ) cl on cl.tenant_id = t.id
+      left join (
+        select tenant_id, count(*)::int as open_dire
+        from conversation_escalations
+        where status <> 'resolved' and urgency >= 4
+        group by tenant_id
+      ) e on e.tenant_id = t.id
       order by t.name
     `;
     return rows as unknown as TenantSummary[];

@@ -15,6 +15,13 @@ const SESSION_COOKIE = 'omni_session';
 const PROTECTED_PREFIXES = ['/agency', '/portal'];
 
 export function middleware(req: NextRequest) {
+  if (
+    process.env.LOCAL_VIEWER_NO_AUTH === '1' &&
+    (req.nextUrl.hostname === 'localhost' || req.nextUrl.hostname === '127.0.0.1')
+  ) {
+    return NextResponse.next();
+  }
+
   const { pathname } = req.nextUrl;
 
   const isProtected = PROTECTED_PREFIXES.some(
