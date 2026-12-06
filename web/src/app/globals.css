@@ -1183,7 +1183,26 @@ button.pill[aria-pressed='true'], button.pill.is-active { color: var(--pill-acce
   background: var(--panel);
 }
 .hairline-card { background: rgba(255, 255, 255, 0.035); border-radius: var(--r-md); box-shadow: none; }
-.card { transition: border-color var(--dur), background-color var(--dur), box-shadow var(--dur); }
+.card {
+  transition: transform var(--dur) var(--ease), border-color var(--dur) var(--ease), background-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+}
+.card:hover {
+  border-color: var(--border-control);
+}
+.stats-grid > .stat {
+  transition: transform var(--dur) var(--ease), border-color var(--dur) var(--ease);
+}
+.stats-grid > .stat:hover {
+  transform: translateY(-2px);
+  border-color: var(--border-control);
+}
+.btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+@media (prefers-reduced-motion: reduce) {
+  .card, .stats-grid > .stat, .btn { transition: none !important; transform: none !important; }
+  .stats-grid > .stat:hover, .btn:active:not(:disabled) { transform: none !important; }
+}
 
 .meter { position: relative; height: 5px; width: 100%; overflow: hidden; border-radius: 999px; background: rgba(255,255,255,.09); }
 .meter > span { display: block; height: 100%; border-radius: inherit; background: var(--studio-iri); transition: width 420ms var(--ease); }
