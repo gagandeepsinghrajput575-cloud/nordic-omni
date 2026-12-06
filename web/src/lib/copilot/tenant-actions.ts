@@ -28,6 +28,7 @@ export interface TenantActionOutcome {
   intent:
     | 'files'
     | 'pipeline_move'
+    | 'pipeline_todo'
     | 'document_edit'
     | 'boundary_refusal'
     | 'quote_explanation'
@@ -1037,6 +1038,181 @@ export async function tryHandleTenantCopilotAction(input: {
             },
           ]
         : [],
+    };
+  }
+
+  // 1b. Pipeline analyzer & prioritized daily to-do list
+  const isPipelineTodoRequest =
+    /\b(to-?do|todo|tasks?|priorit(?:y|ies)|what\s+should\s+i\s+do|what\s+do\s+i\s+need\s+to\s+do|analyze\s+(?:my\s+)?pipeline|pipeline\s+(?:analysis|summary|overview|review)|next\s+steps?|follow[- ]?up\s+list|hvad\s+skal\s+jeg\s+lave|dagens\s+opgaver|opgaveliste|analyser\s+(?:min\s+)?pipeline|prioriteter|næste\s+skridt)\b/i.test(
+      lower,
+    );
+  if (isPipelineTodoRequest) {
+    const dkk = (value: number) => Math.round(value).toLocaleString('da-DK');
+    const data = await withUser(input.userId, async (tx) => {
+      const [contacts, escalations, inspections, quotes] = await Promise.all([
+        tx<
+          Array<{
+            id: string;
+            full_name: string | null;
+            phone_number: string | null;
+            pipeline_stage: string;
+            estimated_value_dkk: number;
+            lead_score: number;
+            updated_at: string;
+          }>
+        >`
+          select id, full_name, phone_number, pipeline_stage,
+                 coalesce(estimated_value_dkk, 0)::float as estimated_value_dkk,
+                 coalesce(lead_score, 0)::int as lead_score,
+                 updated_at
+            from public.contacts
+           where tenant_id = ${input.tenantId}
+           order by estimated_value_dkk desc, updated_at desc
+           limit 200
+        `,
+        tx<
+          Array<{
+            contact_id: string | null;
+            contact_name: string | null;
+            reason: string;
+            urgency: number;
+          }>
+        >`
+          select e.contact_id, c.full_name as contact_name, e.reason, e.urgency
+            from public.conversation_escalations e
+            left join public.contacts c on c.id = e.contact_id
+           where e.tenant_id = ${input.tenantId}
+             and e.status <> 'resolved'
+           order by e.urgency desc, e.created_at desc
+           limit 10
+        `.catch(() => []),
+        tx<
+          Array<{
+            contact_id: string;
+            contact_name: string | null;
+            requested_time_text: string;
+          }>
+        >`
+          select r.contact_id, c.full_name as contact_name, r.requested_time_text
+            from public.inspection_requests r
+            left join public.contacts c on c.id = r.contact_id
+           where r.tenant_id = ${input.tenantId}
+             and r.status = 'requested'
+           order by r.created_at desc
+           limit 10
+        `.catch(() => []),
+        tx<Array<{ contact_id: string; status: string }>>`
+          select contact_id, status
+            from public.contractor_quotes
+           where tenant_id = ${input.tenantId}
+             and status in ('published', 'accepted')
+        `.catch(() => []),
+      ]);
+      return { contacts, escalations, inspections, quotes };
+    });
+
+    const quotedContactIds = new Set(data.quotes.map((q) => q.contact_id));
+    const activeContacts = data.contacts.filter(
+      (c) => c.pipeline_stage !== 'closed_won' && c.pipeline_stage !== 'closed_lost',
+    );
+    const totalPipelineDkk = activeContacts.reduce((sum, c) => sum + (c.estimated_value_dkk || 0), 0);
+    const emergencies = activeContacts.filter((c) => c.pipeline_stage === 'dire_escalated');
+    const needQuotes = activeContacts.filter(
+      (c) => c.pipeline_stage === 'qualified' && !quotedContactIds.has(c.id),
+    );
+    const needFirstCall = activeContacts.filter(
+      (c) => c.pipeline_stage === 'new_lead' || c.pipeline_stage === 'contacted',
+    );
+
+    const lines: string[] = [];
+    lines.push(
+      t(
+        `Her er din pipeline-analyse og dagens to-do liste (${activeContacts.length} aktive kunder · ${dkk(totalPipelineDkk)} DKK):`,
+        `Here is your pipeline analysis and today's to-do list (${activeContacts.length} active customers · ${dkk(totalPipelineDkk)} DKK):`,
+      ),
+    );
+
+    const urgentItems: string[] = [];
+    for (const esc of data.escalations.slice(0, 3)) {
+      const who = esc.contact_name || t('Ukendt kunde', 'Unknown caller');
+      const why = esc.reason.replaceAll('_', ' ');
+      urgentItems.push(`• ${who} — ${why}`);
+    }
+    for (const em of emergencies.slice(0, 3)) {
+      if (!data.escalations.some((e) => e.contact_id === em.id)) {
+        urgentItems.push(
+          `• ${em.full_name || t('Ukendt kunde', 'Unknown caller')} (${dkk(em.estimated_value_dkk)} DKK)${em.phone_number ? ` · ${em.phone_number}` : ''}`,
+        );
+      }
+    }
+    if (urgentItems.length > 0) {
+      lines.push(`\n${t('1. Haster — tag disse først', '1. Urgent — handle first')}\n${urgentItems.join('\n')}`);
+    }
+
+    const quoteAndVisitItems: string[] = [];
+    for (const q of needQuotes.slice(0, 4)) {
+      quoteAndVisitItems.push(
+        `• ${t('Send tilbud til', 'Send quote to')} ${q.full_name || t('Kunde', 'Caller')} (${dkk(q.estimated_value_dkk)} DKK)`,
+      );
+    }
+    for (const insp of data.inspections.slice(0, 3)) {
+      quoteAndVisitItems.push(
+        `• ${t('Bekræft besigtigelse med', 'Confirm site visit with')} ${insp.contact_name || t('Kunde', 'Caller')} (${insp.requested_time_text})`,
+      );
+    }
+    if (quoteAndVisitItems.length > 0) {
+      lines.push(
+        `\n${t('2. Tilbud & besigtigelser', '2. Quotes & site visits')}\n${quoteAndVisitItems.join('\n')}`,
+      );
+    }
+
+    if (needFirstCall.length > 0) {
+      const followUpItems = needFirstCall.slice(0, 4).map(
+        (c) =>
+          `• ${c.full_name || t('Kunde', 'Caller')} — ${dkk(c.estimated_value_dkk)} DKK${c.phone_number ? ` · ${c.phone_number}` : ''}`,
+      );
+      lines.push(`\n${t('3. Følg op på aktive henvendelser', '3. Follow up on leads')}\n${followUpItems.join('\n')}`);
+    }
+
+    if (urgentItems.length === 0 && quoteAndVisitItems.length === 0 && needFirstCall.length === 0) {
+      lines.push(
+        t(
+          '\nAlt ser ajour ud lige nu — ingen åbne opgaver eller ubesvarede sager.',
+          '\nEverything is caught up right now — no open follow-ups or pending tasks.',
+        ),
+      );
+    }
+
+    const stageCounts = [
+      ['new_lead', t('Ny', 'New')],
+      ['contacted', t('Kontaktet', 'Contacted')],
+      ['qualified', t('Kvalificeret', 'Qualified')],
+      ['booked', t('Booket', 'Booked')],
+    ]
+      .map(([key, label]) => `${label}: ${activeContacts.filter((c) => c.pipeline_stage === key).length}`)
+      .join(' · ');
+    lines.push(`\n${t('Pipeline-overblik:', 'Pipeline breakdown:')} ${stageCounts}`);
+
+    const priorityLeads: TenantCopilotAttachment[] = [];
+    const seenIds = new Set<string>();
+    for (const c of [...emergencies, ...needQuotes, ...needFirstCall]) {
+      if (seenIds.has(c.id)) continue;
+      seenIds.add(c.id);
+      priorityLeads.push({
+        type: 'lead',
+        id: c.id,
+        name: c.full_name || t('Kunde', 'Customer'),
+        description: `${dkk(c.estimated_value_dkk)} DKK`,
+        url: `/portal/leads/${c.id}`,
+      });
+      if (priorityLeads.length >= 4) break;
+    }
+
+    return {
+      handled: true,
+      intent: 'pipeline_todo',
+      replyBody: lines.join('\n'),
+      attachments: priorityLeads,
     };
   }
 

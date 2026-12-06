@@ -404,6 +404,21 @@ export function ClientDirectChatPanel({
           <button
             type="button"
             disabled={pending || uploading}
+            onClick={() =>
+              void sendMessageText(
+                t(
+                  'Analyser min pipeline og giv mig min to-do liste',
+                  'Analyze my pipeline and give me my to-do list',
+                ),
+              )
+            }
+            className="min-h-[34px] rounded-full border border-[var(--accent-line)] bg-[var(--accent-soft)] px-3 py-1 text-[12px] font-medium text-[var(--accent-primary)] transition-colors hover:border-[var(--accent-primary)] disabled:opacity-50"
+          >
+            {t('Dagens to-do liste', "Today's to-do list")}
+          </button>
+          <button
+            type="button"
+            disabled={pending || uploading}
             onClick={() => setDraft(t('Lav tilbud til ', 'Create a quote for '))}
             className="min-h-[34px] rounded-full border border-[var(--border-subtle)] bg-[var(--surface-raised)] px-3 py-1 text-[12px] font-medium text-[var(--text)] transition-colors hover:border-[var(--accent-primary)] disabled:opacity-50"
           >
