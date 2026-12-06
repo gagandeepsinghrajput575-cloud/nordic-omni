@@ -1,27 +1,80 @@
 import Link from 'next/link';
 import { ArrowRight, Building2, ExternalLink, Plus } from 'lucide-react';
 import { requireAgency } from '@/lib/auth/guard';
-import { listTenants } from '@/lib/db/queries';
+import { listTenants, type TenantSummary } from '@/lib/db/queries';
 import { PreviewPortalButton } from '@/components/agency/PreviewPortalButton';
 import { Pill } from '@/components/ui/primitives';
 import { buttonClass } from '@/components/ui/form';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'Demo for' };
+export const metadata = { title: 'Clients & Demos' };
+
+function TenantCard({ tenant }: { tenant: TenantSummary }) {
+  const isClient = tenant.workspace_type === 'client';
+  return (
+    <div className="card flex flex-col justify-between gap-4 border border-[var(--line)] bg-[var(--panel)] p-4 transition-colors hover:border-[var(--border-control)]">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="truncate text-[15px] font-medium text-[var(--text-primary)]">
+              {tenant.name}
+            </h2>
+            <Pill tone={isClient ? 'live' : 'warn'}>
+              {isClient ? 'Client' : 'Demo'}
+            </Pill>
+            {tenant.status !== 'active' ? (
+              <Pill tone="warn">{tenant.status}</Pill>
+            ) : null}
+          </div>
+          <p className="mt-0.5 font-mono text-[12px] text-[var(--muted)]">
+            /{tenant.slug} · {tenant.default_language.startsWith('da') ? 'Dansk' : 'English'}
+            {tenant.flynumber_did ? ` · ${tenant.flynumber_did}` : ''}
+          </p>
+        </div>
+        <div className="flex shrink-0 items-center gap-4 text-right font-mono text-[12px]">
+          <div>
+            <span className="block text-[10px] text-[var(--text-muted)]">Leads</span>
+            <span className="font-semibold text-[var(--text-primary)]">{tenant.contact_count}</span>
+          </div>
+          <div>
+            <span className="block text-[10px] text-[var(--text-muted)]">Calls</span>
+            <span className="font-semibold text-[var(--text-primary)]">{tenant.call_count}</span>
+          </div>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <Link href={`/showcase/${tenant.slug}`} className={buttonClass('ghost', 'sm')}>
+            Showcase
+            <ExternalLink size={13} strokeWidth={1.5} />
+          </Link>
+          <PreviewPortalButton tenantId={tenant.id} />
+        </div>
+        <Link href={`/agency/clients/${tenant.id}`} className={buttonClass('primary', 'sm')}>
+          Open
+          <ArrowRight size={13} />
+        </Link>
+      </div>
+    </div>
+  );
+}
 
 export default async function AgencyDashboardPage() {
   const session = await requireAgency();
   const tenants = await listTenants(session.userId);
+  const clients = tenants.filter((t) => t.workspace_type === 'client');
+  const demos = tenants.filter((t) => t.workspace_type !== 'client');
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="display text-[26px] font-medium tracking-[-0.025em] text-[var(--text-primary)] sm:text-[30px]">
-            Demo for
+            Clients &amp; Demos
           </h1>
           <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
-            {tenants.length} {tenants.length === 1 ? 'company' : 'companies'} with a live demo ready
+            {clients.length} paying {clients.length === 1 ? 'client' : 'clients'} · {demos.length} {demos.length === 1 ? 'company' : 'companies'} with a live demo ready
           </p>
         </div>
         <Link href="/agency/clients/new" className={buttonClass('ghost', 'sm')}>
@@ -30,73 +83,53 @@ export default async function AgencyDashboardPage() {
         </Link>
       </div>
 
-      {tenants.length === 0 ? (
-        <div className="card p-8 text-center">
-          <Building2 size={24} className="mx-auto text-[var(--text-muted)]" />
-          <p className="mt-3 text-[14px] font-medium text-[var(--text-primary)]">
-            No demos built yet
-          </p>
-          <p className="mt-1 text-[12px] text-[var(--text-secondary)]">
-            Share a company website in chat and it will appear here once prepped.
-          </p>
+      <section className="space-y-3">
+        <div className="flex items-baseline justify-between">
+          <h2 className="text-[15px] font-medium text-[var(--text-primary)]">Clients</h2>
+          <span className="font-mono text-[12px] text-[var(--text-muted)]">{clients.length}</span>
         </div>
-      ) : (
-        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-          {tenants.map((tenant) => (
-            <div
-              key={tenant.id}
-              className="card flex flex-col justify-between gap-4 border border-[var(--line)] bg-[var(--panel)] p-4 transition-colors hover:border-[var(--border-control)]"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <h2 className="truncate text-[15px] font-medium text-[var(--text-primary)]">
-                      {tenant.name}
-                    </h2>
-                    <Pill tone={tenant.status === 'active' ? 'live' : 'warn'}>
-                      {tenant.status}
-                    </Pill>
-                  </div>
-                  <p className="mt-0.5 font-mono text-[12px] text-[var(--muted)]">
-                    /{tenant.slug} · {tenant.default_language.startsWith('da') ? 'Dansk' : 'English'}
-                    {tenant.flynumber_did ? ` · ${tenant.flynumber_did}` : ''}
-                  </p>
-                </div>
-                <div className="flex shrink-0 items-center gap-4 text-right font-mono text-[12px]">
-                  <div>
-                    <span className="block text-[10px] text-[var(--text-muted)]">Leads</span>
-                    <span className="font-semibold text-[var(--text-primary)]">{tenant.contact_count}</span>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] text-[var(--text-muted)]">Calls</span>
-                    <span className="font-semibold text-[var(--text-primary)]">{tenant.call_count}</span>
-                  </div>
-                </div>
-              </div>
+        {clients.length === 0 ? (
+          <div className="card p-6 text-center">
+            <Building2 size={20} className="mx-auto text-[var(--text-muted)]" />
+            <p className="mt-2 text-[14px] font-medium text-[var(--text-primary)]">
+              No paying clients yet
+            </p>
+            <p className="mt-1 text-[12px] text-[var(--text-secondary)]">
+              When a demo company signs on, open it and switch its workspace type to Client.
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+            {clients.map((tenant) => (
+              <TenantCard key={tenant.id} tenant={tenant} />
+            ))}
+          </div>
+        )}
+      </section>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Link
-                    href={`/showcase/${tenant.slug}`}
-                    className={buttonClass('ghost', 'sm')}
-                  >
-                    Showcase
-                    <ExternalLink size={13} strokeWidth={1.5} />
-                  </Link>
-                  <PreviewPortalButton tenantId={tenant.id} />
-                </div>
-                <Link
-                  href={`/agency/clients/${tenant.id}`}
-                  className={buttonClass('primary', 'sm')}
-                >
-                  Open
-                  <ArrowRight size={13} />
-                </Link>
-              </div>
-            </div>
-          ))}
+      <section className="space-y-3">
+        <div className="flex items-baseline justify-between">
+          <h2 className="text-[15px] font-medium text-[var(--text-primary)]">Demo for</h2>
+          <span className="font-mono text-[12px] text-[var(--text-muted)]">{demos.length}</span>
         </div>
-      )}
+        {demos.length === 0 ? (
+          <div className="card p-6 text-center">
+            <Building2 size={20} className="mx-auto text-[var(--text-muted)]" />
+            <p className="mt-2 text-[14px] font-medium text-[var(--text-primary)]">
+              No demos built yet
+            </p>
+            <p className="mt-1 text-[12px] text-[var(--text-secondary)]">
+              Share a company website in chat and it will appear here once prepped.
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+            {demos.map((tenant) => (
+              <TenantCard key={tenant.id} tenant={tenant} />
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

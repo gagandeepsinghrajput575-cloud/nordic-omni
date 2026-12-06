@@ -21,9 +21,9 @@ export async function listWorkspaceMembers(userId: string, tenantId: string): Pr
   });
 }
 
-export async function setWorkspaceControls(userId: string, tenantId: string, status: string, mode: string, did: string | null) {
+export async function setWorkspaceControls(userId: string, tenantId: string, status: string, mode: string, did: string | null, workspaceType: 'demo' | 'client' = 'demo') {
   return withUser(userId, async (tx) => {
-    const rows = await tx`update tenants set status = ${status}, reception_mode = ${mode},
+    const rows = await tx`update tenants set status = ${status}, workspace_type = ${workspaceType}, reception_mode = ${mode},
       flynumber_did = ${did}, updated_at = now() where id = ${tenantId} returning id, name, telephony_mode::text as telephony_mode`;
     if (!rows[0]) throw new Error('Workspace not found.');
     if (status !== 'active') await tx`delete from sessions where user_id in

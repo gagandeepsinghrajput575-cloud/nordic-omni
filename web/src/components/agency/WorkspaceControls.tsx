@@ -8,20 +8,21 @@ import { Card, CardHeader, Badge } from '@/components/ui/core';
 import { Field, Input, Select, FormAlert } from '@/components/ui/form';
 import { SubmitButton } from '@/components/ui/SubmitButton';
 
-export function WorkspaceControls({ tenantId, status, receptionMode, did }: { tenantId: string; status: string; receptionMode: string; did: string | null }) {
+export function WorkspaceControls({ tenantId, status, workspaceType = 'demo', receptionMode, did }: { tenantId: string; status: string; workspaceType?: 'demo' | 'client'; receptionMode: string; did: string | null }) {
   const [state, action, pending] = useActionState(workspaceControlsAction, EMPTY_STATE);
-  const [draft, setDraft] = useState({ status: status === 'archived' ? 'paused' : status, receptionMode, did: did ?? '' });
-  const [saved, setSaved] = useState({ status, receptionMode, did: did ?? '' });
+  const [draft, setDraft] = useState({ status: status === 'archived' ? 'paused' : status, workspaceType, receptionMode, did: did ?? '' });
+  const [saved, setSaved] = useState({ status, workspaceType, receptionMode, did: did ?? '' });
   // Reconcile only when the server facts change, preserving edits during a save.
-  if (saved.status !== status || saved.receptionMode !== receptionMode || saved.did !== (did ?? '')) {
-    setSaved({ status, receptionMode, did: did ?? '' });
-    setDraft({ status: status === 'archived' ? 'paused' : status, receptionMode, did: did ?? '' });
+  if (saved.status !== status || saved.workspaceType !== workspaceType || saved.receptionMode !== receptionMode || saved.did !== (did ?? '')) {
+    setSaved({ status, workspaceType, receptionMode, did: did ?? '' });
+    setDraft({ status: status === 'archived' ? 'paused' : status, workspaceType, receptionMode, did: did ?? '' });
   }
   return <Card>
     <CardHeader title="Workspace controls" hint="Agency-only lifecycle and reception policy." action={<Badge tone="accent">Agency only</Badge>} />
     <form action={action}>
       <input type="hidden" name="tenantId" value={tenantId} />
-      <div className="grid gap-5 p-5 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid gap-5 p-5 sm:grid-cols-2 xl:grid-cols-4">
+        <Field htmlFor="workspace-type" label="Workspace type"><Select id="workspace-type" name="workspaceType" value={draft.workspaceType} disabled={pending} onChange={(e) => setDraft((old) => ({ ...old, workspaceType: e.target.value as 'demo' | 'client' }))}><option value="demo">Demo — preview &amp; pitch</option><option value="client">Client — live paying customer</option></Select></Field>
         <Field htmlFor="workspace-status" label="Workspace status"><Select id="workspace-status" name="status" value={draft.status} disabled={pending} onChange={(e) => setDraft((old) => ({ ...old, status: e.target.value }))}><option value="active">Active — accepting calls</option><option value="paused">Paused — temporarily offline</option><option value="suspended">Suspended — access blocked</option></Select></Field>
         <Field htmlFor="workspace-did" label="Assigned phone DID" hint="International format"><Input id="workspace-did" name="did" type="tel" value={draft.did} disabled={pending} onChange={(e) => setDraft((old) => ({ ...old, did: e.target.value }))} placeholder="+4532123456" /></Field>
         <Field htmlFor="reception-mode" label="Reception mode"><Select id="reception-mode" name="receptionMode" value={draft.receptionMode} disabled={pending} onChange={(e) => setDraft((old) => ({ ...old, receptionMode: e.target.value }))}><option value="voice_ai">Voice AI receptionist</option><option value="human_forward">Human forward</option><option value="hybrid">Hybrid — AI first, human escalation</option></Select></Field>

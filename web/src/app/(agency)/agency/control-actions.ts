@@ -42,13 +42,14 @@ export async function workspaceControlsAction(_prev: ActionState, formData: Form
   const { session } = await agencyScope();
   const parsed = z.object({
     tenantId: idSchema, status: z.enum(['active', 'paused', 'suspended']),
+    workspaceType: z.enum(['demo', 'client']).default('demo'),
     receptionMode: z.enum(['voice_ai', 'human_forward', 'hybrid']),
     did: z.string().trim().max(40).transform((v) => v.replace(/[^0-9+]/g, '') || null)
       .refine((v) => !v || /^\+[1-9]\d{6,14}$/.test(v), 'Use an international DID such as +4532123456.'),
-  }).safeParse({ tenantId: formData.get('tenantId'), status: formData.get('status'), receptionMode: formData.get('receptionMode'), did: formData.get('did') || '' });
+  }).safeParse({ tenantId: formData.get('tenantId'), status: formData.get('status'), workspaceType: formData.get('workspaceType') || 'demo', receptionMode: formData.get('receptionMode'), did: formData.get('did') || '' });
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
   try {
-    await setWorkspaceControls(session.userId, parsed.data.tenantId, parsed.data.status, parsed.data.receptionMode, parsed.data.did);
+    await setWorkspaceControls(session.userId, parsed.data.tenantId, parsed.data.status, parsed.data.receptionMode, parsed.data.did, parsed.data.workspaceType);
     refresh(parsed.data.tenantId);
     return { ok: true, message: 'Workspace controls saved. Non-active workspaces cannot accept calls or client sign-ins.' };
   } catch (error) { return failure(error); }

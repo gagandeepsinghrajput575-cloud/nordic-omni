@@ -18,6 +18,7 @@ export interface TenantSummary {
   open_dire: number;
   flynumber_did: string | null;
   reception_mode: string;
+  workspace_type: 'demo' | 'client';
 }
 
 export async function listTenants(userId: string): Promise<TenantSummary[]> {
@@ -28,6 +29,7 @@ export async function listTenants(userId: string): Promise<TenantSummary[]> {
         t.name,
         t.slug,
         t.status,
+        t.workspace_type,
         t.reception_mode,
         t.flynumber_did,
         t.default_language::text as default_language,
@@ -72,6 +74,7 @@ export interface TenantFacts {
   default_language: string;
   telephony_mode: 'zero_cost_webrtc' | 'paid_sip_trunk';
   status: 'active' | 'paused' | 'archived';
+  workspace_type: 'demo' | 'client';
   reception_mode: string;
   flynumber_did: string | null;
   active_broadcast_message: string | null;
@@ -88,7 +91,7 @@ export async function getTenantFacts(userId: string, tenantId: string): Promise<
       select id, name, slug, owner_name, owner_phone, owner_email,
              default_language::text as default_language, flynumber_did,
              active_broadcast_message, business_hours, pricing_catalog,
-             status, reception_mode, telephony_mode::text as telephony_mode,
+             status, workspace_type, reception_mode, telephony_mode::text as telephony_mode,
              enabled_features, master_opt_out, allowed_sender_emails
       from tenants where id = ${tenantId} limit 1
     `;
@@ -116,7 +119,7 @@ export async function updateTenantFeatures(
       returning id, name, slug, owner_name, owner_phone, owner_email,
                 default_language::text as default_language, flynumber_did,
                 active_broadcast_message, business_hours, pricing_catalog,
-                status, reception_mode, telephony_mode::text as telephony_mode,
+                status, workspace_type, reception_mode, telephony_mode::text as telephony_mode,
                 enabled_features, master_opt_out, allowed_sender_emails
     `;
     return (rows[0] as unknown as TenantFacts) ?? null;
