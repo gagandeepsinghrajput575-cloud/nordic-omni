@@ -129,6 +129,7 @@ export function CallerDirectory({ contacts, isDanish }: { contacts: ContactRow[]
 
   return (
     <>
+      <div data-guide="leads-board">
       <Card className="max-w-full overflow-hidden">
         <div className="table-toolbar flex-wrap">
           <div className="table-search" data-search>
@@ -463,6 +464,7 @@ export function CallerDirectory({ contacts, isDanish }: { contacts: ContactRow[]
           </p>
         ) : null}
       </Card>
+      </div>
 
       {/* Smooth right-side Lead Dossier Drawer — portaled to document.body so ancestor transforms never offset position:fixed */}
       {mounted ? createPortal(

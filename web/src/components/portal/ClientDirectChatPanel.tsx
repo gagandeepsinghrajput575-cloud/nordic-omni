@@ -284,6 +284,7 @@ export function ClientDirectChatPanel({
 
   return (
     <section
+      data-guide="ai-assistant"
       className="flex min-h-[66vh] flex-col overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--panel)] shadow-sm"
       aria-label={t(`Samtale med ${tenantName}`, `Chat with ${tenantName}`)}
     >

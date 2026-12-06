@@ -1,8 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { Room, RoomEvent, Track } from 'livekit-client';
-import { Mic, MicOff, Phone, PhoneOff } from 'lucide-react';
+import { MessageSquare, Mic, MicOff, Phone, PhoneOff } from 'lucide-react';
 import { useAudioBands, peakOf } from '@/lib/audio/useAudioBands';
 import { Waveform } from '@/components/audio/Waveform';
 import { Badge } from '@/components/ui/core';
@@ -145,6 +146,23 @@ export function CallPanel({ tenantId, contactId, contactName, isDanish }: CallPa
         {isLive ? <div className="flex items-center gap-2"><span className="mr-1 text-[18px] font-medium tabular-nums tracking-[-0.03em]">{timer}</span><button type="button" onClick={toggleMute} aria-pressed={muted} aria-label={muted ? t('Slå mikrofon til', 'Unmute microphone') : t('Slå mikrofon fra', 'Mute microphone')} className={buttonClass(muted ? 'danger' : 'secondary', 'sm', 'icon-button')}>{muted ? <MicOff size={15} /> : <Mic size={15} />}</button><button type="button" onClick={hangUp} className={buttonClass('danger', 'sm')}><PhoneOff size={14} />{t('Læg på', 'Hang up')}</button></div> : isConnecting ? <Badge tone="warning"><Spinner className="h-3 w-3" />{t('Forbinder', 'Connecting')}</Badge> : <button type="button" onClick={startCall} className={buttonClass('primary')}><Phone size={15} />{stage === 'idle' ? t('Start opkald', 'Start call') : t('Ring igen', 'Call again')}</button>}
       </div>
       {isLive ? <div className="studio-surface border-t border-[var(--line)] px-4 py-3"><Waveform active bars={40} className="h-8" levels={bands} tone={agentSpeaking ? 'accent' : 'muted'} /><p className="mt-2 text-center text-[12px] text-[var(--text-muted)]" role="status">{peak > 0.05 && agentSpeaking ? <span className="text-[var(--accent-primary)]">{t('Receptionisten taler', 'Receptionist is speaking')}</span> : t('Lytter efter dit svar…', 'Listening for your reply…')}</p></div> : null}
+      {stage === 'ended' ? (
+        <div className="rounded-xl border border-[var(--accent-line)] bg-[var(--accent-soft)] p-3.5 text-[12.5px]">
+          <p className="font-medium text-[var(--text)]">
+            {t('Hvordan lød din AI-receptionist?', 'How did your AI sound?')}
+          </p>
+          <p className="mt-1 text-[12px] leading-relaxed text-[var(--text-secondary)]">
+            {t(
+              'Hvis der er noget du vil ændre—priser, åbningstider eller måden den svarer på—så sig det bare til din AI-assistent.',
+              "If there's anything you didn't like—prices, opening hours, or how it answers—just tell your AI Assistant to change it.",
+            )}
+          </p>
+          <Link href="/portal/chat" className={buttonClass('secondary', 'sm', 'mt-2.5')}>
+            <MessageSquare size={13} aria-hidden />
+            {t('Bed AI-assistenten ændre noget', 'Tell AI Assistant to adjust')}
+          </Link>
+        </div>
+      ) : null}
       {error ? <div className="notice notice-danger" role="alert">{error}</div> : null}
     </div>
   );

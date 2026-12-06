@@ -92,12 +92,14 @@ export default async function PortalOverviewPage() {
           })}</ul>
         </Card>
       ) : null}
-      <StatGroup>
-        <Stat label={t('Pipelineværdi', 'Pipeline value')} value={dkk(overview.pipeline_dkk)} unit="DKK" hint={t('Anslået værdi af alle kunder', 'Estimated value of all callers')} />
-        <Stat label={t('Kunder', 'Callers')} value={overview.contacts} unit={t('i alt', 'total')} hint={t('I dit arbejdsrum', 'In your workspace')} />
-        <Stat label={t('Booket', 'Booked')} value={overview.booked} unit={t('aftaler', 'appointments')} hint={t('Kunder i booket-stadiet', 'Callers at the booked stage')} />
-        <Stat label={t('Opkald', 'Calls')} value={overview.calls} unit={t('sessioner', 'sessions')} hint={`${overview.messages} ${t('beskeder registreret', 'messages recorded')}`} />
-      </StatGroup>
+      <div data-guide="portal-overview">
+        <StatGroup>
+          <Stat label={t('Pipelineværdi', 'Pipeline value')} value={dkk(overview.pipeline_dkk)} unit="DKK" hint={t('Anslået værdi af alle kunder', 'Estimated value of all callers')} />
+          <Stat label={t('Kunder', 'Callers')} value={overview.contacts} unit={t('i alt', 'total')} hint={t('I dit arbejdsrum', 'In your workspace')} />
+          <Stat label={t('Booket', 'Booked')} value={overview.booked} unit={t('aftaler', 'appointments')} hint={t('Kunder i booket-stadiet', 'Callers at the booked stage')} />
+          <Stat label={t('Opkald', 'Calls')} value={overview.calls} unit={t('sessioner', 'sessions')} hint={`${overview.messages} ${t('beskeder registreret', 'messages recorded')}`} />
+        </StatGroup>
+      </div>
       <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,380px)]">
         <Card>
           <CardHeader title="Pipeline" hint={t('Hvor kunderne står lige nu.', 'Where your callers stand right now.')} action={<Link href="/portal/leads" className={buttonClass('ghost', 'sm')}>{t('Se kunder', 'View callers')}<ArrowRight size={13} /></Link>} />
@@ -109,10 +111,12 @@ export default async function PortalOverviewPage() {
           <p className="border-t border-[var(--line)] px-5 py-3 text-[11px] text-[var(--muted)]">{all.length >= 200 ? t('Baseret på de 200 senest opdaterede kunder.', 'Based on the 200 most recently updated callers.') : t('Baseret på alle kunder i arbejdsrummet.', 'Based on every caller in this workspace.')}</p>
         </Card>
         {showCaller ? (
-          <Card className="flex flex-col">
-            <CardHeader title={t('Prøv din receptionist', 'Test your receptionist')} hint={t('Oplev et opkald, som dine kunder hører det.', 'Hear a call the way your customers experience it.')} />
-            <div className="flex flex-1 flex-col justify-center p-5">{recent.length > 0 ? <CallPanel tenantId={tenant.id} tenantSlug={tenant.slug} contactId={recent[0].id} contactName={recent[0].full_name ?? 'Caller'} isDanish={isDanish} /> : showLeads ? <EmptyState compact icon={<Phone size={20} />} title={t('Klar til den første prøve', 'Ready for a first test')} description={t('Opret en kunde for at prøve din AI-receptionist i browseren.', 'Add a caller to test your AI receptionist in your browser.')} action={<Link href="/portal/leads/new" className={buttonClass('secondary', 'sm')}><Plus size={13} />{t('Opret kunde', 'Create caller')}</Link>} /> : <EmptyState compact icon={<Phone size={20} />} title={t('Ingen kontakter klar', 'No callers yet')} description={t('Tilføj din første kunde for at afprøve opkald.', 'Add your first caller to run a test call.')} />}</div>
-          </Card>
+          <div data-guide="test-ai">
+            <Card className="flex flex-col">
+              <CardHeader title={t('Prøv din receptionist', 'Test your receptionist')} hint={t('Oplev et opkald, som dine kunder hører det.', 'Hear a call the way your customers experience it.')} />
+              <div className="flex flex-1 flex-col justify-center p-5">{recent.length > 0 ? <CallPanel tenantId={tenant.id} tenantSlug={tenant.slug} contactId={recent[0].id} contactName={recent[0].full_name ?? 'Caller'} isDanish={isDanish} /> : showLeads ? <EmptyState compact icon={<Phone size={20} />} title={t('Klar til den første prøve', 'Ready for a first test')} description={t('Opret en kunde for at prøve din AI-receptionist i browseren.', 'Add a caller to test your AI receptionist in your browser.')} action={<Link href="/portal/leads/new" className={buttonClass('secondary', 'sm')}><Plus size={13} />{t('Opret kunde', 'Create caller')}</Link>} /> : <EmptyState compact icon={<Phone size={20} />} title={t('Ingen kontakter klar', 'No callers yet')} description={t('Tilføj din første kunde for at afprøve opkald.', 'Add your first caller to run a test call.')} />}</div>
+            </Card>
+          </div>
         ) : null}
       </div>
       {showLeads ? (

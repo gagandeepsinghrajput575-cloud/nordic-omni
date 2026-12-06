@@ -7,6 +7,7 @@ import { resolvePortalTenant } from '@/lib/auth/portal-context';
 import { getTenantFacts } from '@/lib/db/queries';
 import { AppShell, type NavItem } from '@/components/shell/AppShell';
 import { PwaInstallPrompt } from '@/components/portal/PwaInstallPrompt';
+import { PortalGuide } from '@/components/portal/PortalGuide';
 import { Badge } from '@/components/ui/core';
 import { getServerLocale } from '@/lib/i18n/server';
 import { getDictionary } from '@/lib/i18n/locale';
@@ -47,6 +48,9 @@ export default async function ClientLayout({ children }: { children: React.React
   const dict = getDictionary(locale);
   const isDanish = locale === 'da';
   const showSettings = isFeatureEnabled(tenant, 'settings');
+  const showCaller = isFeatureEnabled(tenant, 'ai_caller');
+  const showLeads = isFeatureEnabled(tenant, 'leads_crm');
+  const showChatbot = isFeatureEnabled(tenant, 'chatbot');
 
   // Keep daily navigation focused on the 3 core screens; manual edits live behind the subtle Settings gear.
   const allNav: Array<NavItem & { featureKey?: FeatureKey }> = [
@@ -87,6 +91,14 @@ export default async function ClientLayout({ children }: { children: React.React
         accountEmail={session.email}
         toolbar={
           <div className="flex items-center gap-2">
+            <PortalGuide
+              tenantName={tenant.name}
+              isDanish={isDanish}
+              showCaller={showCaller}
+              showLeads={showLeads}
+              showChatbot={showChatbot}
+              showSettings={showSettings}
+            />
             <PwaInstallPrompt appName={tenant.name} isDanish={isDanish} />
             <Badge tone="success" dot>
               {isDanish ? 'AI-receptionist aktiv' : 'AI Receptionist Live'}
