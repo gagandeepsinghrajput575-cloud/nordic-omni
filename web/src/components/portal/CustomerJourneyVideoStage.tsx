@@ -165,6 +165,35 @@ export function CustomerJourneyVideoStage({
   const t = useCallback((da: string, en: string) => (isDanish ? da : en), [isDanish]);
 
   const [clicking, setClicking] = useState(false);
+  const [quoteDemoMode, setQuoteDemoMode] = useState<'bathroom' | 'roofing' | 'custom'>('bathroom');
+
+  const quoteDemoPreset = useMemo(() => {
+    if (quoteDemoMode === 'roofing') {
+      return {
+        label: t('Tagrens & maling', 'Roofing / Cleaning'),
+        asked: t('140 m² tag · 2 etager · Byggeår 1986', '140 m² roof · 2 floors · Built 1986'),
+        materials: '9.200 DKK',
+        labor: '14.800 DKK',
+        total: '24.000 DKK',
+      };
+    }
+    if (quoteDemoMode === 'custom') {
+      return {
+        label: t('Brugerdefineret: Solceller', 'Custom: Solar Panels'),
+        asked: t('35 m² tag · 35° hældning · 8 kW · Ingen skygge', '35 m² roof · 35° angle · 8 kW · No shade'),
+        materials: '48.000 DKK',
+        labor: '22.000 DKK',
+        total: '70.000 DKK',
+      };
+    }
+    return {
+      label: t('Badeværelse', 'Bathroom'),
+      asked: t('12 m² · Samme VVS · Standard', '12 m² · Fixed plumbing · Standard'),
+      materials: '18.400 DKK',
+      labor: '24.600 DKK',
+      total: '43.000 DKK',
+    };
+  }, [quoteDemoMode, t]);
 
   // Trigger a crisp cursor click pulse whenever scene or beat changes
   useEffect(() => {
@@ -633,9 +662,9 @@ export function CustomerJourneyVideoStage({
             >
               <OpticalLensCard
                 style={GLASS_CARD_STYLE}
-                className="rounded-2xl border border-[var(--line)] p-5"
+                className="rounded-2xl border border-[var(--line)] p-4 sm:p-5"
               >
-                <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-3">
                   <div className="flex items-center gap-2">
                     <FileText size={16} className="text-[var(--accent-primary)]" />
                     <span className="text-[13.5px] font-semibold text-[var(--text)]">
@@ -651,14 +680,46 @@ export function CustomerJourneyVideoStage({
                   </motion.span>
                 </div>
 
+                {/* Interactive Project-Type Switcher inside Demo */}
+                <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                  {(
+                    [
+                      ['bathroom', t('Badeværelse', 'Bathroom')],
+                      ['roofing', t('Tag', 'Roofing')],
+                      ['custom', t('+ Solceller (lært)', '+ Custom: Solar')],
+                    ] as const
+                  ).map(([key, pillLabel]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setQuoteDemoMode(key)}
+                      className={`rounded-full border px-2.5 py-0.5 text-[10.5px] font-medium transition-colors ${
+                        quoteDemoMode === key
+                          ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)] text-[var(--accent-primary)]'
+                          : 'border-[var(--border-subtle)] bg-[var(--surface-raised)]/80 text-[var(--text-muted)] hover:text-[var(--text)]'
+                      }`}
+                    >
+                      {pillLabel}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Project-Aware Measurements Asked */}
+                <div className="mt-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)]/75 px-3 py-2 text-[11.5px]">
+                  <span className="font-semibold text-[var(--accent-primary)]">
+                    {t('Spurgte mål', 'Asked measurements')} ({quoteDemoPreset.label}):{' '}
+                  </span>
+                  <span className="text-[var(--text)]">{quoteDemoPreset.asked}</span>
+                </div>
+
                 <div className="mt-3 space-y-2 text-[12px] text-[var(--text-secondary)]">
                   <div className="flex justify-between">
                     <span>{t('Materialer & klargøring', 'Materials & prep')}</span>
-                    <span className="font-mono font-medium text-[var(--text)]">18.400 DKK</span>
+                    <span className="font-mono font-medium text-[var(--text)]">{quoteDemoPreset.materials}</span>
                   </div>
                   <div className="flex justify-between">
                     <span>{t('Udførelse & arbejdstid', 'Craftsmanship & labor')}</span>
-                    <span className="font-mono font-medium text-[var(--text)]">24.600 DKK</span>
+                    <span className="font-mono font-medium text-[var(--text)]">{quoteDemoPreset.labor}</span>
                   </div>
                   <motion.div
                     animate={beat >= 1 ? { opacity: 1, scale: 1 } : { opacity: 0.45, scale: 0.98 }}
@@ -666,7 +727,7 @@ export function CustomerJourneyVideoStage({
                     className="flex justify-between border-t border-[var(--border-subtle)] pt-2 text-[13px] font-semibold text-[var(--text)]"
                   >
                     <span>{t('Samlet overslag inkl. moms', 'Total estimate incl. VAT')}</span>
-                    <span className="font-mono text-[var(--accent-primary)]">43.000 DKK</span>
+                    <span className="font-mono text-[var(--accent-primary)]">{quoteDemoPreset.total}</span>
                   </motion.div>
                 </div>
 
