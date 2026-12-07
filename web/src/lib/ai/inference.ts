@@ -12,6 +12,11 @@ export const DEFAULT_INFERENCE_MODEL =
 export const DEFAULT_KIMI_VIDEO_MODEL =
   process.env.KIMI_VIDEO_MODEL || 'moonshotai/kimi-k3.1-pro';
 
+export const SUBQ_BASE_URL =
+  process.env.SUBQ_BASE_URL?.replace(/\/$/, '') || 'https://api.subq.ai/v1';
+
+export const SUBQ_MODEL = process.env.SUBQ_MODEL || 'subq-savant-latest';
+
 export type MultimodalContentPart =
   | { type: 'text'; text: string }
   | { type: 'image_url'; image_url: { url: string } }
@@ -20,7 +25,7 @@ export type MultimodalContentPart =
 let tokenCache: { token: string; expiresAt: number } | null = null;
 
 export function isLiveKitInferenceConfigured(): boolean {
-  if (process.env.INFERENCE_API_KEY?.trim()) return true;
+  if (process.env.SUBQ_API_KEY?.trim() || process.env.INFERENCE_API_KEY?.trim()) return true;
   const url = env.NEXT_PUBLIC_LIVEKIT_URL.trim();
   const key = env.LIVEKIT_API_KEY.trim();
   const secret = env.LIVEKIT_API_SECRET.trim();
@@ -622,17 +627,22 @@ export async function inferenceJson({
 }): Promise<unknown> {
   let lastError: unknown;
 
+  const subqKey = process.env.SUBQ_API_KEY?.trim();
+  const targetUrl = subqKey ? SUBQ_BASE_URL : DEFAULT_INFERENCE_URL;
+  const targetModel = subqKey && model === DEFAULT_INFERENCE_MODEL ? SUBQ_MODEL : model;
+  const authToken = subqKey || (await inferenceToken());
+
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
-      const response = await fetch(`${DEFAULT_INFERENCE_URL}/chat/completions`, {
+      const response = await fetch(`${targetUrl}/chat/completions`, {
         method: 'POST',
         headers: {
-          Authorization: `Bearer ${await inferenceToken()}`,
+          Authorization: `Bearer ${authToken}`,
           'Content-Type': 'application/json',
           'User-Agent': 'NORDIC-OMNI/1.0',
         },
         body: JSON.stringify({
-          model,
+          model: targetModel,
           messages: [
             { role: 'system', content: system },
             { role: 'user', content: user },
