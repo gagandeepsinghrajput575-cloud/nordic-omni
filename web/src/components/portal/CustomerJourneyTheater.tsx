@@ -502,27 +502,24 @@ export function CustomerJourneyTheater({
               );
             })}
           </div>
-          <div
-            style={GLASS_SUBTLE_STYLE}
-            className="flex items-start gap-2.5 rounded-xl border border-[var(--accent-line)] bg-[var(--accent-soft)] px-3.5 py-2.5 shadow-sm"
-          >
-            <Compass size={15} className="mt-0.5 shrink-0 text-[var(--accent-primary)]" aria-hidden />
-            <p className="text-[12px] leading-snug text-[var(--text)] sm:text-[12.5px]">
+          <div className="flex items-center gap-2 text-[12px] text-[var(--text)]">
+            <Compass size={14} className="shrink-0 text-[var(--accent-primary)]" aria-hidden />
+            <p className="leading-snug">
               <span className="font-semibold text-[var(--accent-primary)]">
                 {t('Nem visning:', 'Easy viewing:')}{' '}
               </span>
               {t(
-                'Klik på en funktion ovenfor eller et trin (01–03) herunder for at hoppe frem eller tilbage — videoen glider direkte til øjeblikket og pauser, så du kan læse i ro.',
-                'Click any feature tab above or step (01–03) below to jump forward or back — the video glides to that moment and stays paused so you can read comfortably.',
+                'Klik på en fane eller et trin (01–03) for at hoppe frem eller tilbage.',
+                'Click any tab above or step (01–03) to jump forward or back.',
               )}
             </p>
           </div>
         </div>
 
-        {/* Main 2-column cinematic body */}
-        <div className="grid flex-1 grid-cols-1 overflow-y-auto overscroll-contain lg:grid-cols-[1.05fr_1.15fr]">
-          {/* Left: Storyline, Kinetic Typography & Numbered Micro-Beats */}
-          <div className="flex flex-col justify-between border-b border-[var(--border-subtle)] p-4 sm:p-6 lg:border-b-0 lg:border-r lg:p-8">
+        {/* Main 2-column cinematic body (video first on mobile, side-by-side on desktop) */}
+        <div className="grid flex-1 grid-cols-1 overflow-y-auto overscroll-contain lg:grid-cols-[1fr_1.15fr]">
+          {/* Left: Clean Headline, 3 Clickable Steps & 1 Clear Customer Benefit */}
+          <div className="order-2 flex flex-col justify-between border-t border-[var(--border-subtle)] p-4 sm:p-6 lg:order-1 lg:border-r lg:border-t-0 lg:p-8">
             <AnimatePresence mode="wait">
               <motion.div
                 key={activeScene.id}
@@ -540,12 +537,8 @@ export function CustomerJourneyTheater({
                   text={activeScene.headline}
                   as="h2"
                   disableMagnify
-                  className="display text-[24px] font-semibold leading-[1.15] tracking-[-0.025em] text-[var(--text)] sm:text-[28px]"
+                  className="display text-[23px] font-semibold leading-[1.16] tracking-[-0.025em] text-[var(--text)] sm:text-[27px]"
                 />
-
-                <p className="text-[14px] leading-relaxed text-[var(--text-secondary)]">
-                  <MagnifyingText text={activeScene.story} disableMagnify />
-                </p>
 
                 {/* Clickable numbered step-by-step micro-beats */}
                 <motion.ol
@@ -555,7 +548,7 @@ export function CustomerJourneyTheater({
                     hidden: {},
                     show: { transition: staggerFor(reduceMotion, 0.09, 0.08) },
                   }}
-                  className="space-y-2 pt-1"
+                  className="space-y-2.5 pt-1"
                 >
                   {activeScene.beats.map((beatItem, beatIdx) => {
                     const isBeatActive = beatIdx === activeBeat;
@@ -607,21 +600,16 @@ export function CustomerJourneyTheater({
 
                 <div
                   style={GLASS_SUBTLE_STYLE}
-                  className="rounded-2xl border border-[var(--accent-line)] bg-[var(--accent-soft)] p-3.5"
+                  className="rounded-2xl border border-[var(--accent-line)] bg-[var(--accent-soft)] px-4 py-3"
                 >
-                  <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-[var(--accent-primary)]">
-                    {t('Hvorfor kunderne elsker det', 'Why customers love this')}
-                  </p>
-                  <ul className="space-y-1.5">
-                    {activeScene.benefits.map((benefit) => (
-                      <li key={benefit} className="flex items-start gap-2 text-[12.5px] leading-snug text-[var(--text)]">
-                        <CheckCircle2 size={14} className="mt-0.5 shrink-0 text-[var(--accent-primary)]" aria-hidden />
-                        <span>{benefit}</span>
-                      </li>
-                    ))}
-                  </ul>
-                  <div className="mt-2.5 border-t border-[var(--accent-line)]/50 pt-2 text-[12.5px] font-semibold text-[var(--text)]">
-                    <MagnifyingText text={activeScene.highlight} disableMagnify />
+                  <div className="flex items-start gap-2.5 text-[12.5px] leading-snug text-[var(--text)]">
+                    <CheckCircle2 size={15} className="mt-0.5 shrink-0 text-[var(--accent-primary)]" aria-hidden />
+                    <div>
+                      <span className="font-semibold text-[var(--accent-primary)]">
+                        {t('Derfor elsker kunderne det:', 'Why customers love it:')}{' '}
+                      </span>
+                      <span>{activeScene.benefits[0]}</span>
+                    </div>
                   </div>
                 </div>
               </motion.div>
@@ -707,17 +695,19 @@ export function CustomerJourneyTheater({
           </div>
 
           {/* Right: Multi-Beat Glassy Animated Video Stage */}
-          <CustomerJourneyVideoStage
-            sceneId={activeScene.id}
-            sceneIndex={index}
-            totalScenes={scenes.length}
-            beat={activeBeat}
-            direction={direction}
-            playing={playing}
-            tenantName={tenantName}
-            tenantSlug={tenantSlug}
-            isDanish={isDanish}
-          />
+          <div className="order-1 lg:order-2">
+            <CustomerJourneyVideoStage
+              sceneId={activeScene.id}
+              sceneIndex={index}
+              totalScenes={scenes.length}
+              beat={activeBeat}
+              direction={direction}
+              playing={playing}
+              tenantName={tenantName}
+              tenantSlug={tenantSlug}
+              isDanish={isDanish}
+            />
+          </div>
         </div>
       </motion.div>
     </motion.div>
