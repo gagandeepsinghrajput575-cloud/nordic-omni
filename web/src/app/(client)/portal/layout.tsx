@@ -93,6 +93,7 @@ export default async function ClientLayout({ children }: { children: React.React
           <div className="flex items-center gap-2">
             <PortalGuide
               tenantName={tenant.name}
+              tenantSlug={tenant.slug}
               isDanish={isDanish}
               showCaller={showCaller}
               showLeads={showLeads}

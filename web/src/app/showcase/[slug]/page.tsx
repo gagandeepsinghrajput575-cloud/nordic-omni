@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ShowcaseExperience } from "@/components/showcase/ShowcaseExperience";
 import { Icon, Logo, Pill } from "@/components/ui/primitives";
+import { PortalGuide } from "@/components/portal/PortalGuide";
 import { getHours, getKnowledge, getOpenState, getShowcaseBySlug } from "@/lib/data";
 import type { Language } from "@/lib/types";
 
@@ -114,7 +115,8 @@ export default async function ShowcasePage({ params }: ShowcasePageProps) {
           </p>
         </section>
 
-        <ShowcaseExperience
+        <div data-guide="showcase-hero">
+          <ShowcaseExperience
           slug={showcase.slug}
           workspaceSlug={workspace.slug}
           workspaceName={workspace.name}
@@ -128,8 +130,9 @@ export default async function ShowcasePage({ params }: ShowcasePageProps) {
           escalationPhone={workspace.escalationPhone}
           knowledgeCount={activeKnowledge}
         />
+        </div>
 
-        <section className="mt-10 grid gap-4 sm:grid-cols-3">
+        <section data-guide="showcase-proof" className="mt-10 grid gap-4 sm:grid-cols-3">
           {proof.map((item) => (
             <article key={item.label} className="card p-4">
               <p className="label">{item.label}</p>
@@ -163,6 +166,16 @@ export default async function ShowcasePage({ params }: ShowcasePageProps) {
           <span className="font-mono uppercase tracking-[0.12em]">nordic-omni · copenhagen</span>
         </footer>
       </main>
+      <PortalGuide
+        hiddenButton
+        tenantName={workspace.name}
+        tenantSlug={workspace.slug}
+        isDanish={initialLanguage === "da"}
+        showCaller
+        showLeads
+        showChatbot
+        showSettings
+      />
     </div>
   );
 }
