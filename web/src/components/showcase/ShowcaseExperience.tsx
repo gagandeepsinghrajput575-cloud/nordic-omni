@@ -1,10 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { motion, useReducedMotion } from "framer-motion";
+import { CheckCircle2, Sparkles } from "lucide-react";
 import { OrbVisualizer } from "@/components/audio/OrbVisualizer";
 import { Waveform } from "@/components/audio/Waveform";
 import { Icon, Pill } from "@/components/ui/primitives";
 import { VoicePlayground } from "@/components/showcase/VoicePlayground";
+import { GLASS_CARD_STYLE, GLASS_SUBTLE_STYLE } from "@/components/portal/TheaterPrimitives";
+import { SPRING, SPRING_SOFT, springFor } from "@/lib/motion/springs";
 import { useBrowserVoice } from "@/hooks/useBrowserVoice";
 import { streamReceptionistChat } from "@/lib/chat-client";
 import { formatClock } from "@/lib/format";
@@ -65,6 +69,7 @@ export function ShowcaseExperience({
   const [leadSubmitting, setLeadSubmitting] = useState(false);
   const [leadResult, setLeadResult] = useState<{ reference: string; message: string } | null>(null);
   const [leadError, setLeadError] = useState<string | null>(null);
+  const reduceMotion = Boolean(useReducedMotion());
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
   /** Anchor for the playground's "hear the real voice" jump. */
@@ -327,7 +332,17 @@ export function ShowcaseExperience({
     <div className="mx-auto w-full max-w-6xl space-y-5">
         {/* ---- The live console (immediately above the fold) ----------------- */}
         <div ref={consoleRef} className="grid items-start gap-5 lg:grid-cols-[1.02fr_0.98fr]">
-          <section className="el-glass overflow-hidden">
+          <motion.section
+            initial={reduceMotion ? false : { opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={springFor(reduceMotion, SPRING_SOFT)}
+            style={{
+              ...GLASS_CARD_STYLE,
+              backgroundImage:
+                "radial-gradient(circle at 50% 0%, color-mix(in srgb, var(--accent-primary) 14%, transparent), transparent 62%)",
+            }}
+            className="overflow-hidden rounded-3xl border border-[var(--line)]"
+          >
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--el-line)] px-4 py-3">
               <div className="flex items-center gap-3">
                 <Pill tone={mode === "live" ? "live" : "warn"}>
@@ -427,6 +442,36 @@ export function ShowcaseExperience({
                 {openState.isOpen ? "Open now" : "After hours · AI active"} · Emergency line {escalationPhone}. Audio stays right in your browser.
               </p>
 
+              {/* Simple customer benefits strip */}
+              <div
+                style={GLASS_SUBTLE_STYLE}
+                className="mt-4 rounded-2xl border border-[var(--accent-line)] bg-[var(--accent-soft)] p-3.5"
+              >
+                <p className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--accent-primary)]">
+                  <Sparkles size={12} aria-hidden />
+                  {language === "da" ? "Derfor elsker kunderne det" : "Why customers love this"}
+                </p>
+                <ul className="space-y-1.5 text-[12px] text-[var(--text)]">
+                  {(language === "da"
+                    ? [
+                        "Svarer på under 1 sekund — dag & nat, nul ventemusik.",
+                        "Spørger om de rigtige mål til netop din opgave.",
+                        "Gemmer navn, telefon & detaljer direkte til dig.",
+                      ]
+                    : [
+                        "Answers in under 1 second — day & night, zero hold music.",
+                        "Asks the exact measurements needed for your project type.",
+                        "Saves every caller's details straight into your pipeline.",
+                      ]
+                  ).map((item) => (
+                    <li key={item} className="flex items-start gap-2 leading-snug">
+                      <CheckCircle2 size={13} className="mt-0.5 shrink-0 text-[var(--accent-primary)]" aria-hidden />
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
               {voice.error ? (
                 <p className="mt-2 rounded-lg border border-[color-mix(in_srgb,var(--el-amber)_30%,transparent)] bg-[color-mix(in_srgb,var(--el-amber)_10%,transparent)] px-3 py-2 text-center text-[11.5px] text-[var(--el-amber)]">
                   {voice.error}
@@ -438,10 +483,16 @@ export function ShowcaseExperience({
                 </p>
               ) : null}
             </div>
-          </section>
+          </motion.section>
 
           <div className="space-y-4">
-            <section className="el-glass flex flex-col overflow-hidden">
+            <motion.section
+              initial={reduceMotion ? false : { opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ ...springFor(reduceMotion, SPRING_SOFT), delay: 0.06 }}
+              style={GLASS_CARD_STYLE}
+              className="flex flex-col overflow-hidden rounded-3xl border border-[var(--line)]"
+            >
               <div className="flex items-center justify-between border-b border-[var(--el-line)] px-4 py-3">
                 <div className="flex items-center gap-2">
                   <span className={started ? "dot-live" : "dot-thinking"} />
@@ -464,9 +515,12 @@ export function ShowcaseExperience({
                   </div>
                 ) : null}
                 {messages.map((message) => (
-                  <div
+                  <motion.div
                     key={message.id}
-                    className={`flex ${message.role === "caller" ? "justify-end" : "justify-start"} rise`}
+                    initial={reduceMotion ? false : { opacity: 0, y: 8, scale: 0.98 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    transition={springFor(reduceMotion, SPRING)}
+                    className={`flex ${message.role === "caller" ? "justify-end" : "justify-start"}`}
                   >
                     <div className="max-w-[85%]">
                       <p className="mb-1 font-mono text-[11px] text-[var(--muted)]">
@@ -483,13 +537,17 @@ export function ShowcaseExperience({
                         {message.text}
                       </div>
                     </div>
-                  </div>
+                  </motion.div>
                 ))}
                 {streamingText ? (
                   <div className="flex justify-start">
                     <div className="max-w-[85%] rounded-xl border border-[color-mix(in_srgb,var(--el-accent)_28%,transparent)] bg-[color-mix(in_srgb,var(--el-accent)_8%,transparent)] px-3 py-2 text-[12.5px] leading-relaxed text-[var(--el-ink)]">
                       {streamingText}
-                      <span className="ml-0.5 inline-block h-3 w-[2px] animate-pulse bg-[var(--el-accent)] align-middle" />
+                      <motion.span
+                        animate={reduceMotion ? undefined : { opacity: [1, 0.25, 1] }}
+                        transition={{ duration: 0.9, repeat: Infinity }}
+                        className="ml-0.5 inline-block h-3 w-[2px] bg-[var(--el-accent)] align-middle"
+                      />
                     </div>
                   </div>
                 ) : null}
@@ -511,6 +569,31 @@ export function ShowcaseExperience({
               ) : null}
 
               <div className="border-t border-[var(--el-line)] p-3">
+                {/* 1-tap sample project questions to test project-aware measurements */}
+                <div className="mb-2 flex flex-wrap gap-1.5">
+                  {(language === "da"
+                    ? [
+                        ["Badeværelse", "Jeg vil gerne have renoveret mit badeværelse"],
+                        ["Tagrensning", "Hvad koster det at få renset mit tag?"],
+                        ["Åbningstider?", "Hvornår har I åbent?"],
+                      ]
+                    : [
+                        ["Bathroom quote", "I need a bathroom renovation"],
+                        ["Roof cleaning", "How much to clean my roof?"],
+                        ["Opening hours?", "What are your opening hours?"],
+                      ]
+                  ).map(([label, promptText]) => (
+                    <button
+                      key={label}
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void sendMessage(promptText)}
+                      className="rounded-full border border-[var(--border-subtle)] bg-[var(--surface-raised)]/80 px-2.5 py-1 text-[11px] font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--text)] disabled:opacity-50"
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
                 <div className="flex items-center gap-2">
                   <input
                     className="input"
@@ -535,9 +618,15 @@ export function ShowcaseExperience({
                   </button>
                 </div>
               </div>
-            </section>
+            </motion.section>
 
-            <section className="el-glass p-4">
+            <motion.section
+              initial={reduceMotion ? false : { opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ ...springFor(reduceMotion, SPRING_SOFT), delay: 0.12 }}
+              style={GLASS_CARD_STYLE}
+              className="rounded-3xl border border-[var(--line)] p-4"
+            >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p className="label">Instant lead-to-call</p>
@@ -636,7 +725,7 @@ export function ShowcaseExperience({
                   </p>
                 </>
               )}
-            </section>
+            </motion.section>
           </div>
         </div>
         <details className="rounded-2xl border border-[var(--el-line)] bg-[var(--panel)] p-4">
