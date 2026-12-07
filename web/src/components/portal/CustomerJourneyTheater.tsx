@@ -113,7 +113,7 @@ export function CustomerJourneyTheater({
           'Fra Google-søgning til **direkte kontakt** på 2 sekunder.',
           'From Google search to **talking to you** in 2 seconds.',
         ),
-        beatDurationMs: 5000,
+        beatDurationMs: 9000,
       },
       {
         id: 'pickup',
@@ -158,7 +158,7 @@ export function CustomerJourneyTheater({
           'Hvert eneste opkald bliver **taget pænt og hurtigt**.',
           'Every single caller gets **warm, instant help**.',
         ),
-        beatDurationMs: 5000,
+        beatDurationMs: 9000,
       },
       {
         id: 'sms_projects',
@@ -203,7 +203,7 @@ export function CustomerJourneyTheater({
           'Bygger **ægte tillid** på få sekunder direkte på deres mobil.',
           'Builds **instant trust** right inside their text messages.',
         ),
-        beatDurationMs: 5000,
+        beatDurationMs: 9000,
       },
       {
         id: 'quote_priority',
@@ -248,7 +248,7 @@ export function CustomerJourneyTheater({
           'Fuld **gennemsigtighed i prisen** + en varm VIP-følelse.',
           'Crystal-clear **honest pricing** + VIP personal care.',
         ),
-        beatDurationMs: 5000,
+        beatDurationMs: 9000,
       },
       {
         id: 'lead_to_booked',
@@ -293,7 +293,7 @@ export function CustomerJourneyTheater({
           'En **tryg og nem oplevelse** fra første klik til færdig opgave.',
           'A **smooth, stress-free ride** from hello to finished work.',
         ),
-        beatDurationMs: 5000,
+        beatDurationMs: 9000,
       },
       {
         id: 'review_popup',
@@ -338,7 +338,7 @@ export function CustomerJourneyTheater({
           'Flere **5-stjernede anmeldelser** lige mens kunden er gladest.',
           'More **5-star Google reviews** right while they are happiest.',
         ),
-        beatDurationMs: 5000,
+        beatDurationMs: 9000,
       },
     ],
     [tenantName, t],
@@ -369,13 +369,13 @@ export function CustomerJourneyTheater({
     [index, activeBeat, scenes.length],
   );
 
-  // Auto-resume playing after 15 seconds when the user clicked a specific step/tab
+  // Auto-resume playing after 20 seconds when the user clicked a specific step/tab
   useEffect(() => {
     if (playing || !pausedByClick || reduceMotion) return;
     const resumeTimer = window.setTimeout(() => {
       setPlaying(true);
       setPausedByClick(false);
-    }, 15000);
+    }, 20000);
     return () => window.clearTimeout(resumeTimer);
   }, [playing, pausedByClick, index, activeBeat, reduceMotion]);
 

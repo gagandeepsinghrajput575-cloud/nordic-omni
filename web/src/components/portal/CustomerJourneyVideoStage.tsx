@@ -277,9 +277,13 @@ export function CustomerJourneyVideoStage({
   const currentWaypoint = activeChoreo.waypoints[beat];
   const currentCaption = activeChoreo.captions[beat];
 
-  const elapsedSeconds = sceneIndex * 7 + beat * 2 + 1;
-  const totalSeconds = totalScenes * 7;
-  const fmtSec = (s: number) => `00:${String(s).padStart(2, '0')}`;
+  const elapsedSeconds = sceneIndex * 27 + beat * 9 + 1;
+  const totalSeconds = totalScenes * 27;
+  const fmtSec = (s: number) => {
+    const mins = Math.floor(s / 60);
+    const secs = s % 60;
+    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  };
 
   return (
     <div
