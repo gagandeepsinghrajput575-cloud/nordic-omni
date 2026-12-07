@@ -145,22 +145,21 @@ export function PortalGuide({
         id: 'owner-overview',
         route: '/portal',
         target: '[data-guide="portal-overview"]',
-        chapter: t('Kapitel 1 · Dit overblik', 'Chapter 1 · Your front desk'),
+        chapter: t('Kapitel 1 · Dit overblik & nøgletal', 'Chapter 1 · Your front desk & figures'),
         title: t(`Velkommen til ${tenantName}`, `Welcome to ${tenantName}`),
-        hookPlaceholder: '',
         scene: t(
-          'Tænk på denne side som dit kontrolrum. Her ser du med det samme, hvor mange penge der ligger i aktive sager, hvem der har ringet, og om nogen kræver opfølgning i dag.',
-          'Think of this page as your morning coffee briefing. At a glance, you see your active pipeline value, recent callers, and anything urgent waiting for you.',
+          'Tænk på denne side som dit morgenoverblik. På 3 sekunder ser du de 4 vigtigste tal: hvor mange kroner der ligger i aktive tilbud, nye henvendelser i dag, hvor mange der er booket, og hvad der haster.',
+          'Think of this page as your morning briefing. In 3 seconds you see all 4 key numbers: total kr. in active quotes, new callers today, booked jobs, and anything urgent.',
         ),
         benefit: t(
-          'Du behøver ikke gætte — tallene opdateres automatisk efter hvert opkald og chat.',
-          'No spreadsheets needed—everything updates automatically after every call and chat.',
+          'Hvert eneste opkald, SMS og tilbud opdaterer disse tal automatisk — helt uden regneark.',
+          'Every call, text, and quote updates these figures automatically—zero spreadsheets.',
         ),
         tryIt: t(
-          'Kig på disse 4 nøgletal for at få pulsen på din forretning på 3 sekunder.',
-          'Check these 4 numbers anytime to see where your business stands in 3 seconds.',
+          'Kig på disse 4 nøgletal for at se dagens omsætning i pipelinen med det samme.',
+          'Check these 4 numbers anytime to see your live pipeline value right away.',
         ),
-      } as GuideStep,
+      },
     ];
 
     if (showCaller) {
@@ -190,19 +189,19 @@ export function PortalGuide({
         id: 'owner-leads',
         route: '/portal/leads',
         target: '[data-guide="leads-board"]',
-        chapter: t(`Kapitel ${list.length + 1} · Dine kunder`, `Chapter ${list.length + 1} · Your customers`),
-        title: t('Fra opkald til færdigt tilbud', 'From first call to signed quote'),
+        chapter: t(`Kapitel ${list.length + 1} · Dine kunder & sager`, `Chapter ${list.length + 1} · Leads & job figures`),
+        title: t('Hver kunde, billeder og mål samlet ét sted', 'Every caller, photo, and measurement in one place'),
         scene: t(
-          'Her ligger alle kunder pænt ordnet efter stadie. Åbn en kunde for at læse samtalen, tryk "Byg tilbud" for at regne pris ud fra mål, eller tryk "Bed om anmeldelse" når jobbet er færdigt.',
-          'Every customer sits here neatly organized by stage. Open anyone to read the chat, hit "Build quote" to price from exact measurements, or tap "Ask for review" when the job is done.',
+          'Alle kunder ligger pænt sorteret fra Ny → Kvalificeret → Booket → Vundet. Når du åbner en kunde, ser du deres mål (m², etager, byggeår), billeder og hele opkaldet — og kan sende et skriftligt tilbud eller bede om en 5-stjernet Google-anmeldelse.',
+          'Every customer is neatly organized from New → Qualified → Booked → Won. Open anyone to see their exact measurements (m², floors, building year), photos, and call notes—then send a written offer or request a 5-star Google review.',
         ),
         benefit: t(
-          'Alt om hver kunde — chat, billeder, priser og noter — ligger samlet ét sted.',
-          'Every chat, photo, estimate, and note for a customer stays in one clean place.',
+          'Ingen tabte noter: du ved altid præcis hvad kunden bad om, og hvad sagen er værd i kr.',
+          'Zero lost notes: you always know what they asked for and what each job is worth.',
         ),
         tryIt: t(
-          'Klik på en kunde, eller brug det lille chat-ikon på profilen for at tale med AI’en om dem.',
-          'Open any customer—or tap the small chat icon on their profile for an instant AI popup.',
+          'Åbn en kunde her, eller tryk på det lille chat-ikon på profilen for at tale med AI’en om dem.',
+          'Open any customer—or tap the small chat icon on their card for an instant AI popup.',
         ),
       });
     }
@@ -212,39 +211,41 @@ export function PortalGuide({
         id: 'owner-assistant',
         route: '/portal/chat',
         target: '[data-guide="ai-assistant"]',
-        chapter: t(`Kapitel ${list.length + 1} · Din AI-assistent`, `Chapter ${list.length + 1} · Your AI Assistant`),
-        title: t('Din højre hånd i hverdagen', 'Your everyday business co-pilot'),
+        chapter: t(`Kapitel ${list.length + 1} · Sådan laver du tilbud`, `Chapter ${list.length + 1} · End-to-end quote building`),
+        title: t('Tag @kunden og få alle tal regnet ud', 'Tag @customer and get every quote figure'),
         scene: t(
-          'Spørg "Hvad skal jeg lave i dag?" for at få dagens to-do liste. Skriv "Skift timepris til 750 kr" for at ændre priser. Eller tag en kunde fra din pipeline for at regne et tilbud ud på mål.',
-          'Tap "Today\'s to-do list" to see who to call first. Say "Change hourly rate to 750 kr" to update prices. Or tag any customer from your pipeline to build a quote from measurements.',
+          'Skriv @navn for at tagge en kunde og sig "Lav tilbud". AI’en spørger om de rigtige mål til netop den projekttype (f.eks. m², etager, byggeår) og regner derefter alt ud for dig: Materialer, Arbejdstimer, 25% moms, din Dækningsgrad/Fortjeneste og forventede dage.',
+          'Type @name to tag any pipeline customer and hit "Build quote". Your AI asks for the exact measurements for that job type (like m², floors, or building year), then breaks down every figure: Materials, Labor & Hours, 25% VAT, Your Gross Profit & Margin, and Estimated Days.',
         ),
         benefit: t(
-          'Du styrer hele appen med almindelige beskeder — ingen teknisk opsætning.',
-          'You control the whole system in plain words—zero technical work.',
+          'Den advarer også automatisk om danske regler (f.eks. asbest før 1990) og lader dig ændre priser med én sætning.',
+          'It also flags Danish rules automatically (like pre-1990 asbestos) and lets you update prices in one sentence.',
         ),
         tryIt: t(
-          'Tryk på "Dagens to-do liste" nedenfor og se den analysere din pipeline live.',
-          'Tap "Today\'s to-do list" below to see your live pipeline analyzed right now.',
+          'Skriv @ for at tagge en kunde, eller klik "Lær tilbudsagent" for at tilføje dine egne projekttyper.',
+          'Type @ to tag a customer, or tap "Teach quote agent" to add your own project types.',
         ),
       });
-    } else if (showSettings) {
+    }
+
+    if (showSettings) {
       list.push({
         id: 'owner-settings',
         route: '/portal/settings',
         target: 'main',
-        chapter: t(`Kapitel ${list.length + 1} · Indstillinger`, `Chapter ${list.length + 1} · Settings`),
-        title: t('Ret åbningstider og priser selv', 'Adjust hours and prices anytime'),
+        chapter: t(`Kapitel ${list.length + 1} · Lær agenten & anmeldelser`, `Chapter ${list.length + 1} · Custom rules & auto-reviews`),
+        title: t('Tilpas mål, priser og Auto-Review på 10 sek.', 'Customize measurements, pricing & Auto-Review'),
         scene: t(
-          'Her kan du altid rette åbningstider, priser og Auto-Review tilstand manuelt.',
-          'Update opening hours, pricing, and Auto-Review Mode here anytime.',
+          'Under Indstillinger → Agent kan du tilføje dine egne projekttyper og præcise målespørgsmål én gang for alle, så tilbudsagenten altid spørger om dem. Du kan også slå Auto-Review Mode til, så glade kunder automatisk får en høflig Google-anmeldelsesbesked.',
+          'In Settings → Agent, add your own project types and measurement questions once so your Quote Agent always asks them. You can also toggle Auto-Review Mode so happy customers automatically receive a polite Google review link when a job finishes.',
         ),
         benefit: t(
-          'Ændringer træder i kraft med det samme for din AI-receptionist.',
-          'Changes take effect immediately for your AI receptionist.',
+          'Din tilbudsagent bliver klogere for hver opgave, og dine priser + timer er altid opdateret.',
+          'Your Quote Agent gets smarter for your exact trade, and your prices and hours stay live everywhere.',
         ),
         tryIt: t(
-          'Skift et tal og tryk Gem — så er det live.',
-          'Change any detail and hit Save — it is live right away.',
+          'Åbn fanen Agent herunder for at tilføje din første brugerdefinerede projekttype.',
+          'Open the Agent tab here anytime to add your own custom project types and measurements.',
         ),
       });
     }

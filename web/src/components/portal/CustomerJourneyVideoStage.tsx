@@ -680,7 +680,7 @@ export function CustomerJourneyVideoStage({
                   </motion.span>
                 </div>
 
-                {/* Interactive Project-Type Switcher inside Demo */}
+                {/* Interactive Project-Type Switcher inside Demo (shared layoutId pill) */}
                 <div className="mt-3 flex flex-wrap items-center gap-1.5">
                   {(
                     [
@@ -688,48 +688,68 @@ export function CustomerJourneyVideoStage({
                       ['roofing', t('Tag', 'Roofing')],
                       ['custom', t('+ Solceller (lært)', '+ Custom: Solar')],
                     ] as const
-                  ).map(([key, pillLabel]) => (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() => setQuoteDemoMode(key)}
-                      className={`rounded-full border px-2.5 py-0.5 text-[10.5px] font-medium transition-colors ${
-                        quoteDemoMode === key
-                          ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)] text-[var(--accent-primary)]'
-                          : 'border-[var(--border-subtle)] bg-[var(--surface-raised)]/80 text-[var(--text-muted)] hover:text-[var(--text)]'
-                      }`}
-                    >
-                      {pillLabel}
-                    </button>
-                  ))}
+                  ).map(([key, pillLabel]) => {
+                    const active = quoteDemoMode === key;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setQuoteDemoMode(key)}
+                        className={`relative rounded-full border px-2.5 py-0.5 text-[10.5px] font-medium transition-colors ${
+                          active
+                            ? 'border-[var(--accent-primary)] text-[var(--accent-primary)]'
+                            : 'border-[var(--border-subtle)] bg-[var(--surface-raised)]/80 text-[var(--text-muted)] hover:text-[var(--text)]'
+                        }`}
+                      >
+                        {active && !reduceMotion ? (
+                          <motion.span
+                            layoutId="demo-quote-pill"
+                            transition={SPRING_SNAP}
+                            className="absolute inset-0 rounded-full bg-[var(--accent-soft)]"
+                          />
+                        ) : null}
+                        <span className="relative z-10">{pillLabel}</span>
+                      </button>
+                    );
+                  })}
                 </div>
 
-                {/* Project-Aware Measurements Asked */}
-                <div className="mt-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)]/75 px-3 py-2 text-[11.5px]">
-                  <span className="font-semibold text-[var(--accent-primary)]">
-                    {t('Spurgte mål', 'Asked measurements')} ({quoteDemoPreset.label}):{' '}
-                  </span>
-                  <span className="text-[var(--text)]">{quoteDemoPreset.asked}</span>
-                </div>
-
-                <div className="mt-3 space-y-2 text-[12px] text-[var(--text-secondary)]">
-                  <div className="flex justify-between">
-                    <span>{t('Materialer & klargøring', 'Materials & prep')}</span>
-                    <span className="font-mono font-medium text-[var(--text)]">{quoteDemoPreset.materials}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>{t('Udførelse & arbejdstid', 'Craftsmanship & labor')}</span>
-                    <span className="font-mono font-medium text-[var(--text)]">{quoteDemoPreset.labor}</span>
-                  </div>
+                {/* Smoothly transitioning Project-Aware Measurements & Figures */}
+                <AnimatePresence mode="wait">
                   <motion.div
-                    animate={beat >= 1 ? { opacity: 1, scale: 1 } : { opacity: 0.45, scale: 0.98 }}
-                    transition={springFor(reduceMotion, SPRING_SNAP)}
-                    className="flex justify-between border-t border-[var(--border-subtle)] pt-2 text-[13px] font-semibold text-[var(--text)]"
+                    key={quoteDemoMode}
+                    initial={reduceMotion ? false : { opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={reduceMotion ? undefined : { opacity: 0, y: -4, transition: EASE_EXIT }}
+                    transition={springFor(reduceMotion, SPRING_SOFT)}
                   >
-                    <span>{t('Samlet overslag inkl. moms', 'Total estimate incl. VAT')}</span>
-                    <span className="font-mono text-[var(--accent-primary)]">{quoteDemoPreset.total}</span>
+                    <div className="mt-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)]/75 px-3 py-2 text-[11.5px]">
+                      <span className="font-semibold text-[var(--accent-primary)]">
+                        {t('Spurgte mål', 'Asked measurements')} ({quoteDemoPreset.label}):{' '}
+                      </span>
+                      <span className="text-[var(--text)]">{quoteDemoPreset.asked}</span>
+                    </div>
+
+                    <div className="mt-3 space-y-2 text-[12px] text-[var(--text-secondary)]">
+                      <div className="flex justify-between">
+                        <span>{t('Materialer & klargøring', 'Materials & prep')}</span>
+                        <span className="font-mono font-medium text-[var(--text)]">{quoteDemoPreset.materials}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span>{t('Udførelse & arbejdstid', 'Craftsmanship & labor')}</span>
+                        <span className="font-mono font-medium text-[var(--text)]">{quoteDemoPreset.labor}</span>
+                      </div>
+                      <motion.div
+                        animate={beat >= 1 ? { opacity: 1, scale: 1 } : { opacity: 0.45, scale: 0.98 }}
+                        transition={springFor(reduceMotion, SPRING_SNAP)}
+                        className="flex justify-between border-t border-[var(--border-subtle)] pt-2 text-[13px] font-semibold text-[var(--text)]"
+                      >
+                        <span>{t('Samlet overslag inkl. moms', 'Total estimate incl. VAT')}</span>
+                        <span className="font-mono text-[var(--accent-primary)]">{quoteDemoPreset.total}</span>
+                      </motion.div>
+                    </div>
                   </motion.div>
-                </div>
+                </AnimatePresence>
 
                 {beat >= 2 ? (
                   <motion.div
