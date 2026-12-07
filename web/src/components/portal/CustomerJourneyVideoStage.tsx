@@ -144,6 +144,8 @@ export function CustomerJourneyVideoStage({
   sceneId,
   sceneIndex,
   totalScenes,
+  beat,
+  direction,
   playing,
   tenantName,
   tenantSlug,
@@ -152,6 +154,8 @@ export function CustomerJourneyVideoStage({
   sceneId: JourneySceneId;
   sceneIndex: number;
   totalScenes: number;
+  beat: 0 | 1 | 2;
+  direction: -1 | 1;
   playing: boolean;
   tenantName: string;
   tenantSlug: string;
@@ -160,39 +164,36 @@ export function CustomerJourneyVideoStage({
   const reduceMotion = Boolean(useReducedMotion());
   const t = useCallback((da: string, en: string) => (isDanish ? da : en), [isDanish]);
 
-  const [beat, setBeat] = useState<0 | 1 | 2>(0);
   const [clicking, setClicking] = useState(false);
 
-  // Reset and choreograph 3 visual beats per act
+  // Trigger a crisp cursor click pulse whenever scene or beat changes
   useEffect(() => {
-    setBeat(0);
     setClicking(false);
     if (reduceMotion) return;
 
-    const c0 = window.setTimeout(() => setClicking(true), 650);
-    const r0 = window.setTimeout(() => setClicking(false), 1150);
-
-    const b1 = window.setTimeout(() => {
-      setBeat(1);
-      setClicking(true);
-    }, 1900);
-    const r1 = window.setTimeout(() => setClicking(false), 2450);
-
-    const b2 = window.setTimeout(() => {
-      setBeat(2);
-      setClicking(true);
-    }, 4000);
-    const r2 = window.setTimeout(() => setClicking(false), 4550);
+    const clickIn = window.setTimeout(() => setClicking(true), 420);
+    const clickOut = window.setTimeout(() => setClicking(false), 1050);
 
     return () => {
-      window.clearTimeout(c0);
-      window.clearTimeout(r0);
-      window.clearTimeout(b1);
-      window.clearTimeout(r1);
-      window.clearTimeout(b2);
-      window.clearTimeout(r2);
+      window.clearTimeout(clickIn);
+      window.clearTimeout(clickOut);
     };
-  }, [sceneId, reduceMotion]);
+  }, [sceneId, beat, reduceMotion]);
+
+  const stageVariants = useMemo(
+    () => ({
+      enter: (dir: -1 | 1) =>
+        reduceMotion
+          ? { opacity: 1 }
+          : { opacity: 0, x: dir * 38, scale: 0.95 },
+      center: { opacity: 1, x: 0, scale: 1 },
+      exit: (dir: -1 | 1) =>
+        reduceMotion
+          ? { opacity: 1 }
+          : { opacity: 0, x: dir * -38, scale: 0.96, transition: EASE_EXIT },
+    }),
+    [reduceMotion],
+  );
 
   const choreography = useMemo<Record<JourneySceneId, StageChoreography>>(
     () => ({
@@ -339,13 +340,15 @@ export function CustomerJourneyVideoStage({
           reduceMotion={reduceMotion}
         />
 
-        <AnimatePresence mode="wait">
+        <AnimatePresence mode="wait" custom={direction}>
           {sceneId === 'discovery' ? (
             <motion.div
               key="stage-discovery"
-              initial={reduceMotion ? false : { opacity: 0, y: 18, scale: 0.94 }}
-              animate={{ opacity: 1, y: 0, scale: beat === 1 ? 1.015 : 1 }}
-              exit={reduceMotion ? undefined : { opacity: 0, y: -12, scale: 0.96, transition: EASE_EXIT }}
+              custom={direction}
+              variants={stageVariants}
+              initial="enter"
+              animate={{ opacity: 1, x: 0, scale: beat === 1 ? 1.015 : 1 }}
+              exit="exit"
               transition={springFor(reduceMotion, SPRING)}
               className="relative w-full max-w-md space-y-3"
             >
@@ -445,9 +448,11 @@ export function CustomerJourneyVideoStage({
           {sceneId === 'pickup' ? (
             <motion.div
               key="stage-pickup"
-              initial={reduceMotion ? false : { opacity: 0, scale: 0.93, y: 16 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={reduceMotion ? undefined : { opacity: 0, y: -12, transition: EASE_EXIT }}
+              custom={direction}
+              variants={stageVariants}
+              initial="enter"
+              animate="center"
+              exit="exit"
               transition={springFor(reduceMotion, SPRING)}
               className="w-full max-w-[325px]"
             >
@@ -531,9 +536,11 @@ export function CustomerJourneyVideoStage({
           {sceneId === 'sms_projects' ? (
             <motion.div
               key="stage-sms-projects"
-              initial={reduceMotion ? false : { opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={reduceMotion ? undefined : { opacity: 0, y: -12, transition: EASE_EXIT }}
+              custom={direction}
+              variants={stageVariants}
+              initial="enter"
+              animate="center"
+              exit="exit"
               transition={springFor(reduceMotion, SPRING)}
               className="w-full max-w-md space-y-3"
             >
@@ -612,9 +619,11 @@ export function CustomerJourneyVideoStage({
           {sceneId === 'quote_priority' ? (
             <motion.div
               key="stage-quote"
-              initial={reduceMotion ? false : { opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={reduceMotion ? undefined : { opacity: 0, y: -12, transition: EASE_EXIT }}
+              custom={direction}
+              variants={stageVariants}
+              initial="enter"
+              animate="center"
+              exit="exit"
               transition={springFor(reduceMotion, SPRING)}
               className="w-full max-w-md space-y-3"
             >
@@ -683,9 +692,11 @@ export function CustomerJourneyVideoStage({
           {sceneId === 'lead_to_booked' ? (
             <motion.div
               key="stage-booked"
-              initial={reduceMotion ? false : { opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={reduceMotion ? undefined : { opacity: 0, y: -12, transition: EASE_EXIT }}
+              custom={direction}
+              variants={stageVariants}
+              initial="enter"
+              animate="center"
+              exit="exit"
               transition={springFor(reduceMotion, SPRING)}
               className="w-full max-w-md"
             >
@@ -733,9 +744,11 @@ export function CustomerJourneyVideoStage({
           {sceneId === 'review_popup' ? (
             <motion.div
               key="stage-review"
-              initial={reduceMotion ? false : { opacity: 0, scale: 0.95, y: 16 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={reduceMotion ? undefined : { opacity: 0, y: -12, transition: EASE_EXIT }}
+              custom={direction}
+              variants={stageVariants}
+              initial="enter"
+              animate="center"
+              exit="exit"
               transition={springFor(reduceMotion, SPRING)}
               className="w-full max-w-md space-y-3"
             >
