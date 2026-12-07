@@ -21,11 +21,17 @@ export const SPRING_SOFT: SpringPreset = { type: 'spring', stiffness: 260, dampi
 /** Snappier, for small objects like the play/pause morph. */
 export const SPRING_SNAP: SpringPreset = { type: 'spring', stiffness: 620, damping: 30, mass: 0.6 };
 
+/** Responsive spring for simulated pointer / cursor travel. */
+export const SPRING_CURSOR: SpringPreset = { type: 'spring', stiffness: 340, damping: 26, mass: 0.65 };
+
 /** A visible settle, used for drawers and sheets. */
 export const SPRING_DRAWER: SpringPreset = { type: 'spring', stiffness: 320, damping: 34 };
 
 /** Fades and small offsets: tween, because a spring here would read as a wobble. */
 export const EASE_OUT = { duration: 0.28, ease: [0.16, 1, 0.3, 1] } as const;
+
+/** Snappy exit curve so outgoing scenes clear the stage cleanly. */
+export const EASE_EXIT = { duration: 0.18, ease: [0.4, 0, 1, 1] } as const;
 
 /**
  * Returns the preset unchanged, or a zero-duration transition when the visitor

@@ -18,6 +18,14 @@ import {
 } from 'lucide-react';
 import { SPRING, SPRING_SOFT, springFor } from '@/lib/motion/springs';
 import { CustomerJourneyTheater } from '@/components/portal/CustomerJourneyTheater';
+import {
+  GLASS_CARD_STYLE,
+  GLASS_SUBTLE_STYLE,
+  GLASS_SURFACE_STYLE,
+  KineticHeadline,
+  MagnifyingText,
+  OpticalLensCard,
+} from '@/components/portal/TheaterPrimitives';
 
 const STORAGE_MODE_KEY = 'nordic_portal_guide_mode';
 const STORAGE_STEP_KEY = 'nordic_portal_guide_step';
@@ -435,7 +443,7 @@ export function PortalGuide({
                   initial={reduceMotion ? false : { opacity: 0 }}
                   animate={{ opacity: 1 }}
                   exit={reduceMotion ? undefined : { opacity: 0 }}
-                  className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-[2px]"
+                  className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-md"
                   role="dialog"
                   aria-modal="true"
                   aria-label={t('Vælg din guide', 'Choose your guide')}
@@ -445,7 +453,8 @@ export function PortalGuide({
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={reduceMotion ? undefined : { opacity: 0, y: 12, scale: 0.97 }}
                     transition={springFor(reduceMotion, SPRING_SOFT)}
-                    className="w-full max-w-xl overflow-hidden rounded-3xl border border-[var(--line)] bg-[var(--panel)] p-6 shadow-2xl"
+                    style={GLASS_SURFACE_STYLE}
+                    className="w-full max-w-xl overflow-hidden rounded-3xl border border-[var(--line)] p-6"
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div>
@@ -453,14 +462,19 @@ export function PortalGuide({
                           <Sparkles size={11} aria-hidden />
                           {t('Interaktiv rundvisning', 'Interactive Walkthrough')}
                         </span>
-                        <h2 className="mt-3 text-[20px] font-semibold tracking-[-0.02em] text-[var(--text)]">
-                          {t(`Hvad vil du opleve i ${tenantName}?`, `What would you like to see in ${tenantName}?`)}
-                        </h2>
+                        <KineticHeadline
+                          text={t(`Hvad vil du opleve i ${tenantName}?`, `What would you like to see in ${tenantName}?`)}
+                          as="h2"
+                          className="mt-3 text-[20px] font-semibold tracking-[-0.02em] text-[var(--text)]"
+                        />
                         <p className="mt-1 text-[13px] text-[var(--text-muted)]">
-                          {t(
-                            'Vælg en vej — så guider vi dig trin for trin gennem den rigtige oplevelse.',
-                            'Pick a story below and we will walk you through it step by step.',
-                          )}
+                          <MagnifyingText
+                            text={t(
+                              'Vælg en vej — så guider vi dig trin for trin gennem den rigtige oplevelse.',
+                              'Pick a story below and we will walk you through it step by step.',
+                            )}
+                            magnifyScale={1.08}
+                          />
                         </p>
                       </div>
                       <button
@@ -480,26 +494,37 @@ export function PortalGuide({
                         whileTap={reduceMotion ? undefined : { scale: 0.98 }}
                         transition={springFor(reduceMotion, SPRING)}
                         onClick={() => selectMode('customer')}
-                        className="group flex flex-col justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-5 text-left transition-colors hover:border-[var(--accent-primary)]"
+                        className="group text-left"
                       >
-                        <div>
-                          <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--accent-line)] bg-[var(--accent-soft)] text-[var(--accent-primary)]">
-                            <Headphones size={18} />
+                        <OpticalLensCard
+                          style={GLASS_CARD_STYLE}
+                          className="flex h-full flex-col justify-between rounded-2xl border border-[var(--border-subtle)] p-5 transition-colors hover:border-[var(--accent-primary)]"
+                        >
+                          <div>
+                            <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--accent-line)] bg-[var(--accent-soft)] text-[var(--accent-primary)]">
+                              <Headphones size={18} />
+                            </span>
+                            <h3 className="mt-3.5 text-[15px] font-semibold text-[var(--text)]">
+                              <MagnifyingText
+                                text={t('Se hvordan det føles for dine kunder', 'See how it feels for your customer')}
+                                magnifyScale={1.08}
+                              />
+                            </h3>
+                            <p className="mt-1.5 text-[12.5px] leading-relaxed text-[var(--text-secondary)]">
+                              <MagnifyingText
+                                text={t(
+                                  'Træd i kundens sko: hør AI’en svare på under 1 sekund, stil spørgsmål og se hvordan opkaldet lander hos dig.',
+                                  'Step into your customer’s shoes: hear the AI answer in 1 second, ask real questions, and see how leads are captured.',
+                                )}
+                                magnifyScale={1.08}
+                              />
+                            </p>
+                          </div>
+                          <span className="mt-4 inline-flex items-center gap-1.5 text-[12px] font-semibold text-[var(--accent-primary)]">
+                            {t('Start kundeoplevelse', 'Experience as customer')}
+                            <ArrowRight size={13} />
                           </span>
-                          <h3 className="mt-3.5 text-[15px] font-semibold text-[var(--text)]">
-                            {t('Se hvordan det føles for dine kunder', 'See how it feels for your customer')}
-                          </h3>
-                          <p className="mt-1.5 text-[12.5px] leading-relaxed text-[var(--text-secondary)]">
-                            {t(
-                              'Træd i kundens sko: hør AI’en svare på under 1 sekund, stil spørgsmål og se hvordan opkaldet lander hos dig.',
-                              'Step into your customer’s shoes: hear the AI answer in 1 second, ask real questions, and see how leads are captured.',
-                            )}
-                          </p>
-                        </div>
-                        <span className="mt-4 inline-flex items-center gap-1.5 text-[12px] font-semibold text-[var(--accent-primary)]">
-                          {t('Start kundeoplevelse', 'Experience as customer')}
-                          <ArrowRight size={13} />
-                        </span>
+                        </OpticalLensCard>
                       </motion.button>
 
                       <motion.button
@@ -508,26 +533,37 @@ export function PortalGuide({
                         whileTap={reduceMotion ? undefined : { scale: 0.98 }}
                         transition={springFor(reduceMotion, SPRING)}
                         onClick={() => selectMode('owner')}
-                        className="group flex flex-col justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-5 text-left transition-colors hover:border-[var(--accent-primary)]"
+                        className="group text-left"
                       >
-                        <div>
-                          <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--accent-line)] bg-[var(--accent-soft)] text-[var(--accent-primary)]">
-                            <LayoutDashboard size={18} />
+                        <OpticalLensCard
+                          style={GLASS_CARD_STYLE}
+                          className="flex h-full flex-col justify-between rounded-2xl border border-[var(--border-subtle)] p-5 transition-colors hover:border-[var(--accent-primary)]"
+                        >
+                          <div>
+                            <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--accent-line)] bg-[var(--accent-soft)] text-[var(--accent-primary)]">
+                              <LayoutDashboard size={18} />
+                            </span>
+                            <h3 className="mt-3.5 text-[15px] font-semibold text-[var(--text)]">
+                              <MagnifyingText
+                                text={t('Lær hvordan du bruger din app', 'Learn how to use your app')}
+                                magnifyScale={1.08}
+                              />
+                            </h3>
+                            <p className="mt-1.5 text-[12.5px] leading-relaxed text-[var(--text-secondary)]">
+                              <MagnifyingText
+                                text={t(
+                                  'Se dit daglige overblik, prøv et testopkald, byg tilbud ud fra mål og styr priser i AI-chatten.',
+                                  'Tour your daily overview, run a test call, build quotes from measurements, and update rates in AI chat.',
+                                )}
+                                magnifyScale={1.08}
+                              />
+                            </p>
+                          </div>
+                          <span className="mt-4 inline-flex items-center gap-1.5 text-[12px] font-semibold text-[var(--accent-primary)]">
+                            {t('Start ejer-rundvisning', 'Start owner tour')}
+                            <ArrowRight size={13} />
                           </span>
-                          <h3 className="mt-3.5 text-[15px] font-semibold text-[var(--text)]">
-                            {t('Lær hvordan du bruger din app', 'Learn how to use your app')}
-                          </h3>
-                          <p className="mt-1.5 text-[12.5px] leading-relaxed text-[var(--text-secondary)]">
-                            {t(
-                              'Se dit daglige overblik, prøv et testopkald, byg tilbud ud fra mål og styr priser i AI-chatten.',
-                              'Tour your daily overview, run a test call, build quotes from measurements, and update rates in AI chat.',
-                            )}
-                          </p>
-                        </div>
-                        <span className="mt-4 inline-flex items-center gap-1.5 text-[12px] font-semibold text-[var(--accent-primary)]">
-                          {t('Start ejer-rundvisning', 'Start owner tour')}
-                          <ArrowRight size={13} />
-                        </span>
+                        </OpticalLensCard>
                       </motion.button>
                     </div>
                   </motion.div>
@@ -585,7 +621,8 @@ export function PortalGuide({
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={reduceMotion ? undefined : { opacity: 0, y: 10 }}
                     transition={springFor(reduceMotion, SPRING_SOFT)}
-                    className="pointer-events-auto fixed bottom-4 left-4 right-4 mx-auto max-w-md overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--panel)] shadow-2xl sm:left-auto sm:right-6 sm:bottom-6 sm:w-[430px]"
+                    style={GLASS_SURFACE_STYLE}
+                    className="pointer-events-auto fixed bottom-4 left-4 right-4 mx-auto max-w-md overflow-hidden rounded-2xl border border-[var(--line)] sm:left-auto sm:right-6 sm:bottom-6 sm:w-[430px]"
                   >
                     <div className="h-1 w-full bg-[var(--surface-raised)]">
                       <motion.div
@@ -626,11 +663,13 @@ export function PortalGuide({
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ ...springFor(reduceMotion, SPRING_SOFT), delay: reduceMotion ? 0 : 0.04 }}
                       >
-                        <h3 className="mt-3 text-[18px] font-semibold leading-snug tracking-[-0.02em] text-[var(--text)]">
-                          {currentStep.title}
-                        </h3>
+                        <KineticHeadline
+                          text={currentStep.title}
+                          as="h3"
+                          className="mt-3 text-[18px] font-semibold leading-snug tracking-[-0.02em] text-[var(--text)]"
+                        />
                         <p className="mt-1.5 text-[13px] leading-relaxed text-[var(--text-secondary)]">
-                          {currentStep.scene}
+                          <MagnifyingText text={currentStep.scene} magnifyScale={1.09} />
                         </p>
                       </motion.div>
 
@@ -638,16 +677,23 @@ export function PortalGuide({
                         initial={reduceMotion ? false : { opacity: 0, y: 8 }}
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ ...springFor(reduceMotion, SPRING_SOFT), delay: reduceMotion ? 0 : 0.08 }}
-                        className="mt-3.5 space-y-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-3.5 text-[12.5px]"
+                        className="mt-3.5"
                       >
-                        <div className="flex items-start gap-2 text-[var(--text-secondary)]">
-                          <CheckCircle2 size={14} className="mt-0.5 shrink-0 text-[var(--accent-primary)]" aria-hidden />
-                          <span>{currentStep.benefit}</span>
-                        </div>
-                        <div className="flex items-start gap-2 font-medium text-[var(--text)]">
-                          <MousePointerClick size={14} className="mt-0.5 shrink-0 text-[var(--accent-primary)]" aria-hidden />
-                          <span>{currentStep.tryIt}</span>
-                        </div>
+                        <OpticalLensCard
+                          style={GLASS_SUBTLE_STYLE}
+                          className="rounded-xl border border-[var(--border-subtle)] p-3.5 text-[12.5px]"
+                        >
+                          <div className="space-y-2">
+                            <div className="flex items-start gap-2 text-[var(--text-secondary)]">
+                              <CheckCircle2 size={14} className="mt-0.5 shrink-0 text-[var(--accent-primary)]" aria-hidden />
+                              <MagnifyingText text={currentStep.benefit} magnifyScale={1.08} />
+                            </div>
+                            <div className="flex items-start gap-2 font-medium text-[var(--text)]">
+                              <MousePointerClick size={14} className="mt-0.5 shrink-0 text-[var(--accent-primary)]" aria-hidden />
+                              <MagnifyingText text={currentStep.tryIt} magnifyScale={1.08} />
+                            </div>
+                          </div>
+                        </OpticalLensCard>
                       </motion.div>
 
                       <div className="mt-5 flex items-center justify-between gap-3 border-t border-[var(--border-subtle)] pt-3.5">
