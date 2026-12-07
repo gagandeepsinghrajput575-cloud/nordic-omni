@@ -308,14 +308,93 @@ export function looksLikeOutOfTheBlueResearchQuestion(text: string): boolean {
  * Strictly tenant-scoped (RLS via withUser) personal AI actions for the client portal.
  * Uses only RLS-enforced user connections and can never read or modify agency-level tables or other tenants.
  */
+export interface CustomQuoteMeasurementPref {
+  projectType: string;
+  questions: string[];
+}
+
+export function parseCustomQuotePrefContent(raw: string, fallbackTitle: string): CustomQuoteMeasurementPref {
+  try {
+    const parsed = JSON.parse(raw) as { projectType?: string; questions?: string[] };
+    if (parsed && Array.isArray(parsed.questions) && parsed.questions.length > 0) {
+      return {
+        projectType: (parsed.projectType || fallbackTitle).trim(),
+        questions: parsed.questions.map((q) => String(q).trim()).filter(Boolean),
+      };
+    }
+  } catch {}
+  const lines = raw
+    .split(/[\n,;]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return {
+    projectType: fallbackTitle.trim(),
+    questions: lines.length > 0 ? lines : [raw.trim()],
+  };
+}
+
+function parseQuoteMeasurementPreferenceInstruction(
+  text: string,
+): { projectType: string; questions: string[] } | null {
+  const patterns = [
+    /^(?:add|save|teach|set|update)\s+(?:a\s+)?(?:quote\s+)?(?:measurement|measure|project)\s+(?:preference|rule|questions?)\s+(?:for|on)\s+([^:,-]+?)\s*[:,-]\s*(.+)$/i,
+    /^(?:tilføj|gem|lær|opdater|sæt)\s+(?:en\s+)?(?:tilbuds-?)?(?:målepræference|mål|projekttype)\s+(?:for|til|på)\s+([^:,-]+?)\s*[:,-]\s*(.+)$/i,
+    /^(?:for|when\s+quoting|ved\s+tilbud\s+på)\s+([^:,-]{2,50}?)\s*,\s*(?:always\s+)?(?:ask(?:\s+for)?|measure|spørg(?:\s+om)?|mål)\s+(.+)$/i,
+  ];
+  for (const re of patterns) {
+    const m = text.match(re);
+    if (!m) continue;
+    const projectType = m[1].trim();
+    const rawQuestions = m[2]
+      .replace(/^(?:always\s+)?(?:ask(?:\s+for)?|measure|spørg(?:\s+om)?|mål)\s+/i, '')
+      .trim();
+    const questions = rawQuestions
+      .split(/\s*(?:,|;|\band\b|\bog\b|\n)\s*/i)
+      .map((s) => s.trim())
+      .filter((s) => s.length >= 2);
+    if (projectType.length >= 2 && questions.length > 0) {
+      return { projectType, questions };
+    }
+  }
+  return null;
+}
+
 function buildMeasurementPromptForProjectType(
   contextText: string,
   matchedTemplateName: string | null,
   targetName: string,
   isDanish: boolean,
+  customPrefs: CustomQuoteMeasurementPref[] = [],
 ): string {
   const t = (da: string, en: string) => (isDanish ? da : en);
   const lower = `${matchedTemplateName ?? ''} ${contextText}`.toLowerCase();
+
+  // Check if the business owner has taught a custom project type / measurement preference
+  const matchedCustom = customPrefs.find((pref) => {
+    const needle = pref.projectType.toLowerCase().trim();
+    return needle.length >= 2 && (lower.includes(needle) || needle.includes((matchedTemplateName ?? '').toLowerCase() || '__none__'));
+  });
+
+  if (matchedCustom) {
+    const formattedQuestions = matchedCustom.questions.map((q, idx) => `${idx + 1}. ${q}`);
+    return [
+      t(
+        `📐 Jeg kan se projekttypen: **${matchedCustom.projectType}**${targetName ? ` til ${targetName}` : ''} *(lært fra dine præferencer)*.`,
+        `📐 Detected project type: **${matchedCustom.projectType}**${targetName ? ` for ${targetName}` : ''} *(learned from your Quote Agent preferences)*.`,
+      ),
+      t(
+        'For at lave tilbuddet mangler jeg disse mål:',
+        'To build the quote, please share these measurements:',
+      ),
+      '',
+      ...formattedQuestions,
+      '',
+      t(
+        `Skriv blot svarene (f.eks. "25 m², ..."), så beregner jeg tilbuddet med det samme.`,
+        `Just reply with those numbers, and I'll calculate the full quote right away.`,
+      ),
+    ].join('\n');
+  }
 
   let projectLabel = matchedTemplateName || t('Generelt projekt', 'General project');
   let questions: string[];
@@ -1757,6 +1836,59 @@ export async function tryHandleTenantCopilotAction(input: {
     };
   }
 
+  // 3b-1c. Teach Quote Agent custom measurement preferences ("For solar panels, ask for roof angle, kW target, and shading")
+  const customPref = parseQuoteMeasurementPreferenceInstruction(text);
+  if (customPref) {
+    const formattedQuestions = customPref.questions.map((q) =>
+      q.endsWith('?') ? q : input.isDanish ? `Hvad er ${q}?` : `What is the ${q}?`,
+    );
+    const payloadJson = JSON.stringify({
+      projectType: customPref.projectType,
+      questions: formattedQuestions,
+    });
+    await withUser(input.userId, async (tx) => {
+      await tx`
+        update public.knowledge_items
+           set is_active = false, updated_at = now()
+         where tenant_id = ${input.tenantId}::uuid
+           and category = 'quote_measurement_preference'
+           and lower(title) = ${customPref.projectType.toLowerCase()}
+           and is_active = true
+      `;
+      await tx`
+        insert into public.knowledge_items (tenant_id, title, content, category, priority)
+        values (
+          ${input.tenantId}::uuid,
+          ${customPref.projectType},
+          ${payloadJson},
+          'quote_measurement_preference',
+          10
+        )
+      `;
+    });
+    return {
+      handled: true,
+      intent: 'owner_preference_saved',
+      replyBody: [
+        t(
+          `✨ Klart — din tilbudsagent har nu lært **${customPref.projectType}**!`,
+          `✨ Got it — your Quote Agent just learned **${customPref.projectType}**!`,
+        ),
+        t(
+          'Fremover spørger den automatisk om:',
+          'From now on, whenever this project comes up, it will automatically ask for:',
+        ),
+        ...formattedQuestions.map((q, i) => `${i + 1}. ${q}`),
+        '',
+        t(
+          'Du kan altid se eller rette dine projekttyper under Indstillinger → Agent.',
+          'You can also view or edit these anytime in Settings → Agent.',
+        ),
+      ].join('\n'),
+      attachments: [],
+    };
+  }
+
   // 3b-2. Direct rate & price catalog updates (e.g. "change hourly rate to 750 kr", "set roof cleaning to 160 kr/m2")
   const rateChangeMatch = text.match(
     /^(?:change|update|set|adjust|skift|opdater|ændr|sæt)\s+(?:my\s+|our\s+|min\s+|vores\s+)?(.+?)\s+(?:rate|price|pricing|fee|pris|timepris|takst)\s+(?:to|at|til)\s+(\d+(?:[.,]\d+)?)\s*(?:kr\.?|dkk)?(?:\s*(?:\/|\s*pr\.?\s*|\s*per\s*)(m2|m²|kvm|hour|hr|time|stk|unit))?/i,
@@ -1851,7 +1983,7 @@ export async function tryHandleTenantCopilotAction(input: {
         ? 'budget'
         : 'standard';
 
-    const [contactMatches, templates] = await withUser(input.userId, (tx) =>
+    const [contactMatches, templates, customPrefRows] = await withUser(input.userId, (tx) =>
       Promise.all([
         input.contactId && !rawTarget
           ? tx<Array<{ id: string; full_name: string | null; phone_number: string | null; shared_memory_summary: string | null }>>`
@@ -1876,8 +2008,18 @@ export async function tryHandleTenantCopilotAction(input: {
              and is_active = true
            limit 25
         `.catch(() => []),
+        tx<Array<{ title: string; content: string }>>`
+          select title, content
+            from public.knowledge_items
+           where tenant_id = ${input.tenantId}::uuid
+             and category = 'quote_measurement_preference'
+             and is_active = true
+           order by created_at desc
+           limit 30
+        `.catch(() => []),
       ]),
     );
+    const customPrefs = customPrefRows.map((r) => parseCustomQuotePrefContent(r.content, r.title));
 
     const lead =
       contactMatches[0] ??
@@ -1903,6 +2045,7 @@ export async function tryHandleTenantCopilotAction(input: {
         matchedTemplate?.name ?? null,
         lead?.full_name ?? rawTarget,
         input.isDanish,
+        customPrefs,
       );
       return {
         handled: true,

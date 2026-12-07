@@ -758,6 +758,7 @@ export function ClientDirectChatPanel({
           </div>
         ) : null}
 
+        {!selectedContactId ? (
         <div className="mb-2.5 flex flex-wrap gap-1.5">
           <motion.button
             type="button"
@@ -806,12 +807,30 @@ export function ClientDirectChatPanel({
             type="button"
             whileTap={reduceMotion ? undefined : { scale: 0.96 }}
             disabled={pending || uploading}
+            onClick={() => {
+              setDraft(
+                t(
+                  'For [projekttype], spørg altid om: ',
+                  'For [project type], always ask for ',
+                ),
+              );
+              textareaRef.current?.focus();
+            }}
+            className="min-h-[34px] rounded-full border border-[var(--border-subtle)] bg-[var(--panel)] px-3 py-1 text-[12px] font-medium text-[var(--text)] transition-colors hover:border-[var(--accent-primary)] disabled:opacity-50"
+          >
+            {t('Lær tilbudsagent', 'Teach quote agent')}
+          </motion.button>
+          <motion.button
+            type="button"
+            whileTap={reduceMotion ? undefined : { scale: 0.96 }}
+            disabled={pending || uploading}
             onClick={() => void sendMessageText('Onboarding status')}
             className="min-h-[34px] rounded-full border border-[var(--border-subtle)] bg-[var(--panel)] px-3 py-1 text-[12px] font-medium text-[var(--text)] transition-colors hover:border-[var(--accent-primary)] disabled:opacity-50"
           >
             {t('Tjek opsætning', 'Check setup')}
           </motion.button>
         </div>
+        ) : null}
 
         <input
           ref={fileInputRef}

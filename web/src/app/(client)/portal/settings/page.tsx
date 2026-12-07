@@ -7,6 +7,8 @@ import { Badge, Card, CardHeader } from '@/components/ui/core';
 import { PageHeader } from '@/components/ui/feedback';
 import { SettingsPanels } from '@/components/portal/SettingsPanels';
 import { CostLedgerPanel } from '@/components/portal/CostLedgerPanel';
+import { QuotePreferencesPanel } from '@/components/portal/QuotePreferencesPanel';
+import { parseCustomQuotePrefContent } from '@/lib/copilot/tenant-actions';
 import { BusinessDetailsForm } from './BusinessDetailsForm';
 import { HoursForm, type HoursValue } from './HoursForm';
 import { PricingForm, type PriceRow } from './PricingForm';
@@ -34,6 +36,16 @@ export default async function SettingsPage() {
   const savedBook = knowledge.filter(
     (item) => item.is_active && (item.category === 'owner_preference' || item.category === 'researched_resource'),
   );
+  const quotePreferences = knowledge
+    .filter((item) => item.is_active && item.category === 'quote_measurement_preference')
+    .map((item) => {
+      const parsed = parseCustomQuotePrefContent(item.content, item.title);
+      return {
+        id: item.id,
+        projectType: parsed.projectType,
+        questions: parsed.questions,
+      };
+    });
 
   return (
     <div className="space-y-7">
@@ -46,6 +58,7 @@ export default async function SettingsPage() {
         economics={<CostLedgerPanel tenantId={tenantId} isDanish={isDanish} />}
         agent={
           <div className="space-y-5">
+            <QuotePreferencesPanel initialPreferences={quotePreferences} isDanish={isDanish} />
             <Card>
               <CardHeader
                 title={t('Din faste AI-regelbog', 'Your saved AI rulebook')}
