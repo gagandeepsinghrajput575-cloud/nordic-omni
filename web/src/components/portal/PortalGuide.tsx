@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { SPRING, SPRING_SOFT, springFor } from '@/lib/motion/springs';
+import { CustomerJourneyTheater } from '@/components/portal/CustomerJourneyTheater';
 
 const STORAGE_MODE_KEY = 'nordic_portal_guide_mode';
 const STORAGE_STEP_KEY = 'nordic_portal_guide_step';
@@ -279,12 +280,23 @@ export function PortalGuide({
 
   const selectMode = useCallback(
     (nextMode: 'customer' | 'owner') => {
-      const targetSteps = nextMode === 'customer' ? customerSteps : ownerSteps;
+      if (nextMode === 'customer') {
+        setMode('customer');
+        setActiveIndex(0);
+        try {
+          window.sessionStorage.setItem(STORAGE_MODE_KEY, 'customer');
+          window.sessionStorage.setItem(STORAGE_STEP_KEY, '0');
+        } catch {
+          // Ignore
+        }
+        return;
+      }
+      const targetSteps = ownerSteps;
       const first = targetSteps[0];
-      setMode(nextMode);
+      setMode('owner');
       setActiveIndex(0);
       try {
-        window.sessionStorage.setItem(STORAGE_MODE_KEY, nextMode);
+        window.sessionStorage.setItem(STORAGE_MODE_KEY, 'owner');
         window.sessionStorage.setItem(STORAGE_STEP_KEY, '0');
       } catch {
         // Ignore
@@ -293,7 +305,7 @@ export function PortalGuide({
         router.push(first.route);
       }
     },
-    [customerSteps, ownerSteps, pathname, router],
+    [ownerSteps, pathname, router],
   );
 
   const openChooser = useCallback(() => {
@@ -406,7 +418,19 @@ export function PortalGuide({
       {mounted
         ? createPortal(
             <AnimatePresence>
-              {mode === 'choose' ? (
+              {mode === 'customer' ? (
+                <CustomerJourneyTheater
+                  tenantName={tenantName}
+                  tenantSlug={tenantSlug}
+                  isDanish={isDanish}
+                  onClose={closeGuide}
+                  onTryLiveDemo={() => {
+                    closeGuide();
+                    router.push(`/showcase/${encodeURIComponent(tenantSlug)}`);
+                  }}
+                  onSwitchToOwner={() => selectMode('owner')}
+                />
+              ) : mode === 'choose' ? (
                 <motion.div
                   initial={reduceMotion ? false : { opacity: 0 }}
                   animate={{ opacity: 1 }}
@@ -662,18 +686,6 @@ export function PortalGuide({
                             >
                               {t('Næste', 'Next')}
                               <ArrowRight size={13} />
-                            </button>
-                          ) : mode === 'customer' ? (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                closeGuide();
-                                router.push('/portal');
-                              }}
-                              className="btn btn-accent h-9 rounded-xl px-3.5 text-[12px]"
-                            >
-                              <UserCheck size={13} />
-                              {t('Tilbage til min app', 'Back to my app')}
                             </button>
                           ) : (
                             <button

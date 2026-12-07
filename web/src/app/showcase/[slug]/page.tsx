@@ -4,6 +4,7 @@ import { ShowcaseExperience } from "@/components/showcase/ShowcaseExperience";
 import { Icon, Logo, Pill } from "@/components/ui/primitives";
 import { PortalGuide } from "@/components/portal/PortalGuide";
 import { getHours, getKnowledge, getOpenState, getShowcaseBySlug } from "@/lib/data";
+import { getServerLocale } from "@/lib/i18n/server";
 import type { Language } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -36,6 +37,7 @@ export default async function ShowcasePage({ params }: ShowcasePageProps) {
   const openState = getOpenState(hours, workspace.timezone);
   const activeKnowledge = knowledge.filter((item) => item.enabled).length;
   const initialLanguage: Language = showcase.language === "en" ? "en" : "da";
+  const activeLocale = await getServerLocale(initialLanguage);
 
   if (!showcase.enabled) {
     return (
@@ -170,7 +172,7 @@ export default async function ShowcasePage({ params }: ShowcasePageProps) {
         hiddenButton
         tenantName={workspace.name}
         tenantSlug={workspace.slug}
-        isDanish={initialLanguage === "da"}
+        isDanish={activeLocale === "da"}
         showCaller
         showLeads
         showChatbot
