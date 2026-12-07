@@ -129,6 +129,11 @@ ${loadBrandSafetyPolicy()}
 
 QUALIFICATION & OWNER HANDOVER
 - Ask one natural question at a time to collect: (1) what they need done, (2) property address/location (kommune/adresse), (3) photos or a short video of the area, (4) their rough target budget, and (5) preferred times for a site visit (besigtigelse) with the owner.
+- PROJECT-TYPE-AWARE MEASUREMENTS: Once you see the project type, naturally ask for the exact measurements that fit it (one question at a time):
+  - Bathroom, kitchen, or tiling: approximate area in m² and whether plumbing/electrical outlets stay in place.
+  - Roofing, roof cleaning, or facade: approximate area in m², number of floors/access, and building year.
+  - Flooring, terrace, windows, or carpentry: area in m², length in meters, or number of units (stk).
+  - Electrical or plumbing: number of fixtures/outlets (stk) or pipe/cable length in meters.
 - Once you have their scope, location, and budget/photos, record an "inspection_request" (or escalate/hand off to the owner) and set stage to "qualified". Never set "booked" or "closed_won".
 - Keep memory_update to one concise sentence of durable facts (location, scope, budget, photos, timeline) so the owner's Quotation Agent has everything ready after the site visit.
 

@@ -308,6 +308,76 @@ export function looksLikeOutOfTheBlueResearchQuestion(text: string): boolean {
  * Strictly tenant-scoped (RLS via withUser) personal AI actions for the client portal.
  * Uses only RLS-enforced user connections and can never read or modify agency-level tables or other tenants.
  */
+function buildMeasurementPromptForProjectType(
+  contextText: string,
+  matchedTemplateName: string | null,
+  targetName: string,
+  isDanish: boolean,
+): string {
+  const t = (da: string, en: string) => (isDanish ? da : en);
+  const lower = `${matchedTemplateName ?? ''} ${contextText}`.toLowerCase();
+
+  let projectLabel = matchedTemplateName || t('Generelt projekt', 'General project');
+  let questions: string[];
+  let example: string;
+
+  if (/(badevær|bad\b|køkken|flise|vådrum|bathroom|kitchen|tile|wetroom)/i.test(lower)) {
+    projectLabel = matchedTemplateName || t('Badeværelse / Køkken / Fliser', 'Bathroom / Kitchen / Tiling');
+    questions = [
+      t('1. Hvor mange m² drejer det sig om (gulv/vægge)?', '1. How many m² is the floor/tiled wall area?'),
+      t('2. Skal VVS eller el flyttes, eller bliver det samme sted?', '2. Do plumbing or electrical outlets need moving?'),
+      t('3. Hvilket niveau ønsker kunden (Budget, Standard eller Premium)?', '3. What finish tier do they want (Budget, Standard, or Premium)?'),
+    ];
+    example = t(`Lav tilbud til ${targetName || 'kunden'}: 12 m² badeværelse, standard`, `Build quote for ${targetName || 'customer'}: 12 m2 bathroom, standard`);
+  } else if (/(tag\b|tagrens|facade|maling|puds|roof|paint|facade)/i.test(lower)) {
+    projectLabel = matchedTemplateName || t('Tag / Facade / Maling', 'Roofing / Facade / Painting');
+    questions = [
+      t('1. Hvor mange m² tag eller facade skal laves?', '1. Roughly how many m² is the roof or facade?'),
+      t('2. Hvor mange etager er huset (kræver det stillads/lift)?', '2. How many floors is the building (scaffolding/lift access)?'),
+      t('3. Hvad år er huset fra (vigtigt ved evt. asbest/eternit før 1990)?', '3. What year was the building built (for pre-1990 eternit/asbestos check)?'),
+    ];
+    example = t(`Lav tilbud til ${targetName || 'kunden'}: 140 m² tagrensning, standard`, `Build quote for ${targetName || 'customer'}: 140 m2 roof cleaning, standard`);
+  } else if (/(gulv|terrasse|tømrer|vindue|dør|hegn|floor|deck|terrace|window|door|carpentr)/i.test(lower)) {
+    projectLabel = matchedTemplateName || t('Tømrer / Gulv / Terrasse / Vinduer', 'Carpentry / Flooring / Terrace / Windows');
+    questions = [
+      t('1. Hvor mange m², meter eller antal stk. (f.eks. vinduer/døre)?', '1. How many m², linear meters, or units (windows/doors)?'),
+      t('2. Hvilket materiale eller træsort skal bruges?', '2. Which material or wood finish do they prefer?'),
+      t('3. Skal gammelt materiale fjernes og køres væk først?', '3. Does old material need to be removed and disposed of first?'),
+    ];
+    example = t(`Lav tilbud til ${targetName || 'kunden'}: 35 m² træterrasse, standard`, `Build quote for ${targetName || 'customer'}: 35 m2 wooden terrace, standard`);
+  } else if (/(el\b|elektri|vvs|varme|rør|tavle|kloak|electric|plumb|hvac)/i.test(lower)) {
+    projectLabel = matchedTemplateName || t('El / VVS / Installation', 'Electrical / Plumbing / HVAC');
+    questions = [
+      t('1. Hvor mange udtag/enheder (stk.) eller meter rør/kabel?', '1. How many outlets/fixtures (units) or meters of pipe/cable?'),
+      t('2. Hvilken etage og hvordan er adgangen til tavle/installationer?', '2. Which floor, and how is access to the panel/pipes?'),
+      t('3. Er der fejlstrøm/gamle installationer der skal opgraderes?', '3. Are there older installations that need upgrading?'),
+    ];
+    example = t(`Lav tilbud til ${targetName || 'kunden'}: 8 stk. udtag, 6 timer`, `Build quote for ${targetName || 'customer'}: 8 outlets, 6 hours`);
+  } else {
+    questions = [
+      t('1. Hvad er den cirka størrelse (m², meter, stk. eller forventede timer)?', '1. What is the approximate size (m², meters, units, or estimated hours)?'),
+      t('2. Hvilket materialevalg/niveau (Budget, Standard eller Premium)?', '2. What finish level (Budget, Standard, or Premium)?'),
+      t('3. Er der særlige adgangsforhold (etage, parkering, nedrivning)?', '3. Any special access or prep notes (floor, parking, demo)?'),
+    ];
+    example = t(`Lav tilbud til ${targetName || 'kunden'}: 20 m², standard`, `Build quote for ${targetName || 'customer'}: 20 m2, standard`);
+  }
+
+  return [
+    t(
+      `📐 Jeg kan se projekttypen: **${projectLabel}**${targetName ? ` til ${targetName}` : ''}.`,
+      `📐 Detected project type: **${projectLabel}**${targetName ? ` for ${targetName}` : ''}.`,
+    ),
+    t(
+      'For at lave et præcist tilbud mangler jeg lige disse mål:',
+      'To build an accurate quote, please share these quick measurements:',
+    ),
+    '',
+    ...questions,
+    '',
+    t(`Skriv f.eks.: "${example}"`, `Just reply like: "${example}"`),
+  ].join('\n');
+}
+
 export async function tryHandleTenantCopilotAction(input: {
   userId: string;
   tenantId: string;
@@ -1775,8 +1845,6 @@ export async function tryHandleTenantCopilotAction(input: {
   if (ownerQuoteMatch || hasContactMeasurement) {
     const rawTarget = ownerQuoteMatch ? ownerQuoteMatch[1].trim() : '';
     const siteNotes = (ownerQuoteMatch?.[2] ?? text).trim();
-    const m2Match = siteNotes.match(/(\d+(?:[.,]\d+)?)\s*(?:m2|m²|kvm|kvadratmeter|hours?|timer)/i);
-    const scopeValue = m2Match ? Number(m2Match[1].replace(',', '.')) : null;
     const finishTier: 'budget' | 'standard' | 'premium' = /\b(premium|luksus|high[- ]?end)\b/i.test(siteNotes)
       ? 'premium'
       : /\b(budget|basis|billig)\b/i.test(siteNotes)
@@ -1826,6 +1894,33 @@ export async function tryHandleTenantCopilotAction(input: {
         : null);
     const contextText = `${siteNotes} ${lead?.shared_memory_summary ?? ''}`;
     const matchedTemplate = matchTradeTemplateForContext(templates, contextText);
+    const m2Match = contextText.match(/(\d+(?:[.,]\d+)?)\s*(?:m2|m²|kvm|kvadratmeter|hours?|timer|stk|meter)/i);
+    const scopeValue = m2Match ? Number(m2Match[1].replace(',', '.')) : null;
+
+    if (scopeValue === null || !Number.isFinite(scopeValue)) {
+      const promptReply = buildMeasurementPromptForProjectType(
+        contextText,
+        matchedTemplate?.name ?? null,
+        lead?.full_name ?? rawTarget,
+        input.isDanish,
+      );
+      return {
+        handled: true,
+        intent: 'owner_quote_builder',
+        replyBody: promptReply,
+        attachments: lead
+          ? [
+              {
+                type: 'lead',
+                id: lead.id,
+                name: lead.full_name ?? rawTarget,
+                description: t('Åbn kundekort for noter og billeder', 'Open customer profile for notes & photos'),
+                url: `/portal/leads/${lead.id}`,
+              },
+            ]
+          : [],
+      };
+    }
 
     const matRecs = getContractorMaterialRecommendations(`${matchedTemplate?.name ?? ''} ${contextText}`);
     const unitQuote = matchedTemplate
