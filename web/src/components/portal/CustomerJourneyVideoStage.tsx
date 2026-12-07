@@ -283,7 +283,7 @@ export function CustomerJourneyVideoStage({
 
   return (
     <div
-      className="relative flex min-h-[420px] flex-col justify-between overflow-hidden p-4 sm:p-6"
+      className="relative flex min-h-[340px] flex-col justify-between overflow-hidden p-3.5 sm:min-h-[420px] sm:p-6"
       style={{
         backgroundColor: 'color-mix(in srgb, var(--bg-raised) 74%, transparent)',
         backgroundImage:

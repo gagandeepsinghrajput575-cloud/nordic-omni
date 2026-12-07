@@ -6,6 +6,7 @@ import {
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
+  Compass,
   ExternalLink,
   Pause,
   Play,
@@ -390,7 +391,7 @@ export function CustomerJourneyTheater({
       initial={reduceMotion ? false : { opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={reduceMotion ? undefined : { opacity: 0 }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-3 backdrop-blur-md sm:p-6"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-2 backdrop-blur-md sm:p-6"
       role="dialog"
       aria-modal="true"
       aria-label={t('Kundeoplevelse', 'Customer Journey')}
@@ -401,7 +402,7 @@ export function CustomerJourneyTheater({
         exit={reduceMotion ? undefined : { opacity: 0, y: 14, scale: 0.97 }}
         transition={springFor(reduceMotion, SPRING_SOFT)}
         style={GLASS_SURFACE_STYLE}
-        className="relative flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-3xl border border-[var(--line)]"
+        className="relative flex max-h-[94dvh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-[var(--line)] sm:max-h-[92vh] sm:rounded-3xl"
       >
         {/* Top timeline bar */}
         <div className="h-1.5 w-full bg-[var(--surface-raised)]/70">
@@ -441,9 +442,9 @@ export function CustomerJourneyTheater({
           </div>
         </header>
 
-        {/* Step-by-Step Feature Jump Bar + Viewing Hint */}
-        <div className="flex flex-col gap-2 border-b border-[var(--border-subtle)] bg-[var(--surface-raised)]/40 px-5 py-2.5">
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+        {/* Step-by-Step Feature Jump Bar + High-Visibility Viewing Guide */}
+        <div className="flex flex-col gap-2.5 border-b border-[var(--border-subtle)] bg-[var(--surface-raised)]/45 px-4 py-3 sm:px-5">
+          <div className="flex snap-x snap-mandatory items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {scenes.map((scene, idx) => {
               const isCurrent = idx === index;
               return (
@@ -451,10 +452,10 @@ export function CustomerJourneyTheater({
                   key={scene.id}
                   type="button"
                   onClick={() => jumpToScene(idx, 0, true)}
-                  className={`shrink-0 rounded-full border px-3 py-1 text-[11.5px] font-medium transition-all ${
+                  className={`min-h-[36px] shrink-0 snap-start rounded-full border px-3.5 py-1.5 text-[12px] font-medium transition-all ${
                     isCurrent
                       ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)] text-[var(--accent-primary)] shadow-sm'
-                      : 'border-[var(--border-subtle)] bg-[var(--panel)]/60 text-[var(--text-muted)] hover:border-[var(--accent-line)] hover:text-[var(--text)]'
+                      : 'border-[var(--border-subtle)] bg-[var(--panel)]/70 text-[var(--text-muted)] hover:border-[var(--accent-line)] hover:text-[var(--text)]'
                   }`}
                 >
                   {scene.shortLabel}
@@ -462,18 +463,27 @@ export function CustomerJourneyTheater({
               );
             })}
           </div>
-          <p className="text-[11px] text-[var(--text-muted)]">
-            {t(
-              'Nem visning: Klik på en funktion ovenfor eller et trin (01–03) herunder for at hoppe frem eller tilbage — videoen bliver stående på det punkt, så du kan læse i ro.',
-              'Easy viewing: Click any feature tab above or step (01–03) below to jump forward or back — the video glides to that moment and stays paused so you can read comfortably.',
-            )}
-          </p>
+          <div
+            style={GLASS_SUBTLE_STYLE}
+            className="flex items-start gap-2.5 rounded-xl border border-[var(--accent-line)] bg-[var(--accent-soft)] px-3.5 py-2.5 shadow-sm"
+          >
+            <Compass size={15} className="mt-0.5 shrink-0 text-[var(--accent-primary)]" aria-hidden />
+            <p className="text-[12px] leading-snug text-[var(--text)] sm:text-[12.5px]">
+              <span className="font-semibold text-[var(--accent-primary)]">
+                {t('Nem visning:', 'Easy viewing:')}{' '}
+              </span>
+              {t(
+                'Klik på en funktion ovenfor eller et trin (01–03) herunder for at hoppe frem eller tilbage — videoen glider direkte til øjeblikket og pauser, så du kan læse i ro.',
+                'Click any feature tab above or step (01–03) below to jump forward or back — the video glides to that moment and stays paused so you can read comfortably.',
+              )}
+            </p>
+          </div>
         </div>
 
         {/* Main 2-column cinematic body */}
-        <div className="grid flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-[1.05fr_1.15fr]">
+        <div className="grid flex-1 grid-cols-1 overflow-y-auto overscroll-contain lg:grid-cols-[1.05fr_1.15fr]">
           {/* Left: Storyline, Kinetic Typography & Numbered Micro-Beats */}
-          <div className="flex flex-col justify-between border-b border-[var(--border-subtle)] p-6 lg:border-b-0 lg:border-r lg:p-8">
+          <div className="flex flex-col justify-between border-b border-[var(--border-subtle)] p-4 sm:p-6 lg:border-b-0 lg:border-r lg:p-8">
             <AnimatePresence mode="wait">
               <motion.div
                 key={activeScene.id}
@@ -593,9 +603,9 @@ export function CustomerJourneyTheater({
                     onClick={() => setPlaying((p) => !p)}
                     aria-label={playing ? t('Pause', 'Pause') : t('Fortsæt afspilning', 'Resume auto-play')}
                     title={playing ? t('Pause', 'Pause') : t('Fortsæt afspilning', 'Resume auto-play')}
-                    className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)]/80 text-[var(--text)] transition-colors hover:border-[var(--accent-primary)]"
+                    className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)]/80 text-[var(--text)] transition-colors hover:border-[var(--accent-primary)] sm:h-9 sm:w-9"
                   >
-                    {playing ? <Pause size={14} /> : <Play size={14} />}
+                    {playing ? <Pause size={15} /> : <Play size={15} />}
                   </button>
                   <button
                     type="button"
@@ -607,7 +617,7 @@ export function CustomerJourneyTheater({
                         jumpToScene(Math.max(0, index - 1), 2, true);
                       }
                     }}
-                    className="inline-flex h-9 items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)]/80 px-3 text-[12px] font-medium text-[var(--text)] disabled:opacity-40"
+                    className="inline-flex h-10 items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)]/80 px-3.5 text-[12px] font-medium text-[var(--text)] disabled:opacity-40 sm:h-9 sm:px-3"
                   >
                     <ArrowLeft size={13} />
                     {t('Tilbage', 'Back')}
@@ -621,7 +631,7 @@ export function CustomerJourneyTheater({
                         jumpToScene(index + 1 < scenes.length ? index + 1 : 0, 0, true);
                       }
                     }}
-                    className="btn btn-accent h-9 rounded-xl px-3.5 text-[12px]"
+                    className="btn btn-accent h-10 rounded-xl px-4 text-[12px] sm:h-9 sm:px-3.5"
                   >
                     {index === scenes.length - 1 && activeBeat === 2
                       ? t('Start forfra', 'Replay')
