@@ -1,45 +1,35 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   ArrowLeft,
   ArrowRight,
-  CalendarCheck,
-  Check,
   CheckCircle2,
-  Copy,
   ExternalLink,
-  FileText,
-  Globe,
-  MapPin,
-  MessageSquare,
-  MousePointerClick,
   Pause,
-  Phone,
   Play,
-  ShieldCheck,
   Sparkles,
-  Star,
   X,
 } from 'lucide-react';
 import {
   EASE_EXIT,
   SPRING,
-  SPRING_CURSOR,
-  SPRING_SNAP,
   SPRING_SOFT,
   springFor,
   staggerFor,
 } from '@/lib/motion/springs';
 import {
-  GLASS_CARD_STYLE,
   GLASS_SUBTLE_STYLE,
   GLASS_SURFACE_STYLE,
   KineticHeadline,
   MagnifyingText,
   OpticalLensCard,
 } from '@/components/portal/TheaterPrimitives';
+import {
+  CustomerJourneyVideoStage,
+  type JourneySceneId,
+} from '@/components/portal/CustomerJourneyVideoStage';
 
 interface SceneBeat {
   step: string;
@@ -47,13 +37,12 @@ interface SceneBeat {
 }
 
 interface JourneyScene {
-  id: string;
+  id: JourneySceneId;
   act: string;
   headline: string;
   story: string;
   beats: SceneBeat[];
   highlight: string;
-  cursor: { x: number; y: number };
   durationMs: number;
 }
 
@@ -64,107 +53,6 @@ export interface CustomerJourneyTheaterProps {
   onClose: () => void;
   onTryLiveDemo: () => void;
   onSwitchToOwner: () => void;
-}
-
-function AnimatedCursor({
-  x,
-  y,
-  clicking,
-  reduceMotion,
-}: {
-  x: number;
-  y: number;
-  clicking: boolean;
-  reduceMotion: boolean;
-}) {
-  const prevX = useRef(x);
-  const [tilt, setTilt] = useState(0);
-
-  useEffect(() => {
-    const dx = x - prevX.current;
-    prevX.current = x;
-    if (Math.abs(dx) < 1) return;
-    setTilt(Math.max(-12, Math.min(12, dx * 0.22)));
-    const timer = window.setTimeout(() => setTilt(0), 340);
-    return () => window.clearTimeout(timer);
-  }, [x]);
-
-  if (reduceMotion) return null;
-
-  return (
-    <motion.div
-      aria-hidden
-      className="pointer-events-none absolute z-30"
-      animate={{
-        left: `${x}%`,
-        top: `${y}%`,
-        rotate: clicking ? -10 : tilt,
-      }}
-      transition={{
-        left: SPRING_CURSOR,
-        top: SPRING_CURSOR,
-        rotate: SPRING_SNAP,
-      }}
-    >
-      <div className="relative">
-        {/* Soft glowing cursor halo */}
-        <motion.span
-          animate={{
-            scale: clicking ? 1.45 : 1,
-            opacity: clicking ? 0.5 : 0.25,
-          }}
-          transition={SPRING_SNAP}
-          className="absolute -left-3 -top-3 h-10 w-10 rounded-full bg-[var(--accent-primary)] blur-md"
-        />
-
-        {/* Squash-and-stretch pointer SVG */}
-        <motion.div
-          animate={{
-            scaleX: clicking ? 0.84 : 1,
-            scaleY: clicking ? 0.88 : 1,
-            y: clicking ? 1.5 : 0,
-          }}
-          transition={SPRING_SNAP}
-          className="relative origin-top-left"
-        >
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" className="drop-shadow-lg">
-            <path
-              d="M4 3L19 11L12.5 13.5L10 20L4 3Z"
-              fill="currentColor"
-              className="text-[var(--text)]"
-              stroke="var(--panel)"
-              strokeWidth="1.9"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </motion.div>
-
-        {/* Double-ring click shockwave */}
-        <AnimatePresence>
-          {clicking ? (
-            <>
-              <motion.span
-                key="ring-inner"
-                initial={{ scale: 0.35, opacity: 0.9 }}
-                animate={{ scale: 2.2, opacity: 0 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.42, ease: [0.16, 1, 0.3, 1] }}
-                className="absolute -left-2.5 -top-2.5 h-7 w-7 rounded-full border-2 border-[var(--accent-primary)]"
-              />
-              <motion.span
-                key="ring-outer"
-                initial={{ scale: 0.3, opacity: 0.65 }}
-                animate={{ scale: 2.9, opacity: 0 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.62, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
-                className="absolute -left-2.5 -top-2.5 h-7 w-7 rounded-full border border-[var(--accent-primary)]"
-              />
-            </>
-          ) : null}
-        </AnimatePresence>
-      </div>
-    </motion.div>
-  );
 }
 
 export function CustomerJourneyTheater({
@@ -432,19 +320,14 @@ export function CustomerJourneyTheater({
 
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(true);
-  const [cursorClick, setCursorClick] = useState(false);
   const activeScene = scenes[index] ?? scenes[0];
 
   useEffect(() => {
     if (!playing || reduceMotion) return;
-    const clickTimer = window.setTimeout(() => setCursorClick(true), 850);
-    const resetTimer = window.setTimeout(() => setCursorClick(false), 1450);
     const nextTimer = window.setTimeout(() => {
       setIndex((curr) => (curr + 1 < scenes.length ? curr + 1 : 0));
     }, activeScene.durationMs);
     return () => {
-      window.clearTimeout(clickTimer);
-      window.clearTimeout(resetTimer);
       window.clearTimeout(nextTimer);
     };
   }, [index, playing, reduceMotion, scenes.length, activeScene.durationMs]);
@@ -671,404 +554,16 @@ export function CustomerJourneyTheater({
             </div>
           </div>
 
-          {/* Right: Animated Visual Stage (Glassy + Ambient Radial Glow + Poppy Cursor) */}
-          <div
-            className="relative flex min-h-[380px] items-center justify-center overflow-hidden p-5 sm:p-8"
-            style={{
-              backgroundColor: 'color-mix(in srgb, var(--bg-raised) 70%, transparent)',
-              backgroundImage:
-                'radial-gradient(circle at 50% 0%, color-mix(in srgb, var(--accent-primary) 14%, transparent), transparent 65%)',
-            }}
-          >
-            <AnimatedCursor
-              x={activeScene.cursor.x}
-              y={activeScene.cursor.y}
-              clicking={cursorClick}
-              reduceMotion={reduceMotion}
-            />
-
-            <AnimatePresence mode="wait">
-              {activeScene.id === 'discovery' ? (
-                <motion.div
-                  key="stage-discovery"
-                  initial={reduceMotion ? false : { opacity: 0, y: 16, scale: 0.96 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={reduceMotion ? undefined : { opacity: 0, y: -12, transition: EASE_EXIT }}
-                  transition={springFor(reduceMotion, SPRING)}
-                  className="relative w-full max-w-md space-y-3"
-                >
-                  {/* Google Business Profile Card */}
-                  <OpticalLensCard
-                    style={GLASS_CARD_STYLE}
-                    className="rounded-2xl border border-[var(--line)] p-4"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                          <MapPin size={11} className="text-[var(--accent-primary)]" />
-                          Google Business Profile
-                        </span>
-                        <h3 className="mt-1 text-[15px] font-semibold text-[var(--text)]">
-                          <MagnifyingText text={tenantName} magnifyScale={1.08} />
-                        </h3>
-                        <p className="mt-0.5 flex items-center gap-1 text-[12px] text-[var(--text-secondary)]">
-                          <span className="font-semibold text-[var(--text)]">4.9</span>
-                          <span className="flex text-[var(--accent-primary)]">
-                            {[0, 1, 2, 3, 4].map((i) => (
-                              <Star key={i} size={11} className="fill-current" />
-                            ))}
-                          </span>
-                          <span className="text-[var(--text-muted)]">(84)</span>
-                        </p>
-                      </div>
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent-line)] bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent-primary)]">
-                        <span className="h-1.5 w-1.5 rounded-full bg-[var(--studio-mint)]" />
-                        {t('Åben 24/7', 'Open 24/7')}
-                      </span>
-                    </div>
-
-                    <div className="mt-4 grid grid-cols-2 gap-2">
-                      <div className="flex items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)]/80 py-2 text-[12px] font-medium text-[var(--text)]">
-                        <Phone size={13} className="text-[var(--accent-primary)]" />
-                        {t('Ring nu', 'Call now')}
-                      </div>
-                      <motion.div
-                        animate={cursorClick && !reduceMotion ? { scale: 0.95 } : { scale: 1 }}
-                        transition={SPRING_SNAP}
-                        className="flex items-center justify-center gap-1.5 rounded-xl border border-[var(--accent-primary)] bg-[var(--accent-soft)] py-2 text-[12px] font-semibold text-[var(--accent-primary)]"
-                      >
-                        <MessageSquare size={13} />
-                        {t('Send SMS / Besked', 'Message (SMS)')}
-                      </motion.div>
-                    </div>
-                  </OpticalLensCard>
-
-                  {/* Website 24/7 Bar */}
-                  <motion.div
-                    initial={reduceMotion ? false : { opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ ...springFor(reduceMotion, SPRING), delay: 0.2 }}
-                  >
-                    <OpticalLensCard
-                      style={GLASS_CARD_STYLE}
-                      className="rounded-2xl border border-[var(--line)] px-4 py-3"
-                    >
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2.5">
-                          <Globe size={16} className="text-[var(--accent-primary)]" />
-                          <div>
-                            <p className="text-[12.5px] font-medium text-[var(--text)]">
-                              {tenantSlug}.dk
-                            </p>
-                            <p className="text-[11px] text-[var(--text-muted)]">
-                              {t('AI svarer på sekunder — dag & nat', 'AI answers in seconds — day & night')}
-                            </p>
-                          </div>
-                        </div>
-                        <MousePointerClick size={15} className="text-[var(--accent-primary)]" />
-                      </div>
-                    </OpticalLensCard>
-                  </motion.div>
-                </motion.div>
-              ) : null}
-
-              {activeScene.id === 'pickup' ? (
-                <motion.div
-                  key="stage-pickup"
-                  initial={reduceMotion ? false : { opacity: 0, scale: 0.94, y: 16 }}
-                  animate={{ opacity: 1, scale: 1, y: 0 }}
-                  exit={reduceMotion ? undefined : { opacity: 0, y: -12, transition: EASE_EXIT }}
-                  transition={springFor(reduceMotion, SPRING)}
-                  className="w-full max-w-[310px]"
-                >
-                  <OpticalLensCard
-                    style={GLASS_CARD_STYLE}
-                    className="rounded-[28px] border-2 border-[var(--border-control)] p-4"
-                  >
-                    <div className="mx-auto mb-3 h-1 w-12 rounded-full bg-[var(--border-subtle)]" />
-                    <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)]/80 p-2.5 text-[11.5px] text-[var(--text-secondary)]">
-                      <span className="block font-mono text-[10px] text-[var(--text-muted)]">
-                        SMS · {t('Direkte besked', 'Direct SMS')}
-                      </span>
-                      <MagnifyingText
-                        text={t('“Hej! Kan I se på en opgave hos os?”', '“Hi! Can someone take a look at a job for us?”')}
-                        magnifyScale={1.08}
-                      />
-                    </div>
-
-                    <motion.div
-                      initial={reduceMotion ? false : { opacity: 0, scale: 0.92 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      transition={{ ...springFor(reduceMotion, SPRING), delay: 0.3 }}
-                      className="mt-4 flex flex-col items-center rounded-2xl border border-[var(--accent-line)] bg-[var(--accent-soft)] p-5 text-center"
-                    >
-                      <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--panel)] text-[var(--accent-primary)] shadow-md">
-                        <Phone size={20} />
-                      </span>
-                      <p className="mt-3 text-[14px] font-semibold text-[var(--text)]">{tenantName}</p>
-                      <p className="mt-0.5 font-mono text-[11px] text-[var(--accent-primary)]">
-                        {t('Forbundet på 0,8 sek · Live AI', 'Picked up in 0.8s · Live AI')}
-                      </p>
-                      {/* Animated waveform */}
-                      <div className="mt-4 flex h-6 items-center gap-1" aria-hidden>
-                        {[0, 1, 2, 3, 4, 5, 6].map((bar) => (
-                          <motion.span
-                            key={bar}
-                            className="w-1 rounded-full bg-[var(--accent-primary)]"
-                            style={{ height: 18 }}
-                            animate={reduceMotion ? undefined : { scaleY: [0.3, 1, 0.35] }}
-                            transition={{ duration: 0.8, repeat: Infinity, delay: bar * 0.1 }}
-                          />
-                        ))}
-                      </div>
-                    </motion.div>
-                  </OpticalLensCard>
-                </motion.div>
-              ) : null}
-
-              {activeScene.id === 'sms_projects' ? (
-                <motion.div
-                  key="stage-sms-projects"
-                  initial={reduceMotion ? false : { opacity: 0, y: 16 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={reduceMotion ? undefined : { opacity: 0, y: -12, transition: EASE_EXIT }}
-                  transition={springFor(reduceMotion, SPRING)}
-                  className="w-full max-w-md space-y-3"
-                >
-                  <OpticalLensCard
-                    style={GLASS_CARD_STYLE}
-                    className="rounded-2xl border border-[var(--line)] p-4"
-                  >
-                    <div className="space-y-2.5">
-                      <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)]/80 p-3 text-[12.5px] text-[var(--text)]">
-                        <span className="block font-mono text-[10px] text-[var(--accent-primary)]">
-                          {t('AI-receptionist (stemme)', 'AI Receptionist (Voice)')}
-                        </span>
-                        <MagnifyingText
-                          text={t(
-                            '“Må jeg have lov til at sende et par billeder af vores **tidligere projekter** og info direkte på din SMS?”',
-                            '“By the way, would it be wrong if I shared a few photos of our **past projects** and info right on your SMS?”',
-                          )}
-                          magnifyScale={1.08}
-                        />
-                      </div>
-                      <motion.div
-                        initial={reduceMotion ? false : { opacity: 0, x: 14 }}
-                        animate={{ opacity: 1, x: 0 }}
-                        transition={{ ...springFor(reduceMotion, SPRING), delay: 0.3 }}
-                        className="ml-auto w-fit rounded-xl border border-[var(--accent-line)] bg-[var(--accent-soft)] px-3.5 py-2 text-[12.5px] font-medium text-[var(--text)]"
-                      >
-                        {t('“Ja tak, send dem endelig!”', '“Yes please, send them over!”')}
-                      </motion.div>
-                    </div>
-                  </OpticalLensCard>
-
-                  {/* Past projects fanning into SMS */}
-                  <motion.div
-                    initial={reduceMotion ? false : { opacity: 0, y: 16 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ ...springFor(reduceMotion, SPRING), delay: 0.55 }}
-                    className="grid grid-cols-2 gap-2.5"
-                  >
-                    <OpticalLensCard
-                      style={GLASS_CARD_STYLE}
-                      className="-rotate-1 rounded-xl border border-[var(--line)] p-3"
-                    >
-                      <span className="inline-block rounded bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-primary)]">
-                        SMS · {t('Tidligere projekt', 'Past Project #1')}
-                      </span>
-                      <p className="mt-2 text-[12px] font-semibold text-[var(--text)]">
-                        <MagnifyingText
-                          text={t('Komplet renovering · Frederiksberg', 'Full Renovation · Copenhagen')}
-                          magnifyScale={1.08}
-                        />
-                      </p>
-                      <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">4.9 ★ · 14 {t('dage', 'days')}</p>
-                    </OpticalLensCard>
-                    <OpticalLensCard
-                      style={GLASS_CARD_STYLE}
-                      className="rotate-1 rounded-xl border border-[var(--line)] p-3"
-                    >
-                      <span className="inline-block rounded bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-primary)]">
-                        SMS · {t('Pris & info', 'Info & Warranty')}
-                      </span>
-                      <p className="mt-2 text-[12px] font-semibold text-[var(--text)]">
-                        <MagnifyingText
-                          text={t('5 års garanti + fast tidsplan', '5-Year Guarantee + Timeline')}
-                          magnifyScale={1.08}
-                        />
-                      </p>
-                      <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">{t('Sendt til mobil ✓', 'Delivered to SMS ✓')}</p>
-                    </OpticalLensCard>
-                  </motion.div>
-                </motion.div>
-              ) : null}
-
-              {activeScene.id === 'quote_priority' ? (
-                <motion.div
-                  key="stage-quote"
-                  initial={reduceMotion ? false : { opacity: 0, y: 16 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={reduceMotion ? undefined : { opacity: 0, y: -12, transition: EASE_EXIT }}
-                  transition={springFor(reduceMotion, SPRING)}
-                  className="w-full max-w-md space-y-3"
-                >
-                  <OpticalLensCard
-                    style={GLASS_CARD_STYLE}
-                    className="rounded-2xl border border-[var(--line)] p-5"
-                  >
-                    <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-3">
-                      <div className="flex items-center gap-2">
-                        <FileText size={16} className="text-[var(--accent-primary)]" />
-                        <span className="text-[13.5px] font-semibold text-[var(--text)]">
-                          {t('Detaljeret hurtigt tilbud', 'Detailed Fast Quote')}
-                        </span>
-                      </div>
-                      <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent-primary)]">
-                        {t('VIP-prioritet', 'Priority Slot')}
-                      </span>
-                    </div>
-
-                    <div className="mt-3 space-y-2 text-[12px] text-[var(--text-secondary)]">
-                      <div className="flex justify-between">
-                        <span>{t('Materialer & klargøring', 'Materials & prep')}</span>
-                        <span className="font-mono font-medium text-[var(--text)]">18.400 DKK</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span>{t('Udførelse & arbejdstid', 'Craftsmanship & labor')}</span>
-                        <span className="font-mono font-medium text-[var(--text)]">24.600 DKK</span>
-                      </div>
-                      <div className="flex justify-between border-t border-[var(--border-subtle)] pt-2 text-[13px] font-semibold text-[var(--text)]">
-                        <span>{t('Samlet overslag inkl. moms', 'Total estimate incl. VAT')}</span>
-                        <span className="font-mono text-[var(--accent-primary)]">43.000 DKK</span>
-                      </div>
-                    </div>
-
-                    <motion.div
-                      initial={reduceMotion ? false : { opacity: 0, y: 8 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ ...springFor(reduceMotion, SPRING), delay: 0.35 }}
-                      className="mt-4 rounded-xl border border-[var(--accent-line)] bg-[var(--accent-soft)] p-3 text-[12px] text-[var(--text)]"
-                    >
-                      <span className="block font-semibold text-[var(--accent-primary)]">
-                        {t('Besked fra AI:', 'AI Personal Note:')}
-                      </span>
-                      <MagnifyingText
-                        text={t(
-                          '“Vores ejer har **sat dig på prioritet** og fået dette arrangeret hurtigt til dig.”',
-                          '“Our owner **put you on priority** and had this arranged quickly for you.”',
-                        )}
-                        magnifyScale={1.08}
-                      />
-                    </motion.div>
-                  </OpticalLensCard>
-                </motion.div>
-              ) : null}
-
-              {activeScene.id === 'lead_to_booked' ? (
-                <motion.div
-                  key="stage-booked"
-                  initial={reduceMotion ? false : { opacity: 0, y: 16 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={reduceMotion ? undefined : { opacity: 0, y: -12, transition: EASE_EXIT }}
-                  transition={springFor(reduceMotion, SPRING)}
-                  className="w-full max-w-md"
-                >
-                  <OpticalLensCard
-                    style={GLASS_CARD_STYLE}
-                    className="rounded-2xl border border-[var(--line)] p-5"
-                  >
-                    <div className="space-y-3">
-                      {[
-                        { label: t('1. Ny kunde (Google / SMS)', '1. New Lead (Google / SMS)'), done: true },
-                        { label: t('2. Hurtigt detaljeret tilbud sendt', '2. Fast Detailed Quote Sent'), done: true },
-                        { label: t('3. Tid booket · Tirsdag kl. 09:00', '3. Booked · Tuesday 09:00'), done: true },
-                        { label: t('4. Opgave udført ✓', '4. Work Completed ✓'), done: true, accent: true },
-                      ].map((item, idx) => (
-                        <motion.div
-                          key={item.label}
-                          initial={reduceMotion ? false : { opacity: 0, x: -12 }}
-                          animate={{ opacity: 1, x: 0 }}
-                          transition={{ ...springFor(reduceMotion, SPRING), delay: idx * 0.18 }}
-                          className={`flex items-center justify-between rounded-xl border px-4 py-3 text-[12.5px] font-medium ${
-                            item.accent
-                              ? 'border-[var(--accent-line)] bg-[var(--accent-soft)] text-[var(--text)]'
-                              : 'border-[var(--border-subtle)] bg-[var(--surface-raised)]/80 text-[var(--text)]'
-                          }`}
-                        >
-                          <MagnifyingText text={item.label} magnifyScale={1.07} />
-                          {item.accent ? (
-                            <CalendarCheck size={15} className="text-[var(--accent-primary)]" />
-                          ) : (
-                            <Check size={14} className="text-[var(--accent-primary)]" />
-                          )}
-                        </motion.div>
-                      ))}
-                    </div>
-                  </OpticalLensCard>
-                </motion.div>
-              ) : null}
-
-              {activeScene.id === 'review_popup' ? (
-                <motion.div
-                  key="stage-review"
-                  initial={reduceMotion ? false : { opacity: 0, scale: 0.95, y: 16 }}
-                  animate={{ opacity: 1, scale: 1, y: 0 }}
-                  exit={reduceMotion ? undefined : { opacity: 0, y: -12, transition: EASE_EXIT }}
-                  transition={springFor(reduceMotion, SPRING)}
-                  className="w-full max-w-md space-y-3"
-                >
-                  <OpticalLensCard
-                    style={GLASS_CARD_STYLE}
-                    className="rounded-2xl border border-[var(--line)] p-5"
-                  >
-                    <div className="flex items-center gap-2 text-[11px] font-semibold text-[var(--accent-primary)]">
-                      <ShieldCheck size={13} />
-                      {t('Automatisk sendt efter udført opgave', 'Sent automatically when work finishes')}
-                    </div>
-                    <h4 className="mt-2 text-[15px] font-semibold text-[var(--text)]">
-                      <MagnifyingText
-                        text={t('Hvordan var arbejdet & kommunikationen?', 'How was the work & communication?')}
-                        magnifyScale={1.08}
-                      />
-                    </h4>
-                    <div className="mt-3 flex items-center gap-1.5 text-[var(--accent-primary)]">
-                      {[0, 1, 2, 3, 4].map((star) => (
-                        <motion.span
-                          key={star}
-                          initial={reduceMotion ? false : { scale: 0.5, opacity: 0 }}
-                          animate={{ scale: 1, opacity: 1 }}
-                          transition={{ ...springFor(reduceMotion, SPRING), delay: star * 0.09 }}
-                        >
-                          <Star size={20} className="fill-current" />
-                        </motion.span>
-                      ))}
-                    </div>
-                    <div className="mt-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)]/80 p-3 text-[12px] text-[var(--text-secondary)]">
-                      <MagnifyingText
-                        text={t(
-                          '“Super hurtigt svar, fair pris og virkelig flot arbejde fra start til slut!”',
-                          '“Super quick response, clear quote, and top-quality work from start to finish!”',
-                        )}
-                        magnifyScale={1.08}
-                      />
-                    </div>
-                    <motion.div
-                      animate={cursorClick && !reduceMotion ? { scale: 0.96 } : { scale: 1 }}
-                      transition={SPRING_SNAP}
-                      className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-[var(--accent-line)] bg-[var(--accent-soft)] px-3.5 py-2.5 text-[12px] font-semibold text-[var(--accent-primary)]"
-                    >
-                      <span className="inline-flex items-center gap-1.5">
-                        <Copy size={13} />
-                        {t('Tekst kopieret ✓ -> Åbner Google', 'Text copied ✓ -> Opening Google Reviews')}
-                      </span>
-                      <ExternalLink size={13} />
-                    </motion.div>
-                  </OpticalLensCard>
-                </motion.div>
-              ) : null}
-            </AnimatePresence>
-          </div>
+          {/* Right: Multi-Beat Glassy Animated Video Stage */}
+          <CustomerJourneyVideoStage
+            sceneId={activeScene.id}
+            sceneIndex={index}
+            totalScenes={scenes.length}
+            playing={playing}
+            tenantName={tenantName}
+            tenantSlug={tenantSlug}
+            isDanish={isDanish}
+          />
         </div>
       </motion.div>
     </motion.div>
