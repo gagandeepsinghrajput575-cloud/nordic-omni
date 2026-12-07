@@ -43,6 +43,7 @@ interface JourneyScene {
   headline: string;
   story: string;
   beats: SceneBeat[];
+  benefits: string[];
   highlight: string;
   beatDurationMs: number;
 }
@@ -74,246 +75,270 @@ export function CustomerJourneyTheater({
         shortLabel: t('1. Google 24/7', '1. Google 24/7'),
         act: t('Akt 1 · Google & Hjemmeside', 'Act 1 · Google & Website'),
         headline: t(
-          'Kunden ser at du har **åbent 24/7**',
-          'They spot **24/7 availability** right away',
+          'Kunden ser at du har **åbent dag og nat**',
+          'They see you are **open day and night**',
         ),
         story: t(
-          `En kunde finder ${tenantName} på Google eller din hjemmeside. I stedet for "Lukket til i morgen" ser de **døgnåben hjælp** — og kan trykke direkte.`,
-          `A customer finds ${tenantName} on your Website or Google Business Profile. Instead of "Closed until 8 AM", they see **live 24/7 availability** and tap right in.`,
+          `En person har brug for hjælp lige nu. De finder ${tenantName} på Google eller din hjemmeside, ser at I har åbent 24/7, og kan skrive eller ringe med ét tryk.`,
+          `Someone needs help right now. They find ${tenantName} on Google or your website, see you are open 24/7, and can text or call you in one tap.`,
         ),
         beats: [
           {
             step: '01',
             label: t(
-              'Finder dig på **Google Maps** eller din hjemmeside.',
-              'Finds you on **Google Search** or your website.',
+              'De søger på **Google** eller åbner din hjemmeside.',
+              'They search on **Google** or open your website.',
             ),
           },
           {
             step: '02',
             label: t(
-              'Ser **Åben 24/7** i stedet for en lukket telefonsvarer.',
-              'Sees **Open 24/7** instead of a closed voicemail box.',
+              'De ser **Åben 24/7** i stedet for "Lukket til i morgen".',
+              'They see **Open 24/7** instead of "Closed until tomorrow".',
             ),
           },
           {
             step: '03',
             label: t(
-              'Trykker **Ring nu** eller **Send SMS** på ét sekund.',
-              'Taps **Call Now** or **Message (SMS)** in one second.',
+              'De trykker **Send SMS** eller **Ring nu** med det samme.',
+              'They tap **Message (SMS)** or **Call Now** right away.',
             ),
           },
         ],
+        benefits: [
+          t('De møder aldrig en lukket dør — heller ikke kl. 21 om aftenen.', 'They never hit a "Sorry, we are closed" wall — even at 9 PM.'),
+          t('De føler sig hjulpet med det samme i stedet for at ringe til naboen.', 'They feel helped right away instead of calling your competitor.'),
+        ],
         highlight: t(
-          'Fra Google-søgning til **direkte besked** på 2 sekunder.',
-          'From Google search to **direct message** in 2 seconds.',
+          'Fra Google-søgning til **direkte kontakt** på 2 sekunder.',
+          'From Google search to **talking to you** in 2 seconds.',
         ),
-        beatDurationMs: 4200,
+        beatDurationMs: 5000,
       },
       {
         id: 'pickup',
         shortLabel: t('2. 0,8s Svar', '2. 0.8s Call'),
         act: t('Akt 2 · Mobilopkald & Svar', 'Act 2 · Mobile Call Pickup'),
         headline: t(
-          'Receptionisten tager den på **første ring**',
-          'Your AI receptionist picks up **immediately**',
+          'Telefonen tages på **første ring — nul ventetid**',
+          'Picked up on the **first ring — zero waiting**',
         ),
         story: t(
-          'Kunden trykker "Ring nu" på mobilen. Din AI svarer med det samme på **naturligt sprog** — roligt, varmt og menneskeligt.',
-          'They tap Call Now on their phone. Your AI receptionist picks up on the **first ring**, answering warmly in natural speech.',
+          'De trykker "Ring nu" på mobilen. Din venlige AI-hjælper svarer på under ét sekund og snakker præcis som et rigtigt menneske.',
+          'They tap Call Now on their phone. Your friendly helper picks up in under a second and talks just like a real person.',
         ),
         beats: [
           {
             step: '01',
             label: t(
-              'Forbundet på **0,8 sekunder** — nul ventemusik.',
-              'Connected in **0.8 seconds** — zero hold music.',
+              'Svarer på **0,8 sekunder** — ingen kedelig ventemusik.',
+              'Answers in **0.8 seconds** — no boring hold music.',
             ),
           },
           {
             step: '02',
             label: t(
-              'Svarer roligt på **priser, åbningstider og område**.',
-              'Answers **pricing, hours, and service area** naturally.',
+              'Forklarer **priser, tider og område** i et helt roligt sprog.',
+              'Explains **prices, hours, and area** in plain, friendly words.',
             ),
           },
           {
             step: '03',
             label: t(
-              'Kunden kan **afbryde midt i sætningen** som et menneske.',
-              'Handles **natural interruptions** just like a real person.',
+              'Hvis kunden **afbryder med et nyt spørgsmål**, lytter den straks.',
+              'If they **interrupt with a new question**, it listens right away.',
             ),
           },
         ],
+        benefits: [
+          t('Ingen ventetid og ingen telefonsvarer, som folk bare lægger på.', 'Zero hold time and no voicemail box that people hang up on.'),
+          t('Det føles varmt og menneskeligt — som at tale med din bedste medarbejder.', 'Feels warm and human — like talking to your best office helper.'),
+        ],
         highlight: t(
-          'Ingen ventetid, ingen telefonsvarer, **ingen mistet kunde**.',
-          'Zero hold music, zero voicemail, **zero lost callers**.',
+          'Hvert eneste opkald bliver **taget pænt og hurtigt**.',
+          'Every single caller gets **warm, instant help**.',
         ),
-        beatDurationMs: 4200,
+        beatDurationMs: 5000,
       },
       {
         id: 'sms_projects',
         shortLabel: t('3. SMS Projekter', '3. SMS Proof'),
         act: t('Akt 3 · SMS med tidligere projekter', 'Act 3 · Permission + Past Projects'),
         headline: t(
-          'Spørger høfligt om lov til at **sende eksempler**',
-          'Asks permission, then **texts past work**',
+          'Spørger pænt om lov og **sender ægte billeder på SMS**',
+          'Asks nicely, then **texts real photos of your work**',
         ),
         story: t(
-          'Under samtalen spørger AI’en høfligt om lov til at sende **billeder af tidligere projekter** direkte på SMS. Kunden siger ja.',
-          'Mid-call, your AI politely asks to share **photos of past projects** right on SMS. They say yes—and proof lands instantly.',
+          'Midt i snakken spørger AI’en høfligt: "Må jeg sende billeder af vores tidligere arbejde til din mobil?" Kunden siger ja og ser beviset med det samme.',
+          'Mid-call, your helper politely asks: "Can I text you photos of our past work?" The customer says yes and sees real proof right on their phone.',
         ),
         beats: [
           {
             step: '01',
             label: t(
-              'Spørger **høfligt om lov** før den sender noget.',
-              'Asks **polite permission** before texting anything.',
+              'Spørger **pænt om lov** først — aldrig påtrængende.',
+              'Asks **politely for permission** first — never pushy.',
             ),
           },
           {
             step: '02',
             label: t(
-              'Sender **ægte projektbilleder** og anmeldelser på SMS.',
-              'Delivers **real project photos** and ratings via SMS.',
+              'Sender **ægte billeder** af færdige opgaver direkte på SMS.',
+              'Texts **real photos** of finished jobs straight to their phone.',
             ),
           },
           {
             step: '03',
             label: t(
-              'Vedhæfter **garanti og tidsplan** i samme tråd.',
-              'Includes **warranty & timeline** in the same thread.',
+              'Lægger **garanti og anmeldelser** med i samme besked.',
+              'Includes **warranty and 5-star proof** in the same thread.',
             ),
           },
         ],
+        benefits: [
+          t('Kunden ser med egne øjne, at I laver flot arbejde.', 'Customers see with their own eyes that you do great work.'),
+          t('De stoler på dit firma, allerede inden I mødes.', 'They trust your brand before you even shake hands.'),
+        ],
         highlight: t(
-          'Bygger **tillid i sekundet** med ægte billeder på SMS.',
+          'Bygger **ægte tillid** på få sekunder direkte på deres mobil.',
           'Builds **instant trust** right inside their text messages.',
         ),
-        beatDurationMs: 4400,
+        beatDurationMs: 5000,
       },
       {
         id: 'quote_priority',
         shortLabel: t('4. VIP Tilbud', '4. VIP Quote'),
         act: t('Akt 4 · Hurtigt tilbud & VIP-prioritet', 'Act 4 · Fast Quote & Priority'),
         headline: t(
-          'Detaljeret tilbud + **ejeren sætter dem i prioritet**',
-          'Detailed fast quote + **owner priority**',
+          'Hurtigt klart tilbud + **ejeren sætter dem forrest i køen**',
+          'Clear fast quote + **owner puts them on priority**',
         ),
         story: t(
-          'Efter et par hurtige spørgsmål sender AI’en et **klart prisoverslag** — og fortæller at ejeren har sat dem som prioritet.',
-          'After quick follow-up questions, the customer gets a **transparent quote**—and hears your owner put them on priority.',
+          'Efter et par enkle spørgsmål får kunden en helt klar pris — og en personlig besked om, at ejeren har sat dem som prioritet.',
+          'After a couple of easy questions, they get a clear price breakdown — plus a personal note that the owner put them on priority.',
         ),
         beats: [
           {
             step: '01',
             label: t(
-              'Opdeler **materialer og arbejdstid** overskueligt.',
-              'Breaks down **materials & craftsmanship** cleanly.',
+              'Viser **materialer og arbejde** helt enkelt og overskueligt.',
+              'Shows **materials and labor** clearly with no confusing jargon.',
             ),
           },
           {
             step: '02',
             label: t(
-              'Viser **samlet pris inkl. moms** uden overraskelser.',
-              'Shows **VAT-inclusive total** with zero guesswork.',
+              'Viser **den fulde pris inkl. moms** — nul skjulte gebyrer.',
+              'Shows the **full price with VAT** — zero surprise fees.',
             ),
           },
           {
             step: '03',
             label: t(
-              'Giver en varm **VIP-besked fra ejeren**.',
-              'Adds a personal **owner priority note**.',
+              'Tilføjer en varm hilsen: **"Ejeren har sat dig på prioritet"**.',
+              'Adds a warm note: **"Our owner put you on priority"**.',
             ),
           },
         ],
+        benefits: [
+          t('De slipper for at vente i dagevis bare for at få en pris.', 'No waiting days just to find out what the job will cost.'),
+          t('De føler sig som en VIP-kunde — ikke bare et nummer i rækken.', 'They feel like a VIP — never just another number in line.'),
+        ],
         highlight: t(
-          'Personlig **VIP-følelse** + fuldt gennemskueligt tilbud.',
-          'Feels like **VIP personal service** with a transparent quote.',
+          'Fuld **gennemsigtighed i prisen** + en varm VIP-følelse.',
+          'Crystal-clear **honest pricing** + VIP personal care.',
         ),
-        beatDurationMs: 4400,
+        beatDurationMs: 5000,
       },
       {
         id: 'lead_to_booked',
         shortLabel: t('5. Booket', '5. Booked'),
         act: t('Akt 5 · Fra henvendelse til kalender', 'Act 5 · Lead Closed to Booked'),
         headline: t(
-          'Fra ny kunde til **booket tid & udført opgave**',
-          'From inquiry to **booked slot to work done**',
+          'Fra første besked til **booket tid & færdigt arbejde**',
+          'From first message to **booked visit to job done**',
         ),
         story: t(
-          'Kunden godkender, tiden **låses i kalenderen**, og sagen rykker automatisk fra Ny Kunde → Booket → Udført.',
-          'The customer locks in a visit time, the lead moves cleanly from **New → Quoted → Booked**, and your crew finishes on schedule.',
+          'Kunden vælger en tid der passer dem, aftalen låses i din kalender, og dit hold møder op og klarer opgaven til tiden.',
+          'The customer picks a time that works, it locks straight onto your calendar, and your team shows up and gets the job done.',
         ),
         beats: [
           {
             step: '01',
             label: t(
-              '**Ny kunde** gemmes automatisk med opkaldsnoter.',
-              '**New lead** saved automatically with call summary.',
+              '**Ny kunde** gemmes automatisk med alle detaljer.',
+              '**New lead** is saved automatically with every detail.',
             ),
           },
           {
             step: '02',
             label: t(
-              '**Tilbud godkendt** og tid låst i kalenderen.',
-              '**Quote accepted** and visit locked on your calendar.',
+              '**Tid booket** i kalenderen — ingen frem-og-tilbage opkald.',
+              '**Visit booked** on your calendar — no back-and-forth phone tag.',
             ),
           },
           {
             step: '03',
             label: t(
-              '**Opgave udført** — klar til næste skridt.',
-              '**Work completed** — ready for instant follow-up.',
+              '**Opgaven er udført** pænt og til tiden.',
+              '**Work is finished** cleanly and right on schedule.',
             ),
           },
         ],
+        benefits: [
+          t('Det tager sekunder at booke en tid i stedet for fem opkald.', 'Booking takes seconds instead of five missed phone calls.'),
+          t('Ingen glemte aftaler eller beskeder der bliver væk.', 'Zero forgotten promises or lost customer notes.'),
+        ],
         highlight: t(
-          'Ikke ét eneste opkald falder **mellem to stole**.',
-          'From first tap to finished job without a **single dropped ball**.',
+          'En **tryg og nem oplevelse** fra første klik til færdig opgave.',
+          'A **smooth, stress-free ride** from hello to finished work.',
         ),
-        beatDurationMs: 4200,
+        beatDurationMs: 5000,
       },
       {
         id: 'review_popup',
         shortLabel: t('6. 5★ Anmeldelse', '6. 5★ Review'),
         act: t('Akt 6 · Øjeblikkelig Google-anmeldelse', 'Act 6 · Instant Polite Review'),
         headline: t(
-          'Høflig popup der **kopierer & sender til Google**',
-          'Polite popup → **auto-copy → Google Reviews**',
+          'Venlig popup der **kopierer teksten & åbner Google**',
+          'Polite popup that **copies their words & opens Google**',
         ),
         story: t(
-          'Så snart opgaven er færdig, får kunden en venlig besked. De vælger stjerner, **teksten kopieres automatisk**, og Google åbner.',
-          'The moment the job is marked done, your app sends a polite check-in. They tap their rating, **words auto-copy**, and Google opens.',
+          'Lige når opgaven er færdig, får kunden en sød besked. De vælger stjerner, skriver én linje, og så kopieres den automatisk over i Google.',
+          'Right when the job finishes, your app sends a polite message. They pick their stars, write one short line, and it copies automatically into Google.',
         ),
         beats: [
           {
             step: '01',
             label: t(
-              'Sendes automatisk **lige når opgaven afsluttes**.',
-              'Sent automatically **right when the job finishes**.',
+              'Sendes automatisk **lige når arbejdet er færdigt**.',
+              'Sent automatically **right when the work is done**.',
             ),
           },
           {
             step: '02',
             label: t(
-              'Kunden skriver 1 sætning — **kopieres med ét tryk**.',
-              'Customer writes 1 line — **auto-copied in one tap**.',
+              'Kunden skriver 1 kort sætning — **kopieres automatisk**.',
+              'They write 1 short line — **copied automatically for them**.',
             ),
           },
           {
             step: '03',
             label: t(
-              '**Google-anmeldelser åbner** klar til indsæt.',
-              '**Google Reviews opens** ready to paste and post.',
+              '**Google-anmeldelser åbner**, så de bare trykker Indsæt.',
+              '**Google Reviews opens** so they just hit Paste and Post.',
             ),
           },
         ],
+        benefits: [
+          t('Det tager kun 10 sekunder for kunden — intet besvær.', 'Takes the customer only 10 seconds — zero hassle.'),
+          t('Dit firma får mange flere ægte 5-stjernede Google-anmeldelser.', 'Your brand collects more real 5-star Google reviews effortlessly.'),
+        ],
         highlight: t(
-          'Flere **5-stjernede Google-anmeldelser** helt uden besvær.',
-          'Effortless **5-star Google reviews** right while they are happiest.',
+          'Flere **5-stjernede anmeldelser** lige mens kunden er gladest.',
+          'More **5-star Google reviews** right while they are happiest.',
         ),
-        beatDurationMs: 4500,
+        beatDurationMs: 5000,
       },
     ],
     [tenantName, t],
@@ -323,6 +348,7 @@ export function CustomerJourneyTheater({
   const [activeBeat, setActiveBeat] = useState<0 | 1 | 2>(0);
   const [direction, setDirection] = useState<-1 | 1>(1);
   const [playing, setPlaying] = useState(true);
+  const [pausedByClick, setPausedByClick] = useState(false);
   const activeScene = scenes[index] ?? scenes[0];
 
   const jumpToScene = useCallback(
@@ -335,10 +361,23 @@ export function CustomerJourneyTheater({
         setDirection(targetBeat < activeBeat ? -1 : 1);
       }
       setActiveBeat(targetBeat);
-      if (pauseAutoPlay) setPlaying(false);
+      if (pauseAutoPlay) {
+        setPlaying(false);
+        setPausedByClick(true);
+      }
     },
     [index, activeBeat, scenes.length],
   );
+
+  // Auto-resume playing after 15 seconds when the user clicked a specific step/tab
+  useEffect(() => {
+    if (playing || !pausedByClick || reduceMotion) return;
+    const resumeTimer = window.setTimeout(() => {
+      setPlaying(true);
+      setPausedByClick(false);
+    }, 15000);
+    return () => window.clearTimeout(resumeTimer);
+  }, [playing, pausedByClick, index, activeBeat, reduceMotion]);
 
   // Comfortable reading pace: advance beat 0 -> 1 -> 2, then move to next act
   useEffect(() => {
@@ -570,8 +609,18 @@ export function CustomerJourneyTheater({
                   style={GLASS_SUBTLE_STYLE}
                   className="rounded-2xl border border-[var(--accent-line)] bg-[var(--accent-soft)] p-3.5"
                 >
-                  <div className="flex items-start gap-2.5 text-[13px] font-medium text-[var(--text)]">
-                    <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-[var(--accent-primary)]" aria-hidden />
+                  <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-[var(--accent-primary)]">
+                    {t('Hvorfor kunderne elsker det', 'Why customers love this')}
+                  </p>
+                  <ul className="space-y-1.5">
+                    {activeScene.benefits.map((benefit) => (
+                      <li key={benefit} className="flex items-start gap-2 text-[12.5px] leading-snug text-[var(--text)]">
+                        <CheckCircle2 size={14} className="mt-0.5 shrink-0 text-[var(--accent-primary)]" aria-hidden />
+                        <span>{benefit}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="mt-2.5 border-t border-[var(--accent-line)]/50 pt-2 text-[12.5px] font-semibold text-[var(--text)]">
                     <MagnifyingText text={activeScene.highlight} disableMagnify />
                   </div>
                 </div>
@@ -600,7 +649,10 @@ export function CustomerJourneyTheater({
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => setPlaying((p) => !p)}
+                    onClick={() => {
+                      setPausedByClick(false);
+                      setPlaying((p) => !p);
+                    }}
                     aria-label={playing ? t('Pause', 'Pause') : t('Fortsæt afspilning', 'Resume auto-play')}
                     title={playing ? t('Pause', 'Pause') : t('Fortsæt afspilning', 'Resume auto-play')}
                     className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)]/80 text-[var(--text)] transition-colors hover:border-[var(--accent-primary)] sm:h-9 sm:w-9"
