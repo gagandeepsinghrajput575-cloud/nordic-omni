@@ -20,6 +20,7 @@ export type MultimodalContentPart =
 let tokenCache: { token: string; expiresAt: number } | null = null;
 
 export function isLiveKitInferenceConfigured(): boolean {
+  if (process.env.INFERENCE_API_KEY?.trim()) return true;
   const url = env.NEXT_PUBLIC_LIVEKIT_URL.trim();
   const key = env.LIVEKIT_API_KEY.trim();
   const secret = env.LIVEKIT_API_SECRET.trim();
@@ -30,6 +31,8 @@ export function isLiveKitInferenceConfigured(): boolean {
 }
 
 export async function inferenceToken(): Promise<string> {
+  const customKey = process.env.INFERENCE_API_KEY?.trim();
+  if (customKey) return customKey;
   const now = Date.now();
   if (tokenCache && tokenCache.expiresAt - 60_000 > now) return tokenCache.token;
 

@@ -122,7 +122,8 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({ ok: true, message: clientMessage, replied: false, state });
   }
 
-  const copilot = await buildCopilotContext(session.userId, tenantId, 'da-DK');
+  const defaultCopilotLang = process.env.FORCE_TEST_LOCALE === 'en' ? 'en-US' : 'da-DK';
+  const copilot = await buildCopilotContext(session.userId, tenantId, defaultCopilotLang);
   if (!copilot) {
     // No grounded context means no grounded answer. Stay silent rather than
     // improvisie; the operator still sees the client's message.

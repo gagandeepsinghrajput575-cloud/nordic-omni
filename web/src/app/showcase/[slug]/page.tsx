@@ -36,7 +36,12 @@ export default async function ShowcasePage({ params }: ShowcasePageProps) {
   const [hours, knowledge] = await Promise.all([getHours(workspace.id), getKnowledge(workspace.id)]);
   const openState = getOpenState(hours, workspace.timezone);
   const activeKnowledge = knowledge.filter((item) => item.enabled).length;
-  const initialLanguage: Language = showcase.language === "en" ? "en" : "da";
+  const initialLanguage: Language =
+    process.env.FORCE_TEST_LOCALE === "en"
+      ? "en"
+      : showcase.language === "en"
+        ? "en"
+        : "da";
   const activeLocale = await getServerLocale(initialLanguage);
 
   if (!showcase.enabled) {
