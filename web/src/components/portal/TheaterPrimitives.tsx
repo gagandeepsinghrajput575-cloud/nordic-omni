@@ -60,17 +60,19 @@ export function MagnifyingText({
   text,
   className = '',
   magnifyScale = 1.12,
+  disableMagnify = false,
   highlightClassName = 'font-semibold text-[var(--text)] bg-[var(--accent-soft)] px-1.5 py-0.5 rounded-md border border-[var(--accent-line)]',
 }: {
   text: string;
   className?: string;
   magnifyScale?: number;
+  disableMagnify?: boolean;
   highlightClassName?: string;
 }) {
   const reduceMotion = Boolean(useReducedMotion());
   const segments = parseEmphasisSegments(text);
 
-  if (reduceMotion) {
+  if (reduceMotion || disableMagnify) {
     return (
       <span className={className}>
         {segments.map((seg, idx) =>
@@ -140,11 +142,13 @@ export function KineticHeadline({
   className = '',
   as = 'h2',
   magnifyScale = 1.1,
+  disableMagnify = false,
 }: {
   text: string;
   className?: string;
   as?: 'h2' | 'h3' | 'h4';
   magnifyScale?: number;
+  disableMagnify?: boolean;
 }) {
   const reduceMotion = Boolean(useReducedMotion());
   const segments = parseEmphasisSegments(text);
@@ -199,10 +203,14 @@ export function KineticHeadline({
                       transition: springFor(false, SPRING_SOFT),
                     },
                   }}
-                  whileHover={{
-                    scale: magnifyScale,
-                    y: -2,
-                  }}
+                  whileHover={
+                    disableMagnify
+                      ? undefined
+                      : {
+                          scale: magnifyScale,
+                          y: -2,
+                        }
+                  }
                   transition={SPRING_SNAP}
                   className={`inline-block origin-bottom cursor-default will-change-transform ${
                     seg.highlighted ? 'text-[var(--accent-primary)]' : ''

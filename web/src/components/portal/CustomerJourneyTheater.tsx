@@ -24,7 +24,6 @@ import {
   GLASS_SURFACE_STYLE,
   KineticHeadline,
   MagnifyingText,
-  OpticalLensCard,
 } from '@/components/portal/TheaterPrimitives';
 import {
   CustomerJourneyVideoStage,
@@ -426,14 +425,6 @@ export function CustomerJourneyTheater({
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => setPlaying((p) => !p)}
-              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-raised)]/80 px-3 text-[11.5px] font-medium text-[var(--text)] transition-colors hover:border-[var(--accent-primary)]"
-            >
-              {playing ? <Pause size={12} /> : <Play size={12} />}
-              {playing ? t('Pause', 'Pause') : t('Fortsæt afspilning', 'Resume auto-play')}
-            </button>
-            <button
-              type="button"
               onClick={onSwitchToOwner}
               className="hidden h-8 items-center rounded-full border border-[var(--border-subtle)] bg-[var(--surface-raised)]/80 px-3 text-[11.5px] font-medium text-[var(--text-muted)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--text)] sm:inline-flex"
             >
@@ -499,11 +490,12 @@ export function CustomerJourneyTheater({
                 <KineticHeadline
                   text={activeScene.headline}
                   as="h2"
+                  disableMagnify
                   className="display text-[24px] font-semibold leading-[1.15] tracking-[-0.025em] text-[var(--text)] sm:text-[28px]"
                 />
 
                 <p className="text-[14px] leading-relaxed text-[var(--text-secondary)]">
-                  <MagnifyingText text={activeScene.story} magnifyScale={1.12} />
+                  <MagnifyingText text={activeScene.story} disableMagnify />
                 </p>
 
                 {/* Clickable numbered step-by-step micro-beats */}
@@ -535,7 +527,7 @@ export function CustomerJourneyTheater({
                           onClick={() => jumpToScene(index, beatIdx as 0 | 1 | 2, true)}
                           className="w-full text-left"
                         >
-                          <OpticalLensCard
+                          <div
                             style={GLASS_SUBTLE_STYLE}
                             className={`rounded-xl border px-3.5 py-2.5 transition-all ${
                               isBeatActive
@@ -554,25 +546,25 @@ export function CustomerJourneyTheater({
                                 {beatItem.step}
                               </span>
                               <span className="text-[12.5px] leading-snug text-[var(--text-secondary)]">
-                                <MagnifyingText text={beatItem.label} magnifyScale={1.11} />
+                                <MagnifyingText text={beatItem.label} disableMagnify />
                               </span>
                             </div>
-                          </OpticalLensCard>
+                          </div>
                         </button>
                       </motion.li>
                     );
                   })}
                 </motion.ol>
 
-                <OpticalLensCard
+                <div
                   style={GLASS_SUBTLE_STYLE}
                   className="rounded-2xl border border-[var(--accent-line)] bg-[var(--accent-soft)] p-3.5"
                 >
                   <div className="flex items-start gap-2.5 text-[13px] font-medium text-[var(--text)]">
                     <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-[var(--accent-primary)]" aria-hidden />
-                    <MagnifyingText text={activeScene.highlight} magnifyScale={1.1} />
+                    <MagnifyingText text={activeScene.highlight} disableMagnify />
                   </div>
-                </OpticalLensCard>
+                </div>
               </motion.div>
             </AnimatePresence>
 
@@ -596,6 +588,15 @@ export function CustomerJourneyTheater({
                 </div>
 
                 <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPlaying((p) => !p)}
+                    aria-label={playing ? t('Pause', 'Pause') : t('Fortsæt afspilning', 'Resume auto-play')}
+                    title={playing ? t('Pause', 'Pause') : t('Fortsæt afspilning', 'Resume auto-play')}
+                    className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)]/80 text-[var(--text)] transition-colors hover:border-[var(--accent-primary)]"
+                  >
+                    {playing ? <Pause size={14} /> : <Play size={14} />}
+                  </button>
                   <button
                     type="button"
                     disabled={index === 0 && activeBeat === 0}
