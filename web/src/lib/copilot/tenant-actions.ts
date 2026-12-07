@@ -4,6 +4,8 @@ import { withUser } from '@/lib/db/client';
 import { insertBooking } from '@/lib/db/calendar';
 import { updateContact } from '@/lib/db/mutations';
 import { signMediaUploadToken } from '@/lib/media/tokens';
+import { signReviewToken } from '@/lib/review/tokens';
+import { getCompletedServiceJobForReviewRecord } from '@/lib/db/trusted-records';
 import { dispatchWebhookEvent } from '@/lib/webhooks';
 import { inferenceJson, isLiveKitInferenceConfigured } from '@/lib/ai/inference';
 import { isLiveWebSearchConfigured, runLiveWebResearch } from '@/lib/ai/web-research';
@@ -1218,12 +1220,12 @@ export async function tryHandleTenantCopilotAction(input: {
     };
   }
 
-  // 1. Move a lead in the pipeline: e.g. "flyt Mikkel til qualified" / "move Lars to booked"
+  // 1. Move a lead in the pipeline: e.g. "flyt @Mikkel til qualified" / "move Lars to booked"
   const moveMatch = text.match(
     /^(?:flyt|rykk?e?|sæt|move|set)\s+(.+?)\s+(?:til|to|into)\s+(.+)$/i,
   );
   if (moveMatch) {
-    const rawTargetName = moveMatch[1].replace(/^(?:kunde|lead|caller)\s+/i, '').trim();
+    const rawTargetName = moveMatch[1].replace(/^(?:kunde|lead|caller)\s+/i, '').replace(/^@/, '').trim();
     const stageInfo = detectTargetStage(moveMatch[2]);
     if (stageInfo && rawTargetName.length >= 2) {
       const matches = await withUser(input.userId, (tx) => tx<Array<{ id: string; full_name: string | null }>>`
@@ -1606,6 +1608,82 @@ export async function tryHandleTenantCopilotAction(input: {
             'Done — **Auto-Review Mode is now OFF**. You can still send a review invitation manually from any customer page anytime.',
           ),
       attachments: [],
+    };
+  }
+
+  // 3b-1b. Tagged customer polite review link ("send review link to @Name", "send anmeldelseslink")
+  if (
+    input.contactId &&
+    /\b(send|lav|opret|give|del)\b.*\b(review\s*link|anmeldelseslink|google\s*review|anmeldelse)\b/i.test(text)
+  ) {
+    const reviewCheck = await getCompletedServiceJobForReviewRecord(input.tenantId, input.contactId);
+    if (!reviewCheck.contactExists) {
+      return {
+        handled: true,
+        intent: 'pipeline_move',
+        replyBody: t('Jeg kunne ikke finde denne kunde i arbejdsrummet.', 'I could not find that customer in this workspace.'),
+        attachments: [],
+      };
+    }
+    if (reviewCheck.optedOut) {
+      return {
+        handled: true,
+        intent: 'pipeline_move',
+        replyBody: t(
+          'Kunden har frameldt anmeldelsesbeskeder, så jeg har ikke oprettet et link.',
+          'This customer has opted out of review invitations, so no link was created.',
+        ),
+        attachments: [
+          {
+            type: 'lead',
+            id: input.contactId,
+            name: t('Åbn kundekort', 'Open customer profile'),
+            description: t('Se kontaktindstillinger', 'View contact preferences'),
+            url: `/portal/leads/${input.contactId}`,
+          },
+        ],
+      };
+    }
+    if (!reviewCheck.job) {
+      return {
+        handled: true,
+        intent: 'pipeline_move',
+        replyBody: t(
+          'Et anmeldelseslink kan sendes, så snart opgaven er markeret som afsluttet på kundekortet. Åbn kundekortet her for at markere opgaven som udført.',
+          'A review link is ready as soon as the job is marked completed on the customer profile. Open their profile below to mark the work done.',
+        ),
+        attachments: [
+          {
+            type: 'lead',
+            id: input.contactId,
+            name: t('Markér opgave som udført', 'Mark work completed'),
+            description: t('Åbn kundekort', 'Open customer profile'),
+            url: `/portal/leads/${input.contactId}`,
+          },
+        ],
+      };
+    }
+
+    const token = signReviewToken(input.tenantId, input.contactId, 30 * 24 * 3600, {
+      jobId: reviewCheck.job.id,
+    });
+    const reviewPath = `/review/${token}`;
+    return {
+      handled: true,
+      intent: 'auto_review_toggled',
+      replyBody: t(
+        `Klart — her er det høflige anmeldelseslink klar til kunden:\n\n"Hej! Tak fordi vi måtte hjælpe dig. Var arbejdet og kommunikationen som forventet? Hvis du har 20 sekunder, må du meget gerne dele en ærlig anmeldelse her — teksten kopieres automatisk til Google:"`,
+        `Done — here is the polite review link ready to share:\n\n"Hi! Thank you for choosing us. Was the work and communication on point? If you have 20 seconds, we'd truly appreciate an honest review here — your text auto-copies straight to Google:"`,
+      ),
+      attachments: [
+        {
+          type: 'lead',
+          id: input.contactId,
+          name: t('Åbn høfligt anmeldelseslink', 'Open polite review popup'),
+          description: t('Klar til kunden (kopierer automatisk til Google)', 'Ready for customer (auto-copies to Google)'),
+          url: reviewPath,
+        },
+      ],
     };
   }
 

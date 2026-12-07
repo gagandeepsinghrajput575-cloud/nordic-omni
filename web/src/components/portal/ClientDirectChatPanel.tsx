@@ -150,6 +150,50 @@ export function ClientDirectChatPanel({
   const [offlineQueue, setOfflineQueue] = useState<string[]>([]);
   const endRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const [mentionIndex, setMentionIndex] = useState(0);
+
+  const mentionMatch = draft.match(/(?:^|\s)@([^\s@]*)$/);
+  const mentionQuery = mentionMatch ? mentionMatch[1].toLowerCase() : null;
+  const mentionMatches =
+    mentionQuery !== null && pipelineCustomers.length > 0
+      ? pipelineCustomers
+          .filter((c) => {
+            const name = (c.full_name ?? '').toLowerCase();
+            const stage = (c.pipeline_stage ?? '').toLowerCase();
+            return !mentionQuery || name.includes(mentionQuery) || stage.includes(mentionQuery);
+          })
+          .slice(0, 6)
+      : [];
+
+  const formatStageLabel = useCallback(
+    (stage: string) => {
+      const labels: Record<string, [string, string]> = {
+        new_lead: ['Ny henvendelse', 'New lead'],
+        contacted: ['Kontaktet', 'Contacted'],
+        qualified: ['Kvalificeret', 'Qualified'],
+        booked: ['Booket', 'Booked'],
+        dire_escalated: ['Akut', 'Escalated'],
+        closed_won: ['Vundet', 'Won'],
+        closed_lost: ['Afsluttet', 'Closed'],
+      };
+      const pair = labels[stage];
+      return pair ? t(pair[0], pair[1]) : stage;
+    },
+    [t],
+  );
+
+  const applyMention = useCallback(
+    (customer: PipelineCustomerOption) => {
+      const displayName = (customer.full_name || t('Kunde', 'Customer')).trim();
+      setDraft((curr) => curr.replace(/(^|\s)@([^\s@]*)$/, `$1@${displayName} `));
+      setSelectedContactId(customer.id);
+      setSelectedContactName(customer.full_name || displayName);
+      setMentionIndex(0);
+      window.requestAnimationFrame(() => textareaRef.current?.focus());
+    },
+    [t],
+  );
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -194,7 +238,23 @@ export function ClientDirectChatPanel({
       setDraft('');
 
       try {
-        const contactId = selectedContactId;
+        let resolvedContactId = selectedContactId;
+        if (!resolvedContactId && pipelineCustomers.length > 0) {
+          const atMatch = body.match(/@([A-Za-zÀ-ÖØ-öø-ÿ0-9._ -]{2,40})/);
+          if (atMatch) {
+            const needle = atMatch[1].trim().toLowerCase();
+            const found = pipelineCustomers.find((c) => {
+              const name = (c.full_name ?? '').toLowerCase();
+              return name && (needle.startsWith(name) || name.includes(needle));
+            });
+            if (found) {
+              resolvedContactId = found.id;
+              setSelectedContactId(found.id);
+              setSelectedContactName(found.full_name);
+            }
+          }
+        }
+        const contactId = resolvedContactId;
         const response = await fetch('/api/portal/chat', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -636,8 +696,68 @@ export function ClientDirectChatPanel({
         </p>
       ) : null}
 
-      {/* Bottom dock: tactile chips + composer */}
-      <div className="border-t border-[var(--border-subtle)] bg-[var(--surface-raised)]/40 p-3">
+      {/* Bottom dock: tagged customer actions, tactile chips, @mention picker & composer */}
+      <div className="relative border-t border-[var(--border-subtle)] bg-[var(--surface-raised)]/40 p-3">
+        {selectedContactId ? (
+          <div className="mb-2 flex flex-wrap items-center gap-1.5 rounded-xl border border-[var(--accent-line)] bg-[var(--accent-soft)] px-2.5 py-1.5">
+            <span className="text-[11px] font-semibold text-[var(--accent-primary)]">
+              @{selectedContactName || t('Kunde', 'Customer')}
+            </span>
+            <button
+              type="button"
+              disabled={pending || uploading}
+              onClick={() =>
+                void sendMessageText(
+                  t(
+                    `Flyt ${selectedContactName || 'kunden'} til booket`,
+                    `Move ${selectedContactName || 'customer'} to booked`,
+                  ),
+                )
+              }
+              className="rounded-full border border-[var(--border-subtle)] bg-[var(--panel)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--text)] transition-colors hover:border-[var(--accent-primary)] disabled:opacity-50"
+            >
+              {t('Flyt til Booket', 'Move to Booked')}
+            </button>
+            <button
+              type="button"
+              disabled={pending || uploading}
+              onClick={() =>
+                void sendMessageText(
+                  t(
+                    `Send anmeldelseslink til ${selectedContactName || 'kunden'}`,
+                    `Send review link to ${selectedContactName || 'customer'}`,
+                  ),
+                )
+              }
+              className="rounded-full border border-[var(--border-subtle)] bg-[var(--panel)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--text)] transition-colors hover:border-[var(--accent-primary)] disabled:opacity-50"
+            >
+              {t('Send anmeldelseslink', 'Send review link')}
+            </button>
+            <button
+              type="button"
+              disabled={pending || uploading}
+              onClick={() => {
+                setDraft(
+                  t(
+                    `Lav tilbud til ${selectedContactName || 'kunden'}: `,
+                    `Build quote for ${selectedContactName || 'customer'}: `,
+                  ),
+                );
+                textareaRef.current?.focus();
+              }}
+              className="rounded-full border border-[var(--border-subtle)] bg-[var(--panel)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--text)] transition-colors hover:border-[var(--accent-primary)] disabled:opacity-50"
+            >
+              {t('Lav tilbud', 'Build quote')}
+            </button>
+            <Link
+              href={`/portal/leads/${selectedContactId}`}
+              className="ml-auto text-[11px] font-medium text-[var(--accent-primary)] hover:underline"
+            >
+              {t('Åbn profil →', 'Open profile →')}
+            </Link>
+          </div>
+        ) : null}
+
         <div className="mb-2.5 flex flex-wrap gap-1.5">
           <motion.button
             type="button"
@@ -702,6 +822,47 @@ export function ClientDirectChatPanel({
           onChange={(event) => void handleFileUpload(event.target.files)}
         />
 
+        {mentionMatches.length > 0 ? (
+          <div
+            role="listbox"
+            aria-label={t('Tag en kunde fra pipeline', 'Tag a pipeline customer')}
+            className="mb-2 overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--panel)]/95 shadow-xl backdrop-blur-md"
+          >
+            <div className="border-b border-[var(--border-subtle)] px-3 py-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+              {t('Tag kunde fra pipeline (@)', 'Tag customer from pipeline (@)')}
+            </div>
+            <div className="max-h-48 overflow-y-auto py-1">
+              {mentionMatches.map((customer, idx) => {
+                const active = idx === mentionIndex % mentionMatches.length;
+                return (
+                  <button
+                    key={customer.id}
+                    type="button"
+                    role="option"
+                    aria-selected={active}
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      applyMention(customer);
+                    }}
+                    className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-[12.5px] transition-colors ${
+                      active
+                        ? 'bg-[var(--accent-soft)] text-[var(--text)]'
+                        : 'text-[var(--text-secondary)] hover:bg-[var(--surface-raised)]'
+                    }`}
+                  >
+                    <span className="truncate font-medium text-[var(--text)]">
+                      @{customer.full_name || t('Unavngivet kunde', 'Unnamed customer')}
+                    </span>
+                    <span className="shrink-0 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-raised)] px-2 py-0.5 text-[10.5px] text-[var(--text-muted)]">
+                      {formatStageLabel(customer.pipeline_stage)}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
+
         <div className="flex items-end gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--panel)] p-1.5 transition-[border-color,box-shadow] focus-within:border-[var(--accent-primary)] focus-within:shadow-[0_0_0_3px_var(--focus-ring)]">
           <motion.button
             type="button"
@@ -719,20 +880,42 @@ export function ClientDirectChatPanel({
             )}
           </motion.button>
           <textarea
+            ref={textareaRef}
             value={draft}
-            onChange={(event) => setDraft(event.target.value)}
+            onChange={(event) => {
+              setDraft(event.target.value);
+              setMentionIndex(0);
+            }}
             rows={1}
             placeholder={
               selectedContactId
                 ? t(
-                    `Skriv til AI om ${selectedContactName || 'kunden'}…`,
-                    `Message AI about ${selectedContactName || 'customer'}…`,
+                    `Skriv til AI om ${selectedContactName || 'kunden'} (eller @ for at skifte)…`,
+                    `Message AI about ${selectedContactName || 'customer'} (or type @ to switch)…`,
                   )
-                : t('Skriv til din assistent eller opdater priser…', 'Ask your assistant or update prices…')
+                : t('Skriv @navn for at tagge en kunde, eller spørg din AI…', 'Type @name to tag a pipeline customer, or ask your AI…')
             }
             aria-label={t('Din besked', 'Your message')}
             className="max-h-32 min-h-[40px] flex-1 resize-none overflow-hidden bg-transparent px-1.5 py-2 text-[13px] text-[var(--text)] outline-none"
             onKeyDown={(event) => {
+              if (mentionMatches.length > 0) {
+                if (event.key === 'ArrowDown') {
+                  event.preventDefault();
+                  setMentionIndex((i) => (i + 1) % mentionMatches.length);
+                  return;
+                }
+                if (event.key === 'ArrowUp') {
+                  event.preventDefault();
+                  setMentionIndex((i) => (i - 1 + mentionMatches.length) % mentionMatches.length);
+                  return;
+                }
+                if (event.key === 'Enter' || event.key === 'Tab') {
+                  event.preventDefault();
+                  const chosen = mentionMatches[mentionIndex % mentionMatches.length];
+                  if (chosen) applyMention(chosen);
+                  return;
+                }
+              }
               if (event.key === 'Enter' && !event.shiftKey) {
                 event.preventDefault();
                 void send();
