@@ -18,6 +18,7 @@ export function OwnerAssistantPreview({ slug, language, onboarding = false, save
   const question = receptionistQuestions[answers.length]?.[language === 'da' ? 0 : 1];
   const [turns, setTurns] = useState<Turn[]>([]);
   const [draft, setDraft] = useState<string[]>([]);
+  const [options, setOptions] = useState<string[]>([]);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -69,9 +70,8 @@ export function OwnerAssistantPreview({ slug, language, onboarding = false, save
     }
   }
 
-  async function send(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const message = text.trim();
+  async function sendMessage(value: string) {
+    const message = value.trim();
     if (!message || busy || listening) return;
     if (onboarding) {
       setAnswers([...answers, message.slice(0, 400)]);
@@ -90,9 +90,10 @@ export function OwnerAssistantPreview({ slug, language, onboarding = false, save
         body: JSON.stringify({ slug, language, turns: nextTurns.slice(-15), draft }),
       });
       if (!response.ok) throw new Error('Preview request failed');
-      const result: { reply: string; draft: string[] } = await response.json();
+      const result: { reply: string; draft: string[]; options: string[] } = await response.json();
       setTurns([...nextTurns, { role: 'assistant', text: result.reply }]);
       if (result.draft.length > 0) setDraft(result.draft);
+      setOptions(result.options);
     } catch {
       setTurns(turns);
       setText(message);
@@ -100,6 +101,11 @@ export function OwnerAssistantPreview({ slug, language, onboarding = false, save
     } finally {
       setBusy(false);
     }
+  }
+
+  function send(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void sendMessage(text);
   }
 
   async function confirmSetup() {
@@ -176,6 +182,16 @@ export function OwnerAssistantPreview({ slug, language, onboarding = false, save
           ))}
           {busy && <p className="text-sm text-[var(--text-secondary)]">{t('Assistenten svarer…', 'The assistant is replying…')}</p>}
         </div>}
+        {!onboarding && options.length > 0 && (
+          <div role="group" aria-label={t('Forslag til svar', 'Suggested replies')} className="flex flex-wrap gap-2">
+            {options.map((option) => (
+              <button key={option} type="button" className={`${buttonClass('secondary')} min-h-11 max-w-full whitespace-normal text-left`}
+                disabled={busy || listening || Boolean(text.trim())} onClick={() => void sendMessage(option)}>
+                {option}
+              </button>
+            ))}
+          </div>
+        )}
         {draft.length > 0 && (
           <section aria-label={t('Udkast til opsætning', 'Setup draft')} className="rounded-xl border border-[var(--line)] p-3 text-sm">
             <h2 className="font-medium">{t('Udkast til opsætning', 'Setup draft')}</h2>

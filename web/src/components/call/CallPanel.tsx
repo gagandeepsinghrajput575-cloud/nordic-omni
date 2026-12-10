@@ -14,17 +14,17 @@ import { Spinner } from '@/components/ui/SubmitButton';
 type Stage = 'idle' | 'requesting' | 'connecting' | 'waiting_for_agent' | 'live' | 'ended' | 'error';
 const AGENT_TIMEOUT_MS = 30_000;
 
-interface CallPanelProps {
-  receptionistOnboarding?: boolean;
-  tenantId: string;
+type CallPanelProps = {
   tenantSlug: string;
-  contactId: string;
   contactName: string;
   isDanish: boolean;
-}
+} & (
+  | { prospectAnswers: string[]; tenantId?: never; contactId?: never; receptionistOnboarding?: never }
+  | { prospectAnswers?: never; tenantId: string; contactId: string; receptionistOnboarding?: boolean }
+);
 
 /** Compact, real LiveKit call control. It never simulates a connected agent. */
-export function CallPanel({ receptionistOnboarding, tenantId, tenantSlug, contactId, contactName, isDanish }: CallPanelProps) {
+export function CallPanel({ receptionistOnboarding, prospectAnswers, tenantId, tenantSlug, contactId, contactName, isDanish }: CallPanelProps) {
   const [showSetup, setShowSetup] = useState(false);
   const [stage, setStage] = useState<Stage>('idle');
   const [error, setError] = useState<string | null>(null);
@@ -75,7 +75,11 @@ export function CallPanel({ receptionistOnboarding, tenantId, tenantSlug, contac
     let agentAudioResolved = false;
 
     try {
-      const response = await fetch('/api/livekit/token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tenantId, contactId, role: 'customer', ...(answers ? { receptionistSetup: answers } : {}) }) });
+      const url = prospectAnswers ? '/api/showcases/receptionist-test' : '/api/livekit/token';
+      const payload = prospectAnswers
+        ? { slug: tenantSlug, language: isDanish ? 'da' : 'en', answers: prospectAnswers }
+        : { tenantId, contactId, role: 'customer', ...(answers ? { receptionistSetup: answers } : {}) };
+      const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.token || !data.serverUrl) throw new Error(data.error ?? t('Kunne ikke starte opkaldet.', 'Could not start the call.'));
       attemptIdRef.current = data.attemptId ?? null;

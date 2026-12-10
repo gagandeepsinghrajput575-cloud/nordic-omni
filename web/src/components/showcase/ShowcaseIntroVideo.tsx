@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ArrowRight, Play, Video, X } from "lucide-react";
@@ -12,9 +13,10 @@ interface ShowcaseIntroVideoProps {
   subtitles?: string;
   language: "da" | "en";
   companyName: string;
+  continueHref?: string;
 }
 
-export function ShowcaseIntroVideo({ enabled, initiallyOpen = enabled, src, poster, subtitles, language, companyName }: ShowcaseIntroVideoProps) {
+export function ShowcaseIntroVideo({ enabled, initiallyOpen = enabled, src, poster, subtitles, language, companyName, continueHref }: ShowcaseIntroVideoProps) {
   const reduceMotion = Boolean(useReducedMotion());
   const videoRef = useRef<HTMLVideoElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -80,7 +82,7 @@ export function ShowcaseIntroVideo({ enabled, initiallyOpen = enabled, src, post
             onKeyDown={(event) => {
               if (event.key === "Escape") close();
               if (event.key === "Tab") {
-                const focusable = event.currentTarget.querySelectorAll<HTMLElement>('button, video[controls]');
+                const focusable = event.currentTarget.querySelectorAll<HTMLElement>('button, a[href], video[controls]');
                 const first = focusable[0];
                 const last = focusable[focusable.length - 1];
                 if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
@@ -141,9 +143,15 @@ export function ShowcaseIntroVideo({ enabled, initiallyOpen = enabled, src, post
               </div>
               <div className="showcase-video-footer">
                 {hasVideo ? <span>{isDanish ? "Videoen kan lukkes når som helst" : "Close the video whenever you’re ready"}</span> : null}
-                <button type="button" className="showcase-video-skip" onClick={close}>
-                  {isDanish ? "Fortsæt til demoen" : "Continue to demo"}<ArrowRight size={14} aria-hidden="true" />
-                </button>
+                {continueHref ? (
+                  <Link href={continueHref} className="showcase-video-skip" onClick={() => { openedFromGuide.current = false; close(); }}>
+                    {isDanish ? "Fortsæt til demoen" : "Continue to demo"}<ArrowRight size={14} aria-hidden="true" />
+                  </Link>
+                ) : (
+                  <button type="button" className="showcase-video-skip" onClick={close}>
+                    {isDanish ? "Fortsæt til demoen" : "Continue to demo"}<ArrowRight size={14} aria-hidden="true" />
+                  </button>
+                )}
               </div>
             </motion.section>
           </motion.div>

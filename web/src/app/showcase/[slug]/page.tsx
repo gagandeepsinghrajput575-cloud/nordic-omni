@@ -5,6 +5,8 @@ import { notFound, redirect } from 'next/navigation';
 import { PortalGuide } from '@/components/portal/PortalGuide';
 import { PortalOverview } from '@/components/portal/PortalOverview';
 import { AppShell } from '@/components/shell/AppShell';
+import { ProspectEstimateCard } from '@/components/showcase/ProspectEstimateCard';
+import { ProspectReceptionistPreview } from '@/components/showcase/ProspectReceptionistPreview';
 import { OwnerAssistantPreview } from '@/components/showcase/OwnerAssistantPreview';
 import { ShowcaseIntroVideo } from '@/components/showcase/ShowcaseIntroVideo';
 import { getShowcaseBySlug } from '@/lib/data';
@@ -86,7 +88,9 @@ export default async function ShowcasePage({ params, searchParams }: ShowcasePag
         ) : view === 'assistant' ? (
           <div className="mx-auto max-w-2xl space-y-5">
             <PageHeader title={t('Din AI-assistent', 'Your AI Assistant')} />
+            <ProspectReceptionistPreview slug={workspace.slug} language={locale} />
             <OwnerAssistantPreview slug={workspace.slug} language={locale} />
+            <ProspectEstimateCard language={locale} />
           </div>
         ) : (
           <PortalOverview tenant={{ id: workspace.id, name: workspace.name, slug: workspace.slug }} locale={locale}
@@ -95,7 +99,7 @@ export default async function ShowcasePage({ params, searchParams }: ShowcasePag
             recent={contacts} all={contacts} escalations={escalations} />
         )}
       </AppShell>
-      <ShowcaseIntroVideo enabled companyName={workspace.name} language={locale}
+      <ShowcaseIntroVideo enabled initiallyOpen={view !== 'assistant'} continueHref={chatHref} companyName={workspace.name} language={locale}
         src={asset(process.env.NEXT_PUBLIC_SHOWCASE_VIDEO_URL)}
         poster={asset(process.env.NEXT_PUBLIC_SHOWCASE_VIDEO_POSTER_URL)}
         subtitles={asset(process.env.NEXT_PUBLIC_SHOWCASE_VIDEO_SUBTITLES_URL)} />
