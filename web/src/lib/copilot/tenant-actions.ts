@@ -1,3 +1,4 @@
+import { receptionistKnowledgeTitles } from '@/lib/receptionist-onboarding';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { withUser } from '@/lib/db/client';
@@ -1477,11 +1478,20 @@ export async function tryHandleTenantCopilotAction(input: {
   }
 
   const docEditMatch = text.match(
-    /^(?:opdater\s+dokument|tilføj\s+dokument|gem\s+dokument|update\s+document|save\s+document|edit\s+document)\s+([^:]+):\s*(.+)$/i,
+    /^(?:opdater\s+dokument|tilføj\s+dokument|gem\s+dokument|update\s+document|save\s+document|edit\s+document)\s+([^:]+):\s*([\s\S]+)$/i,
   );
   if (docEditMatch) {
     const title = docEditMatch[1].trim().slice(0, 140);
-    const content = docEditMatch[2].trim().slice(0, 8000);
+    const content = docEditMatch[2].trim();
+    if (receptionistKnowledgeTitles.some((savedTitle) => savedTitle.toLowerCase() === title.toLowerCase()) &&
+        (!content || content.length > 400)) {
+      return {
+        handled: true,
+        intent: 'document_edit',
+        replyBody: t('Skriv dit nye svar på højst 400 tegn.', 'Enter the new answer in 400 characters or fewer.'),
+        attachments: [],
+      };
+    }
     const saved = await withUser(input.userId, async (tx) => {
       const existing = await tx<Array<{ id: string }>>`
         select id
@@ -1493,14 +1503,14 @@ export async function tryHandleTenantCopilotAction(input: {
       if (existing.length > 0) {
         await tx`
           update public.knowledge_items
-             set content = ${content}, updated_at = now()
+             set content = ${content.slice(0, 8000)}, updated_at = now()
            where id = ${existing[0].id} and tenant_id = ${input.tenantId}
         `;
         return { id: existing[0].id, updated: true };
       }
       const inserted = await tx<Array<{ id: string }>>`
         insert into public.knowledge_items (tenant_id, title, content, category, priority)
-        values (${input.tenantId}, ${title}, ${content}, 'workspace_doc', 5)
+        values (${input.tenantId}, ${title}, ${content.slice(0, 8000)}, 'workspace_doc', 5)
         returning id
       `;
       return { id: inserted[0]?.id ?? 'doc', updated: false };

@@ -1,5 +1,22 @@
 # Project Agent Rules
 
+## Skill Discovery Before Work
+
+Before starting a task, check the available skills and the relevant project-local and user-global skill directories listed in `CHATGPT_HANDOFF.md`. Read and apply the skills that fit the task, including their referenced resources when needed. Prefer the most specific relevant skill; do not apply unrelated skills merely because they are installed. Follow higher-priority instructions and the user's explicit requests when they conflict with a skill.
+
+## Project Context and Skill Routing
+
+Start with `CHATGPT_HANDOFF.md` and `READMEFIRST.md` for project context. Verify branch state, runtime behavior, and test results against the current checkout. The attached handoff is retained as a [historical snapshot](docs/chatgpt-handoff-snapshot.md).
+
+| Work | Read before starting |
+|---|---|
+| Any UI change | [Design Inspiration](skills/design-inspiration/SKILL.md). Write the pre-code brief before editing UI code. |
+| Audit or polish an existing interface | Design Inspiration for the visual direction, then [Unslop](skills/unslop/SKILL.md) for the audit and polish. Match the depth of the pass to the requested scope. |
+| Create or revise a rendered product video | [Animator](skills/animator/SKILL.md) for deterministic rendering and QA. Also read [Motion Video Director](skills/motion-video-director/SKILL.md) when planning shots or story beats. |
+| Personalized prospect demo flow | Read [Personalized SaaS Demo](.claude/skills/personalized-saas-demo/SKILL.md) alongside the skill that covers the requested change. |
+
+Preserve active work. Require explicit user authorization for commits, resets, cleans, discarding working-tree changes, and production or remote database mutations. For Animator experiments, record baselines and revisions without Git commit or reset unless authorized. Scope Animator's media restrictions to rendered video work. Keep Unslop's direction review within the approval requirements of the current request.
+
 ## Mandatory UI-First Design Inspiration Rule
 
 ⚬ **STOP Before Writing UI Code**: Whenever the user requests ANY UI change (new page, redesign, component tweak, dashboard, modal, hero, landing page, styling, typography, animation, or visual polish), STOP before writing JSX/TSX/CSS and consult `design-inspiration` in depth as your primary design authority.

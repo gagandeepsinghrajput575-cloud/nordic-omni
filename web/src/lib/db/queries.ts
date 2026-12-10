@@ -774,3 +774,37 @@ export async function getTenantOverview(userId: string, tenantId: string): Promi
     return rows[0] as unknown as TenantOverview;
   });
 }
+
+export interface ShowcasePricingReviewSummary {
+  id: string;
+  tenant_id: string;
+  workspace_slug: string;
+  company_name: string;
+  prospect_name: string | null;
+  preferred_channel: 'sms' | 'call' | 'email';
+  contact_value: string;
+  preferred_time_window: string | null;
+  proposed_price_dkk: number;
+  negotiated: boolean;
+  summary: string;
+  status: 'pending_review' | 'approved' | 'invoiced' | 'declined';
+  created_at: string;
+}
+
+export async function listShowcasePricingReviews(
+  userId: string,
+  limit = 20,
+): Promise<ShowcasePricingReviewSummary[]> {
+  return withUser(userId, async (tx) => {
+    const rows = await tx`
+      select id, tenant_id, workspace_slug, company_name, prospect_name,
+             preferred_channel, contact_value, preferred_time_window,
+             proposed_price_dkk, negotiated, summary, status, created_at
+        from public.showcase_pricing_reviews
+       order by created_at desc
+       limit ${limit}
+    `;
+    return rows as unknown as ShowcasePricingReviewSummary[];
+  });
+}
+

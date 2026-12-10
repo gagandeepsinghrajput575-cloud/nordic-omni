@@ -1,12 +1,14 @@
+import { revalidatePath } from 'next/cache';
+import { withUser } from '@/lib/db/client';
 import type { Metadata } from 'next';
-import Link from 'next/link';
-import { ArrowLeft, Eye, Phone, PhoneOff, Settings } from 'lucide-react';
+import { ArrowLeft, Eye, Phone, PhoneOff } from 'lucide-react';
 import { redirect } from 'next/navigation';
 import { requireUser } from '@/lib/auth/guard';
 import { resolvePortalTenant } from '@/lib/auth/portal-context';
 import { getTenantFacts } from '@/lib/db/queries';
 import { AppShell, type NavItem } from '@/components/shell/AppShell';
 import { PwaInstallPrompt } from '@/components/portal/PwaInstallPrompt';
+import { ShowcaseIntroVideo } from '@/components/showcase/ShowcaseIntroVideo';
 import { PortalGuide } from '@/components/portal/PortalGuide';
 import { Badge } from '@/components/ui/core';
 import { getServerLocale } from '@/lib/i18n/server';
@@ -37,12 +39,31 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
+async function setPreviewReceptionist(expectedTenantId: string, enabled: boolean) {
+  'use server';
+  const session = await requireUser();
+  const { tenantId, isAgencyPreview } = await resolvePortalTenant(session);
+  if (!session.isAgency || !isAgencyPreview || tenantId !== expectedTenantId) return;
+  await withUser(session.userId, async (tx) => {
+    await tx`
+      update tenants
+      set reception_mode = ${enabled ? 'voice_ai' : 'human_forward'}, updated_at = now()
+      where id = ${tenantId} and workspace_type = 'demo'
+    `;
+  });
+  revalidatePath('/portal', 'layout');
+  revalidatePath(`/agency/clients/${tenantId}`);
+}
+
 export default async function ClientLayout({ children }: { children: React.ReactNode }) {
   const session = await requireUser();
   const { tenantId, isAgencyPreview } = await resolvePortalTenant(session);
   const tenant = await getTenantFacts(session.userId, tenantId);
   if (!tenant) redirect(isAgencyPreview ? '/agency' : '/no-access');
 
+  const showIntroVideo = isAgencyPreview && tenant.workspace_type === 'demo';
+  const receptionistOn = tenant.reception_mode !== 'human_forward';
+  const videoAsset = (value?: string) => (value ?? '').replaceAll('{slug}', encodeURIComponent(tenant.slug));
   const tenantDefault = tenant.default_language === 'da-DK' ? 'da' : 'en';
   const locale = await getServerLocale(tenantDefault);
   const dict = getDictionary(locale);
@@ -52,11 +73,11 @@ export default async function ClientLayout({ children }: { children: React.React
   const showLeads = isFeatureEnabled(tenant, 'leads_crm');
   const showChatbot = isFeatureEnabled(tenant, 'chatbot');
 
-  // Keep daily navigation focused on the 3 core screens; manual edits live behind the subtle Settings gear.
   const allNav: Array<NavItem & { featureKey?: FeatureKey }> = [
     { href: '/portal', label: isDanish ? 'I dag' : 'Today', icon: 'dashboard', exact: true },
     { href: '/portal/leads', label: isDanish ? 'Kunder & Pipeline' : 'Leads & Pipeline', icon: 'users', featureKey: 'leads_crm' },
     { href: '/portal/chat', label: isDanish ? 'AI Assistent' : 'AI Assistant', icon: 'messages', featureKey: 'chatbot' },
+    { href: '/portal/settings', label: isDanish ? 'Indstillinger' : 'Settings', icon: 'settings', featureKey: 'settings' },
   ];
   const nav: NavItem[] = filterClientNavigation(allNav, tenant);
 
@@ -81,6 +102,12 @@ export default async function ClientLayout({ children }: { children: React.React
   return (
     <>
       <link rel="manifest" href={`/c/${encodeURIComponent(tenant.slug)}/manifest.webmanifest`} />
+      {showIntroVideo ? (
+        <ShowcaseIntroVideo enabled initiallyOpen={false} companyName={tenant.name} language={locale}
+          src={videoAsset(process.env.NEXT_PUBLIC_SHOWCASE_VIDEO_URL)}
+          poster={videoAsset(process.env.NEXT_PUBLIC_SHOWCASE_VIDEO_POSTER_URL)}
+          subtitles={videoAsset(process.env.NEXT_PUBLIC_SHOWCASE_VIDEO_SUBTITLES_URL)} />
+      ) : null}
       <AppShell
         nav={nav}
         whiteLabel
@@ -99,21 +126,30 @@ export default async function ClientLayout({ children }: { children: React.React
               showLeads={showLeads}
               showChatbot={showChatbot}
               showSettings={showSettings}
+              showIntroVideo={showIntroVideo}
             />
             <PwaInstallPrompt appName={tenant.name} isDanish={isDanish} />
-            <Badge tone="success" dot>
-              {isDanish ? 'AI-receptionist aktiv' : 'AI Receptionist Live'}
-            </Badge>
-            {showSettings ? (
-              <Link
-                href="/portal/settings"
-                title={isDanish ? 'Manuelle indstillinger & priser' : 'Manual settings & pricing'}
-                aria-label={isDanish ? 'Manuelle indstillinger & priser' : 'Manual settings & pricing'}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-transparent text-[var(--muted)] transition-colors hover:border-[var(--line)] hover:bg-[var(--bg-raised)] hover:text-[var(--text)]"
-              >
-                <Settings size={15} strokeWidth={1.7} aria-hidden />
-              </Link>
-            ) : null}
+            {showIntroVideo ? (
+              <form action={setPreviewReceptionist.bind(null, tenant.id, !receptionistOn)}>
+                <button
+                  type="submit"
+                  role="switch"
+                  aria-label={isDanish ? 'AI-receptionist' : 'AI receptionist'}
+                  aria-checked={receptionistOn}
+                  className="inline-flex min-h-11 items-center gap-2 whitespace-nowrap rounded-full border border-[var(--line)] bg-[var(--surface-raised)] px-3 text-xs font-semibold text-[var(--text)] hover:border-[var(--accent-primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)]"
+                >
+                  <span>{isDanish ? 'AI-opkald' : 'AI callers'}</span>
+                  <span aria-hidden className={`relative h-5 w-9 rounded-full border ${receptionistOn ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)]' : 'border-[var(--border-control)] bg-[var(--bg-raised)]'}`}>
+                    <span className={`absolute start-0.5 top-0.5 h-3.5 w-3.5 rounded-full motion-safe:transition-transform ${receptionistOn ? 'translate-x-4 bg-[var(--accent-contrast)]' : 'bg-[var(--muted)]'}`} />
+                  </span>
+                  <span>{receptionistOn ? (isDanish ? 'Til' : 'On') : (isDanish ? 'Fra' : 'Off')}</span>
+                </button>
+              </form>
+            ) : (
+              <Badge tone={receptionistOn ? 'success' : 'neutral'} dot>
+                {isDanish ? (receptionistOn ? 'AI-receptionist aktiv' : 'AI-receptionist fra') : (receptionistOn ? 'AI Receptionist Live' : 'AI Receptionist Off')}
+              </Badge>
+            )}
           </div>
         }
         footer={
@@ -128,16 +164,6 @@ export default async function ClientLayout({ children }: { children: React.React
                 {tenant.flynumber_did || dict.shell.browserCallsOnly}
               </span>
             </div>
-            {showSettings ? (
-              <Link
-                href="/portal/settings"
-                title={isDanish ? 'Manuelle indstillinger & priser' : 'Manual settings & pricing'}
-                aria-label={isDanish ? 'Manuelle indstillinger & priser' : 'Manual settings & pricing'}
-                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[var(--muted)] transition-colors hover:bg-[var(--bg-raised)] hover:text-[var(--text)]"
-              >
-                <Settings size={14} strokeWidth={1.7} aria-hidden />
-              </Link>
-            ) : null}
           </div>
         }
       >

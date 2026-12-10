@@ -23,7 +23,9 @@ def livekit_http_url(value: str) -> str:
     return value.replace("wss://", "https://").replace("ws://", "http://").rstrip("/")
 
 
-async def forward_sip_call(room_name: str, participant_identity: str, owner_phone: str) -> tuple[bool, str]:
+async def forward_sip_call(
+    room_name: str, participant_identity: str, owner_phone: str, *, ringing_timeout_seconds: int | None = None
+) -> tuple[bool, str]:
     """Transfer an existing PSTN participant; never claim success for a mere dial attempt.
 
     LiveKit resolves the destination through the project's configured SIP outbound
@@ -49,6 +51,7 @@ async def forward_sip_call(room_name: str, participant_identity: str, owner_phon
                     participant_identity=participant_identity,
                     transfer_to=f"tel:{destination}",
                     play_dialtone=True,
+                    ringing_timeout={"seconds": ringing_timeout_seconds} if ringing_timeout_seconds else None,
                 ),
                 timeout=45,
             )

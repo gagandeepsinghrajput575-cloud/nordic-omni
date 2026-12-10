@@ -1,3 +1,4 @@
+import { receptionistQuestions } from '@/lib/receptionist-onboarding';
 import { randomUUID } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { AccessToken } from 'livekit-server-sdk';
@@ -23,6 +24,7 @@ const BodySchema = z.object({
   participantName: z.string().min(1).max(200).optional(),
   role: z.enum(['customer', 'owner_consult', 'owner_merged']).default('customer'),
   contactId: z.string().uuid().optional(),
+  receptionistSetup: z.array(z.string().trim().min(1).max(400)).length(receptionistQuestions.length).optional(),
 });
 const limiter = new FixedWindowRateLimiter(10, 60_000);
 
@@ -42,8 +44,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Too many call attempts. Try again shortly.' }, { status: 429 });
   }
 
-  const tenantRows = await adminSql`select slug, status, reception_mode from tenants where id = ${tenantId} limit 1`;
-  const tenant = tenantRows[0] as { slug?: string; status?: string; reception_mode?: string } | undefined;
+  const tenantRows = await adminSql`select slug, status, reception_mode, workspace_type from tenants where id = ${tenantId} limit 1`;
+  const tenant = tenantRows[0] as { slug?: string; status?: string; reception_mode?: string; workspace_type?: string } | undefined;
   if (tenant?.reception_mode === 'human_forward' && requestedRole === 'customer') {
     return NextResponse.json({ error: 'This workspace forwards phone calls to its team. Call the assigned phone number instead.' }, { status: 409 });
   }
@@ -77,6 +79,15 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  const setup = parsed.data.receptionistSetup;
+  if (setup && (!session || tenant.workspace_type !== 'demo' || access.role !== 'customer')) {
+    return NextResponse.json({ error: 'Setup is available for signed-in demo calls only' }, { status: 403 });
+  }
+  const testSetup = setup?.map((answer, index) => ({
+    topic: receptionistQuestions[index][1],
+    answer,
+  }));
+
   const attemptId = randomUUID();
   const subjectId = access.role === 'customer' ? access.contactId! : session!.userId;
   const roomName = buildRoomName(tenant.slug, subjectId, attemptId);
@@ -104,7 +115,7 @@ export async function POST(req: NextRequest) {
   });
   at.addGrant({ roomJoin: true, room: roomName, canPublish: true, canSubscribe: true, canPublishData: false });
   at.roomConfig = new RoomConfiguration({
-    agents: [new RoomAgentDispatch({ agentName: LIVEKIT_AGENT_NAME })],
+    agents: [new RoomAgentDispatch({ agentName: LIVEKIT_AGENT_NAME, ...(testSetup ? { metadata: JSON.stringify({ receptionist_setup: testSetup }) } : {}) })],
     metadata: JSON.stringify({ tenant_id: tenantId, call_id: attemptId }),
   });
 

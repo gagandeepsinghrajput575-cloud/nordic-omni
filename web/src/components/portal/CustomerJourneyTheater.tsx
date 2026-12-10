@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import {
   ArrowLeft,
   ArrowRight,
@@ -14,7 +14,6 @@ import {
   X,
 } from 'lucide-react';
 import {
-  EASE_EXIT,
   SPRING,
   SPRING_SOFT,
   springFor,
@@ -54,6 +53,7 @@ export interface CustomerJourneyTheaterProps {
   isDanish: boolean;
   onClose: () => void;
   onTryLiveDemo: () => void;
+  demoActionLabel?: string;
   onSwitchToOwner: () => void;
 }
 
@@ -63,6 +63,7 @@ export function CustomerJourneyTheater({
   isDanish,
   onClose,
   onTryLiveDemo,
+  demoActionLabel,
   onSwitchToOwner,
 }: CustomerJourneyTheaterProps) {
   const reduceMotion = Boolean(useReducedMotion());
@@ -520,12 +521,10 @@ export function CustomerJourneyTheater({
         <div className="grid flex-1 grid-cols-1 overflow-y-auto overscroll-contain lg:grid-cols-[1fr_1.15fr]">
           {/* Left: Clean Headline, 3 Clickable Steps & 1 Clear Customer Benefit */}
           <div className="order-2 flex flex-col justify-between border-t border-[var(--border-subtle)] p-4 sm:p-6 lg:order-1 lg:border-r lg:border-t-0 lg:p-8">
-            <AnimatePresence mode="wait">
               <motion.div
                 key={activeScene.id}
                 initial={reduceMotion ? false : { opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={reduceMotion ? undefined : { opacity: 0, y: -8, transition: EASE_EXIT }}
                 transition={springFor(reduceMotion, SPRING_SOFT)}
                 className="space-y-4"
               >
@@ -613,7 +612,6 @@ export function CustomerJourneyTheater({
                   </div>
                 </div>
               </motion.div>
-            </AnimatePresence>
 
             {/* Scene Navigation & Actions */}
             <div className="mt-6 space-y-4 pt-4">
@@ -688,14 +686,14 @@ export function CustomerJourneyTheater({
                   className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)]/80 px-3.5 text-[12px] font-medium text-[var(--text)] transition-colors hover:border-[var(--accent-primary)]"
                 >
                   <ExternalLink size={13} className="text-[var(--accent-primary)]" />
-                  {t(`Prøv rigtig AI-demo for ${tenantSlug}`, 'Try real live AI voice room')}
+                  {demoActionLabel ?? t(`Prøv rigtig AI-demo for ${tenantSlug}`, 'Try real live AI voice room')}
                 </button>
               </div>
             </div>
           </div>
 
           {/* Right: Multi-Beat Glassy Animated Video Stage */}
-          <div className="order-1 lg:order-2">
+          <div className="order-1 min-w-0 overflow-hidden lg:order-2">
             <CustomerJourneyVideoStage
               sceneId={activeScene.id}
               sceneIndex={index}

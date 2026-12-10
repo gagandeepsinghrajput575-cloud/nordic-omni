@@ -161,6 +161,10 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
               </dl>
             </div>
             <div className="mt-5 flex flex-wrap gap-2 border-t border-[var(--line)] pt-4">
+              <Link href={`/portal/chat?contactId=${contact.id}`} className={buttonClass('primary', 'sm', 'min-h-11')}>
+                <MessageSquare size={15} aria-hidden />
+                {t('Chat med AI', 'Chat with AI')}
+              </Link>
               {contact.phone_number ? (
                 <a href={`tel:${contact.phone_number}`} className={buttonClass('secondary', 'sm')}>
                   <Phone size={13} />
@@ -181,9 +185,6 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
                 initialMessages={widgetMessages}
                 initialState={widgetChatState}
               />
-              <Link href={`/portal/chat?contactId=${contact.id}`} className={buttonClass('primary', 'sm')}>
-                {t('Byg tilbud', 'Build quote')}
-              </Link>
               <AskReviewButton
                 customerName={contact.full_name ?? ''}
                 businessName={tenant.name}

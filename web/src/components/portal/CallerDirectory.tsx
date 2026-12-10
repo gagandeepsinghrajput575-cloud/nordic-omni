@@ -25,11 +25,11 @@ import { moveCallerStageAction } from '@/app/(client)/portal/leads/actions';
 import { Badge, Card, StagePill } from '@/components/ui/core';
 import { Avatar, EmptyState, ScoreBar } from '@/components/ui/feedback';
 import { buttonClass, Input, Select } from '@/components/ui/form';
-import { SPRING_DRAWER, SPRING_SOFT, springFor } from '@/lib/motion/springs';
+import { SPRING, SPRING_DRAWER, springFor } from '@/lib/motion/springs';
 
 const dkk = (value: number) => value.toLocaleString('da-DK', { maximumFractionDigits: 0 });
 
-export function CallerDirectory({ contacts, isDanish }: { contacts: ContactRow[]; isDanish: boolean }) {
+export function CallerDirectory({ contacts, isDanish, previewHref }: { contacts: ContactRow[]; isDanish: boolean; previewHref?: string }) {
   const id = useId();
   const reduceMotion = useReducedMotion();
   const t = (da: string, en: string) => (isDanish ? da : en);
@@ -95,6 +95,7 @@ export function CallerDirectory({ contacts, isDanish }: { contacts: ContactRow[]
     setItems((prev) =>
       prev.map((c) => (c.id === contactId ? { ...c, pipeline_stage: nextStage } : c)),
     );
+    if (previewHref) return;
     startTransition(async () => {
       const res = await moveCallerStageAction(contactId, nextStage);
       if (!res.ok) {
@@ -117,7 +118,7 @@ export function CallerDirectory({ contacts, isDanish }: { contacts: ContactRow[]
             'Create your first caller to start tracking conversations and follow-ups.',
           )}
           action={
-            <Link href="/portal/leads/new" className={buttonClass('primary')}>
+            <Link href={previewHref ?? "/portal/leads/new"} className={buttonClass('primary')}>
               <Plus size={15} />
               {t('Opret kunde', 'Create caller')}
             </Link>
@@ -215,7 +216,7 @@ export function CallerDirectory({ contacts, isDanish }: { contacts: ContactRow[]
             }
           />
         ) : viewMode === 'kanban' ? (
-          <div className="overflow-x-auto p-4">
+          <motion.div layoutScroll={!reduceMotion} className="overflow-x-auto p-4">
             <div className="grid min-w-[1320px] grid-cols-7 gap-3" aria-busy={isPending}>
               {STAGES.map(([stageKey, daLabel, enLabel]) => {
                 const colItems = filtered.filter((c) => c.pipeline_stage === stageKey);
@@ -265,8 +266,9 @@ export function CallerDirectory({ contacts, isDanish }: { contacts: ContactRow[]
                           return (
                             <motion.article
                               key={contact.id}
-                              layout={!reduceMotion}
-                              transition={springFor(reduceMotion, SPRING_SOFT)}
+                              layout={reduceMotion ? false : 'position'}
+                              layoutId={reduceMotion ? undefined : `${id}-lead-${contact.id}`}
+                              transition={springFor(reduceMotion, SPRING)}
                               draggable
                               onDragStart={(e) => {
                                 setDraggedId(contact.id);
@@ -350,7 +352,7 @@ export function CallerDirectory({ contacts, isDanish }: { contacts: ContactRow[]
                 );
               })}
             </div>
-          </div>
+          </motion.div>
         ) : (
           <div className="w-full max-w-full overflow-x-hidden sm:overflow-x-auto">
             <table className="data-table w-full max-w-full" aria-describedby={`${id}-count`}>
@@ -527,7 +529,7 @@ export function CallerDirectory({ contacts, isDanish }: { contacts: ContactRow[]
                     </a>
                   ) : null}
                   <Link
-                    href={`/portal/chat?contactId=${selectedContact.id}`}
+                    href={previewHref ?? `/portal/chat?contactId=${selectedContact.id}`}
                     className={`flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface-raised)] px-3 text-[13px] font-medium text-[var(--text)] transition-colors hover:border-[var(--accent-primary)] ${
                       selectedContact.phone_number ? '' : 'col-span-2'
                     }`}
@@ -619,7 +621,7 @@ export function CallerDirectory({ contacts, isDanish }: { contacts: ContactRow[]
                   {t('Luk', 'Close')}
                 </button>
                 <Link
-                  href={`/portal/leads/${selectedContact.id}`}
+                  href={previewHref ?? `/portal/leads/${selectedContact.id}`}
                   className={buttonClass('primary', 'sm')}
                 >
                   <span>{t('Åbn fuld sag & tilbud', 'Open full case & offers')}</span>

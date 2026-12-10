@@ -66,7 +66,7 @@ export default function NeutralReviewPage({
   const [result, setResult] = useState<NeutralSubmitResult | null>(null);
   const [optingOut, setOptingOut] = useState(false);
   const [optedOutDone, setOptedOutDone] = useState(false);
-  const [copiedForGoogle, setCopiedForGoogle] = useState(false);
+  const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
 
   useEffect(() => {
     async function fetchInfo() {
@@ -107,20 +107,7 @@ export default function NeutralReviewPage({
       const data = (await res.json()) as NeutralSubmitResult;
       if (!res.ok) throw new Error((data as unknown as { error?: string }).error || 'Fejl ved indsendelse');
 
-      if (feedback.trim()) {
-        try {
-          await navigator.clipboard.writeText(feedback.trim());
-          setCopiedForGoogle(true);
-        } catch {
-          setCopiedForGoogle(false);
-        }
-      }
-
       setResult(data);
-
-      if (data.googleUrl) {
-        window.open(data.googleUrl, '_blank', 'noopener,noreferrer');
-      }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Kunne ikke indsende anmeldelse');
     } finally {
@@ -196,12 +183,10 @@ export default function NeutralReviewPage({
           <CheckCircle2 className="w-14 h-14 text-emerald-400 mx-auto" />
           <div>
             <h1 className="text-2xl font-bold mb-2">
-              {result.googleUrl ? 'Tak! Sender dig videre til Google…' : 'Tak for din ærlige anmeldelse'}
+              Tak for din tilbagemelding
             </h1>
             <p className="text-slate-300 text-sm leading-relaxed">
-              {result.googleUrl && copiedForGoogle
-                ? 'Din tekst er allerede kopieret! På Google skal du bare vælge stjerner og trykke Indsæt.'
-                : result.message}
+              {result.message}
             </p>
           </div>
 
@@ -221,54 +206,42 @@ export default function NeutralReviewPage({
               </p>
               {feedback.trim() ? (
                 <div className="space-y-3">
-                  <div className="rounded-xl bg-slate-950 border border-slate-800 p-3 text-left text-xs text-slate-300 line-clamp-3">
-                    {feedback.trim()}
-                  </div>
+                  <textarea
+                    aria-label="Din anmeldelsestekst"
+                    readOnly
+                    value={feedback}
+                    className="w-full rounded-xl border border-slate-800 bg-slate-950 p-3 text-sm text-slate-200"
+                  />
                   <button
                     type="button"
                     onClick={async () => {
                       try {
-                        await navigator.clipboard.writeText(feedback.trim());
-                        setCopiedForGoogle(true);
+                        await navigator.clipboard.writeText(feedback);
+                        setCopyStatus('copied');
                       } catch {
-                        setCopiedForGoogle(false);
-                      }
-                      if (result.googleUrl) {
-                        window.open(result.googleUrl, '_blank', 'noopener,noreferrer');
+                        setCopyStatus('failed');
                       }
                     }}
-                    className="inline-flex items-center justify-center gap-2 w-full min-h-[48px] py-3.5 px-4 rounded-xl bg-slate-100 hover:bg-white text-slate-950 font-medium text-sm transition-all"
+                    className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-slate-700 px-4 text-sm font-medium text-slate-100 hover:bg-slate-800"
                   >
-                    {copiedForGoogle ? (
-                      <>
-                        <Check className="w-4 h-4 text-emerald-700 shrink-0" />
-                        <span>Tekst kopieret — åbn Google igen</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-4 h-4 shrink-0" />
-                        <span>Kopiér din tekst &amp; åbn Google Anmeldelser</span>
-                      </>
-                    )}
-                    <ExternalLink className="w-4 h-4 shrink-0" />
+                    {copyStatus === 'copied' ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />}
+                    Kopiér din tekst
                   </button>
-                  <p className="text-xs text-slate-400 leading-relaxed">
-                    {copiedForGoogle
-                      ? 'Din tekst er kopieret! Vælg blot stjerner på Google, tryk i tekstfeltet og vælg Indsæt.'
-                      : '1. Klik på knappen — din tekst kopieres automatisk. 2. På Google skal du blot trykke Indsæt i tekstfeltet.'}
+                  <p role="status" className="text-xs text-slate-400">
+                    {copyStatus === 'copied' && 'Teksten er kopieret. Du kan indsætte den på Google.'}
+                    {copyStatus === 'failed' && 'Kunne ikke kopiere. Markér teksten ovenfor og kopiér den manuelt.'}
                   </p>
                 </div>
-              ) : (
-                <a
-                  href={result.googleUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center gap-2 w-full min-h-[48px] py-3.5 px-4 rounded-xl bg-slate-100 hover:bg-white text-slate-950 font-medium text-sm transition-all"
-                >
-                  <span>Gå til Google Anmeldelser (valgfrit)</span>
-                  <ExternalLink className="w-4 h-4" />
-                </a>
-              )}
+              ) : null}
+              <a
+                href={result.googleUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-slate-100 px-4 text-sm font-medium text-slate-950 hover:bg-white"
+              >
+                Åbn Google Anmeldelser
+                <ExternalLink size={16} aria-hidden />
+              </a>
             </div>
           ) : (
             <p className="text-xs text-slate-400 pt-2">

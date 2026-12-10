@@ -254,7 +254,7 @@ export async function getAgencyTenantRecord(): Promise<Record<string, unknown> |
 export async function getTenantBySlugRecord(slug: string): Promise<Record<string, unknown> | null> {
   const rows = await adminSql`
     select t.id, t.name, t.slug, t.owner_name, t.owner_phone, t.owner_email,
-           t.default_language::text as default_language, t.status,
+           t.default_language::text as default_language, t.status, t.workspace_type,
            cfg.greeting_script, cfg.voice_id
     from tenants t
     left join tenant_agent_config cfg on cfg.tenant_id = t.id
@@ -2810,3 +2810,76 @@ export async function resolvePublicVisitorContactRecord(input: {
     preferredChannel: channelPreference,
   };
 }
+
+export interface ShowcasePricingReviewInput {
+  tenantId: string;
+  workspaceSlug: string;
+  companyName: string;
+  prospectName?: string | null;
+  preferredChannel: 'sms' | 'call' | 'email';
+  contactValue: string;
+  preferredTimeWindow?: string | null;
+  proposedPriceDkk: number;
+  negotiated: boolean;
+  modules: string[];
+  summary: string;
+  dossier: Record<string, unknown>;
+}
+
+/**
+ * Persists a 1-glance Gagan pricing-approval dossier from the public demo
+ * Owner Setup Assistant. Enforces the 7,500 DKK hard floor before write.
+ */
+export async function recordShowcasePricingReview(
+  input: ShowcasePricingReviewInput,
+): Promise<{ id: string; createdAt: string; proposedPriceDkk: number }> {
+  if (!UUID_RE.test(input.tenantId)) {
+    throw new Error('Invalid tenantId');
+  }
+  const price = Math.round(input.proposedPriceDkk);
+  if (!Number.isFinite(price) || price < 7500) {
+    throw new Error('Proposed price cannot be below the 7,500 DKK monthly floor');
+  }
+
+  const [row] = await adminSql`
+    insert into public.showcase_pricing_reviews (
+      tenant_id,
+      workspace_slug,
+      company_name,
+      prospect_name,
+      preferred_channel,
+      contact_value,
+      preferred_time_window,
+      proposed_price_dkk,
+      negotiated,
+      modules_json,
+      summary,
+      dossier_json
+    ) values (
+      ${input.tenantId}::uuid,
+      ${input.workspaceSlug.slice(0, 120)},
+      ${input.companyName.slice(0, 180)},
+      ${input.prospectName ? input.prospectName.slice(0, 120) : null},
+      ${input.preferredChannel},
+      ${input.contactValue.slice(0, 180)},
+      ${input.preferredTimeWindow ? input.preferredTimeWindow.slice(0, 120) : null},
+      ${price},
+      ${Boolean(input.negotiated)},
+      ${jsonb(input.modules as postgres.JSONValue)}::jsonb,
+      ${input.summary.slice(0, 1200)},
+      ${jsonb(input.dossier as postgres.JSONValue)}::jsonb
+    )
+    returning id, created_at, proposed_price_dkk
+  `;
+
+  if (!row?.id) {
+    throw new Error('Failed to store pricing review dossier');
+  }
+
+  return {
+    id: String(row.id),
+    createdAt: new Date(row.created_at as string | Date).toISOString(),
+    proposedPriceDkk: Number(row.proposed_price_dkk),
+  };
+}
+

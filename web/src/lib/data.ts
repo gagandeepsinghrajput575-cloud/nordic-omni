@@ -32,9 +32,9 @@ function mapTenantToWorkspace(row: Record<string, unknown>): Workspace {
     id: String(row.id),
     slug: String(row.slug),
     name: String(row.name),
-    kind: 'client',
+    kind: String(row.workspace_type ?? 'demo'),
     industry: 'Byggeri & Håndværk',
-    city: 'København',
+    city: '',
     timezone: 'Europe/Copenhagen',
     defaultLanguage: normalizeLocale(String(row.default_language ?? ''), 'da'),
     agentName: 'Freja',
@@ -84,12 +84,12 @@ export async function getShowcaseBySlug(slug: string): Promise<{ showcase: Showc
     slug: workspace.slug,
     title: `${workspace.name} · AI Receptionist Showcase`,
     subtitle: `Live interactive voice receptionist demonstration for ${workspace.name}. Speak directly in Danish or English.`,
-    partnerName: 'Nordic Omni Partner Network',
+    partnerName: workspace.name,
     language: workspace.defaultLanguage,
     enabled: true,
-    accessCount: 12,
-    callCount: 5,
-    leadCount: 3,
+    accessCount: 0,
+    callCount: 0,
+    leadCount: 0,
     createdAt: new Date(),
   };
 
@@ -106,9 +106,9 @@ export async function getHours(workspaceId: string): Promise<OperatingHour[]> {
       id: `h_${workspaceId}_${idx}`,
       workspaceId,
       dayOfWeek: idx,
-      openTime: config?.open ?? '08:00',
-      closeTime: config?.close ?? '16:00',
-      closed: config?.closed ?? (idx === 0 || idx === 6),
+      openTime: config?.open ?? '',
+      closeTime: config?.close ?? '',
+      closed: config?.closed ?? true,
     };
   });
 }

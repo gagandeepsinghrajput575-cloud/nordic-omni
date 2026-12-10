@@ -38,6 +38,7 @@ interface ClientDirectChatPanelProps {
   pipelineCustomers?: PipelineCustomerOption[];
   compact?: boolean;
   isDanish?: boolean;
+  initialDraft?: string;
   initialMessages: AgencyClientMessage[];
   initialState: ChatState;
 }
@@ -132,6 +133,7 @@ export function ClientDirectChatPanel({
   pipelineCustomers = [],
   compact = false,
   isDanish = true,
+  initialDraft = '',
   initialMessages,
   initialState,
 }: ClientDirectChatPanelProps) {
@@ -141,7 +143,7 @@ export function ClientDirectChatPanel({
   const [selectedContactName, setSelectedContactName] = useState<string | null>(contactName);
   const [messages, setMessages] = useState<AgencyClientMessage[]>(initialMessages);
   const [state, setState] = useState<ChatState>(initialState);
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft] = useState(initialDraft);
   const [pending, setPending] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [thinking, setThinking] = useState(false);

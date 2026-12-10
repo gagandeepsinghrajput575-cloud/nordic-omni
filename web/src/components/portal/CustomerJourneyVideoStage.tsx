@@ -373,7 +373,7 @@ export function CustomerJourneyVideoStage({
           reduceMotion={reduceMotion}
         />
 
-        <AnimatePresence mode="wait" custom={direction}>
+        <>
           {sceneId === 'discovery' ? (
             <motion.div
               key="stage-discovery"
@@ -898,7 +898,7 @@ export function CustomerJourneyVideoStage({
               </OpticalLensCard>
             </motion.div>
           ) : null}
-        </AnimatePresence>
+        </>
       </div>
 
       {/* Bottom Floating Glass Caption Pill (Vox / Remotion Style) */}

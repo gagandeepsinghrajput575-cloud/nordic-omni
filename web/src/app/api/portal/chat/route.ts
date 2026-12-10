@@ -1,3 +1,4 @@
+import { getServerLocale } from '@/lib/i18n/server';
 import { getContactTenantIdRecord, recordPortalCopilotReply } from '@/lib/db/trusted-records';
 import { z } from 'zod';
 import { apiRequireTenant } from '@/lib/auth/guard';
@@ -122,7 +123,7 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({ ok: true, message: clientMessage, replied: false, state });
   }
 
-  const defaultCopilotLang = process.env.FORCE_TEST_LOCALE === 'en' ? 'en-US' : 'da-DK';
+  const defaultCopilotLang = (await getServerLocale('da')) === 'da' ? 'da-DK' : 'en-US';
   const copilot = await buildCopilotContext(session.userId, tenantId, defaultCopilotLang);
   if (!copilot) {
     // No grounded context means no grounded answer. Stay silent rather than

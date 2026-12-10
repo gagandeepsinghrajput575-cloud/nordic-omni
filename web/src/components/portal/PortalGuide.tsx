@@ -14,6 +14,7 @@ import {
   MousePointerClick,
   Sparkles,
   UserCheck,
+  Video,
   X,
 } from 'lucide-react';
 import { SPRING, SPRING_SOFT, springFor } from '@/lib/motion/springs';
@@ -41,6 +42,8 @@ export interface PortalGuideProps {
   showChatbot: boolean;
   showSettings: boolean;
   hiddenButton?: boolean;
+  showIntroVideo?: boolean;
+  previewRoute?: string;
 }
 
 interface GuideStep {
@@ -70,6 +73,8 @@ export function PortalGuide({
   showChatbot,
   showSettings,
   hiddenButton = false,
+  showIntroVideo = false,
+  previewRoute,
 }: PortalGuideProps) {
   const router = useRouter();
   const pathname = usePathname();
@@ -143,7 +148,7 @@ export function PortalGuide({
     const list: GuideStep[] = [
       {
         id: 'owner-overview',
-        route: '/portal',
+        route: previewRoute ?? '/portal',
         target: '[data-guide="portal-overview"]',
         chapter: t('Kapitel 1 · Dit overblik & nøgletal', 'Chapter 1 · Your front desk & figures'),
         title: t(`Velkommen til ${tenantName}`, `Welcome to ${tenantName}`),
@@ -161,6 +166,8 @@ export function PortalGuide({
         ),
       },
     ];
+
+    if (previewRoute) return list;
 
     if (showCaller) {
       list.push({
@@ -251,7 +258,7 @@ export function PortalGuide({
     }
 
     return list;
-  }, [tenantName, showCaller, showLeads, showChatbot, showSettings, t]);
+  }, [tenantName, showCaller, showLeads, showChatbot, showSettings, previewRoute, t]);
 
   const [mounted, setMounted] = useState(false);
   const [mode, setMode] = useState<GuideMode | null>(null);
@@ -329,6 +336,28 @@ export function PortalGuide({
     }
   }, []);
 
+  const hintKey = `nordic:guide-hint-seen:${tenantSlug}`;
+  const [showHint, setShowHint] = useState(false);
+
+  useEffect(() => {
+    if (!showIntroVideo) return;
+    try {
+      setShowHint(window.localStorage.getItem(hintKey) !== '1');
+    } catch {
+      setShowHint(true);
+    }
+  }, [hintKey, showIntroVideo]);
+
+  const openFromToolbar = () => {
+    if (showHint) {
+      setShowHint(false);
+      try {
+        window.localStorage.setItem(hintKey, '1');
+      } catch { /* Hide for this visit when storage is unavailable. */ }
+    }
+    openChooser();
+  };
+
   const goToStep = useCallback(
     (index: number) => {
       if (!steps.length) return;
@@ -354,6 +383,7 @@ export function PortalGuide({
       return;
     }
 
+    let rafId = 0;
     const measure = () => {
       if (pathname !== currentStep.route) {
         setRect(null);
@@ -377,25 +407,41 @@ export function PortalGuide({
       });
     };
 
+    const scheduleMeasure = () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      rafId = window.requestAnimationFrame(measure);
+    };
+
     const scrollAndMeasure = () => {
       if (pathname === currentStep.route) {
         const el = document.querySelector(currentStep.target) as HTMLElement | null;
-        if (el) {
+        if (el && (el.getBoundingClientRect().top < 120 || el.getBoundingClientRect().bottom > window.innerHeight)) {
           el.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' });
         }
       }
-      window.setTimeout(measure, 180);
+      scheduleMeasure();
     };
 
-    const timer = window.setTimeout(scrollAndMeasure, 120);
-    window.addEventListener('resize', measure);
-    window.addEventListener('scroll', measure, { passive: true });
+    const timers = [
+      window.setTimeout(scrollAndMeasure, 60),
+      window.setTimeout(scheduleMeasure, 240),
+      window.setTimeout(scheduleMeasure, 520),
+    ];
+    window.addEventListener('resize', scheduleMeasure);
+    window.addEventListener('scroll', scheduleMeasure, { passive: true });
     return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener('resize', measure);
-      window.removeEventListener('scroll', measure);
+      if (rafId) window.cancelAnimationFrame(rafId);
+      timers.forEach((id) => window.clearTimeout(id));
+      window.removeEventListener('resize', scheduleMeasure);
+      window.removeEventListener('scroll', scheduleMeasure);
     };
   }, [currentStep, pathname, reduceMotion]);
+
+  useEffect(() => {
+    const onOpenGuide = () => openChooser();
+    window.addEventListener('nordic:open-portal-guide', onOpenGuide);
+    return () => window.removeEventListener('nordic:open-portal-guide', onOpenGuide);
+  }, [openChooser]);
 
   useEffect(() => {
     if (!mode) return;
@@ -406,22 +452,45 @@ export function PortalGuide({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [mode, closeGuide]);
 
+  const guideDock = mounted ? document.getElementById('portal-guide-dock') : null;
   const progressPct = steps.length > 0 ? ((activeIndex + 1) / steps.length) * 100 : 0;
 
   return (
     <>
       {!hiddenButton ? (
+        <div className="flex items-center gap-2">
+        {showHint && !mode ? (
+          <motion.span
+            className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-semibold text-[var(--accent-primary)]"
+            animate={reduceMotion ? undefined : { x: [0, 3, 0] }}
+            transition={{ duration: 1.4, repeat: Infinity }}
+            aria-hidden
+          >
+            {t('Klik her', 'Click here')} <ArrowRight size={14} />
+          </motion.span>
+        ) : null}
         <motion.button
           type="button"
           whileHover={reduceMotion ? undefined : { scale: 1.03 }}
           whileTap={reduceMotion ? undefined : { scale: 0.95 }}
           transition={springFor(reduceMotion, SPRING)}
-          onClick={openChooser}
-          className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--accent-line)] bg-[var(--accent-soft)] px-3 text-[12px] font-medium text-[var(--accent-primary)] transition-colors hover:border-[var(--accent-primary)]"
+          onClick={openFromToolbar}
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-[var(--accent-line)] bg-[var(--accent-soft)] px-3 text-[12px] font-medium text-[var(--accent-primary)] transition-colors hover:border-[var(--accent-primary)]"
         >
           <Compass size={13} strokeWidth={1.9} aria-hidden />
           <span>Guide</span>
         </motion.button>
+        {showIntroVideo ? (
+          <button
+            type="button"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-[var(--accent-line)] bg-[var(--accent-soft)] px-3 text-xs font-medium text-[var(--accent-primary)] hover:border-[var(--accent-primary)]"
+            onClick={() => window.dispatchEvent(new Event('nordic:open-showcase-intro'))}
+          >
+            <Video size={15} aria-hidden />
+            Video
+          </button>
+        ) : null}
+        </div>
       ) : null}
 
       {mounted
@@ -435,8 +504,9 @@ export function PortalGuide({
                   onClose={closeGuide}
                   onTryLiveDemo={() => {
                     closeGuide();
-                    router.push(`/showcase/${encodeURIComponent(tenantSlug)}`);
+                    router.push(previewRoute ? `${previewRoute}?view=leads` : `/showcase/${encodeURIComponent(tenantSlug)}`);
                   }}
+                  demoActionLabel={previewRoute ? t('Se eksempler i pipeline', 'Explore the sample pipeline') : undefined}
                   onSwitchToOwner={() => selectMode('owner')}
                 />
               ) : mode === 'choose' ? (
@@ -487,6 +557,20 @@ export function PortalGuide({
                         <X size={16} />
                       </button>
                     </div>
+
+                    {showIntroVideo ? (
+                      <button
+                        type="button"
+                        className="btn mt-5 min-h-11 w-full justify-start gap-2"
+                        onClick={() => {
+                          closeGuide();
+                          window.dispatchEvent(new Event('nordic:open-showcase-intro-from-guide'));
+                        }}
+                      >
+                        <Video size={18} aria-hidden />
+                        {t('Se introduktionsvideo', 'Watch intro video')}
+                      </button>
+                    ) : null}
 
                     <div className="mt-5 grid gap-3 sm:grid-cols-2">
                       <motion.button
@@ -569,190 +653,156 @@ export function PortalGuide({
                     </div>
                   </motion.div>
                 </motion.div>
-              ) : currentStep ? (
-                <div className="fixed inset-0 z-50 pointer-events-none" role="dialog" aria-modal="false" aria-label="Product guide">
-                  {rect ? (
-                    <motion.div
-                      aria-hidden
-                      initial={reduceMotion ? false : { opacity: 0 }}
-                      animate={{
-                        opacity: 1,
-                        top: rect.top,
-                        left: rect.left,
-                        width: rect.width,
-                        height: rect.height,
-                      }}
-                      exit={reduceMotion ? undefined : { opacity: 0 }}
-                      transition={springFor(reduceMotion, SPRING_SOFT)}
-                      className="fixed rounded-2xl border-2 border-[var(--accent-primary)]"
-                      style={{
-                        boxShadow: '0 0 0 9999px rgba(0, 0, 0, 0.5)',
-                      }}
-                    >
-                      {!reduceMotion ? (
-                        <motion.span
-                          className="absolute -inset-1 rounded-2xl border border-[var(--accent-primary)]"
-                          animate={{ opacity: [0.65, 0, 0.65], scale: [1, 1.015, 1] }}
-                          transition={{ duration: 2, repeat: Infinity, ease: 'easeInOut' }}
-                        />
-                      ) : null}
-                      <motion.div
-                        initial={reduceMotion ? false : { opacity: 0, y: -4 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={springFor(reduceMotion, SPRING)}
-                        className="absolute -top-3.5 left-4 inline-flex items-center gap-1.5 rounded-full border border-[var(--accent-line)] bg-[var(--panel)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent-primary)] shadow-sm"
-                      >
-                        <MousePointerClick size={11} aria-hidden />
-                        {t('Se her', 'Look here')}
-                      </motion.div>
-                    </motion.div>
-                  ) : (
-                    <motion.div
-                      aria-hidden
-                      initial={reduceMotion ? false : { opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      exit={reduceMotion ? undefined : { opacity: 0 }}
-                      className="fixed inset-0 bg-black/45"
-                    />
-                  )}
-
-                  <motion.div
-                    key={currentStep.id}
-                    initial={reduceMotion ? false : { opacity: 0, y: 18, scale: 0.97 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={reduceMotion ? undefined : { opacity: 0, y: 10 }}
-                    transition={springFor(reduceMotion, SPRING_SOFT)}
-                    style={GLASS_SURFACE_STYLE}
-                    className="pointer-events-auto fixed bottom-4 left-4 right-4 mx-auto max-w-md overflow-hidden rounded-2xl border border-[var(--line)] sm:left-auto sm:right-6 sm:bottom-6 sm:w-[430px]"
-                  >
-                    <div className="h-1 w-full bg-[var(--surface-raised)]">
-                      <motion.div
-                        className="h-full bg-[var(--accent-primary)]"
-                        initial={{ width: 0 }}
-                        animate={{ width: `${progressPct}%` }}
-                        transition={springFor(reduceMotion, SPRING_SOFT)}
-                      />
-                    </div>
-
-                    <div className="p-5">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent-line)] bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent-primary)]">
-                            <Sparkles size={11} aria-hidden />
-                            {currentStep.chapter}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={openChooser}
-                            className="text-[11px] font-medium text-[var(--text-muted)] underline-offset-2 hover:text-[var(--text)] hover:underline"
-                          >
-                            {t('Skift spor', 'Switch path')}
-                          </button>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={closeGuide}
-                          aria-label={t('Luk guide', 'Close guide')}
-                          className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-raised)] hover:text-[var(--text)]"
-                        >
-                          <X size={15} />
-                        </button>
-                      </div>
-
-                      <motion.div
-                        initial={reduceMotion ? false : { opacity: 0, y: 6 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ ...springFor(reduceMotion, SPRING_SOFT), delay: reduceMotion ? 0 : 0.04 }}
-                      >
-                        <KineticHeadline
-                          text={currentStep.title}
-                          as="h3"
-                          className="mt-3 text-[18px] font-semibold leading-snug tracking-[-0.02em] text-[var(--text)]"
-                        />
-                        <p className="mt-1.5 text-[13px] leading-relaxed text-[var(--text-secondary)]">
-                          <MagnifyingText text={currentStep.scene} magnifyScale={1.09} />
-                        </p>
-                      </motion.div>
-
-                      <motion.div
-                        initial={reduceMotion ? false : { opacity: 0, y: 8 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ ...springFor(reduceMotion, SPRING_SOFT), delay: reduceMotion ? 0 : 0.08 }}
-                        className="mt-3.5"
-                      >
-                        <OpticalLensCard
-                          style={GLASS_SUBTLE_STYLE}
-                          className="rounded-xl border border-[var(--border-subtle)] p-3.5 text-[12.5px]"
-                        >
-                          <div className="space-y-2">
-                            <div className="flex items-start gap-2 text-[var(--text-secondary)]">
-                              <CheckCircle2 size={14} className="mt-0.5 shrink-0 text-[var(--accent-primary)]" aria-hidden />
-                              <MagnifyingText text={currentStep.benefit} magnifyScale={1.08} />
-                            </div>
-                            <div className="flex items-start gap-2 font-medium text-[var(--text)]">
-                              <MousePointerClick size={14} className="mt-0.5 shrink-0 text-[var(--accent-primary)]" aria-hidden />
-                              <MagnifyingText text={currentStep.tryIt} magnifyScale={1.08} />
-                            </div>
-                          </div>
-                        </OpticalLensCard>
-                      </motion.div>
-
-                      <div className="mt-5 flex items-center justify-between gap-3 border-t border-[var(--border-subtle)] pt-3.5">
-                        <div className="flex items-center gap-1.5" aria-hidden>
-                          {steps.map((s, idx) => (
-                            <button
-                              key={s.id}
-                              type="button"
-                              onClick={() => goToStep(idx)}
-                              className={`h-1.5 rounded-full transition-all ${
-                                idx === activeIndex
-                                  ? 'w-5 bg-[var(--accent-primary)]'
-                                  : 'w-1.5 bg-[var(--border-control)] hover:bg-[var(--text-muted)]'
-                              }`}
-                            />
-                          ))}
-                        </div>
-
-                        <div className="flex items-center gap-2">
-                          {activeIndex > 0 ? (
-                            <button
-                              type="button"
-                              onClick={() => goToStep(activeIndex - 1)}
-                              className="inline-flex h-9 items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)] px-3 text-[12px] font-medium text-[var(--text)] transition-colors hover:border-[var(--accent-primary)]"
-                            >
-                              <ArrowLeft size={13} />
-                              {t('Tilbage', 'Back')}
-                            </button>
-                          ) : null}
-
-                          {activeIndex < steps.length - 1 ? (
-                            <button
-                              type="button"
-                              onClick={() => goToStep(activeIndex + 1)}
-                              className="btn btn-accent h-9 rounded-xl px-3.5 text-[12px]"
-                            >
-                              {t('Næste', 'Next')}
-                              <ArrowRight size={13} />
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={closeGuide}
-                              className="btn btn-accent h-9 rounded-xl px-3.5 text-[12px]"
-                            >
-                              {t('Færdig', 'Got it')}
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  </motion.div>
-                </div>
               ) : null}
             </AnimatePresence>,
             document.body,
           )
         : null}
+      {mounted && currentStep && rect ? createPortal(
+        <motion.div
+          aria-hidden
+          initial={false}
+          animate={{ top: rect.top, left: rect.left, width: rect.width, height: rect.height }}
+          transition={springFor(reduceMotion, SPRING_SOFT)}
+          className="pointer-events-none fixed z-10 rounded-2xl border-2 border-[var(--accent-primary)]"
+        />,
+        document.body,
+      ) : null}
+      {mounted && guideDock ? createPortal(
+        <AnimatePresence>
+          {currentStep ? (
+            <motion.div
+              initial={reduceMotion ? false : { opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={reduceMotion ? undefined : { opacity: 0, y: 10 }}
+              transition={springFor(reduceMotion, SPRING_SOFT)}
+              style={GLASS_SURFACE_STYLE}
+              className="max-h-[70dvh] overflow-auto rounded-2xl border border-[var(--line)] xl:sticky xl:top-20"
+              role="region"
+              aria-label={t('Produktrundvisning', 'Product guide')}
+            >
+              <div className="h-1 w-full bg-[var(--surface-raised)]">
+                <motion.div
+                  className="h-full bg-[var(--accent-primary)]"
+                  initial={false}
+                  animate={{ width: `${progressPct}%` }}
+                  transition={springFor(reduceMotion, SPRING_SOFT)}
+                />
+              </div>
+
+              <div className="p-5">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent-line)] bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent-primary)]">
+                      <Sparkles size={11} aria-hidden />
+                      {currentStep.chapter}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={openChooser}
+                      className="text-[11px] font-medium text-[var(--text-muted)] underline-offset-2 hover:text-[var(--text)] hover:underline"
+                    >
+                      {t('Skift spor', 'Switch path')}
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={closeGuide}
+                    aria-label={t('Luk guide', 'Close guide')}
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-raised)] hover:text-[var(--text)]"
+                  >
+                    <X size={15} />
+                  </button>
+                </div>
+
+                <motion.div
+                  initial={reduceMotion ? false : { opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ ...springFor(reduceMotion, SPRING_SOFT), delay: reduceMotion ? 0 : 0.04 }}
+                >
+                  <h3 className="mt-3 text-[18px] font-semibold leading-snug text-[var(--text)]">{currentStep.title}</h3>
+                  <p className="mt-1.5 text-[13px] leading-relaxed text-[var(--text-secondary)]">
+                    {currentStep.scene}
+                  </p>
+                </motion.div>
+
+                <motion.div
+                  initial={reduceMotion ? false : { opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ ...springFor(reduceMotion, SPRING_SOFT), delay: reduceMotion ? 0 : 0.08 }}
+                  className="mt-3.5"
+                >
+                  <OpticalLensCard
+                    style={GLASS_SUBTLE_STYLE}
+                    className="rounded-xl border border-[var(--border-subtle)] p-3.5 text-[12.5px]"
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-start gap-2 text-[var(--text-secondary)]">
+                        <CheckCircle2 size={14} className="mt-0.5 shrink-0 text-[var(--accent-primary)]" aria-hidden />
+                        {currentStep.benefit}
+                      </div>
+                      <div className="flex items-start gap-2 font-medium text-[var(--text)]">
+                        <MousePointerClick size={14} className="mt-0.5 shrink-0 text-[var(--accent-primary)]" aria-hidden />
+                        {currentStep.tryIt}
+                      </div>
+                    </div>
+                  </OpticalLensCard>
+                </motion.div>
+
+                <div className="mt-5 flex items-center justify-between gap-3 border-t border-[var(--border-subtle)] pt-3.5">
+                  <div className="flex items-center gap-1.5" aria-hidden>
+                    {steps.map((s, idx) => (
+                      <button
+                        key={s.id}
+                        type="button"
+                        onClick={() => goToStep(idx)}
+                        className={`h-1.5 rounded-full transition-all ${
+                          idx === activeIndex
+                            ? 'w-5 bg-[var(--accent-primary)]'
+                            : 'w-1.5 bg-[var(--border-control)] hover:bg-[var(--text-muted)]'
+                        }`}
+                      />
+                    ))}
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    {activeIndex > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => goToStep(activeIndex - 1)}
+                        className="inline-flex min-h-11 items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)] px-3 text-[12px] font-medium text-[var(--text)] transition-colors hover:border-[var(--accent-primary)]"
+                      >
+                        <ArrowLeft size={13} />
+                        {t('Tilbage', 'Back')}
+                      </button>
+                    ) : null}
+
+                    {activeIndex < steps.length - 1 ? (
+                      <button
+                        type="button"
+                        onClick={() => goToStep(activeIndex + 1)}
+                        className="btn btn-accent min-h-11 rounded-xl px-3.5 text-[12px]"
+                      >
+                        {t('Næste', 'Next')}
+                        <ArrowRight size={13} />
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={closeGuide}
+                        className="btn btn-accent min-h-11 rounded-xl px-3.5 text-[12px]"
+                      >
+                        {t('Færdig', 'Got it')}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </motion.div>
+          ) : null}
+        </AnimatePresence>,
+        guideDock,
+      ) : null}
     </>
   );
 }

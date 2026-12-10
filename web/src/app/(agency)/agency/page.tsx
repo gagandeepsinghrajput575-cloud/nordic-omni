@@ -1,8 +1,9 @@
 import Link from 'next/link';
 import { ArrowRight, Building2, ExternalLink, Plus } from 'lucide-react';
 import { requireAgency } from '@/lib/auth/guard';
-import { listTenants, type TenantSummary } from '@/lib/db/queries';
+import { listShowcasePricingReviews, listTenants, type TenantSummary } from '@/lib/db/queries';
 import { PreviewPortalButton } from '@/components/agency/PreviewPortalButton';
+import { setWorkspaceTypeFormAction } from './control-actions';
 import { Pill } from '@/components/ui/primitives';
 import { buttonClass } from '@/components/ui/form';
 
@@ -50,6 +51,15 @@ function TenantCard({ tenant }: { tenant: TenantSummary }) {
             <ExternalLink size={13} strokeWidth={1.5} />
           </Link>
           <PreviewPortalButton tenantId={tenant.id} />
+          {!isClient ? (
+            <form action={setWorkspaceTypeFormAction}>
+              <input type="hidden" name="tenantId" value={tenant.id} />
+              <input type="hidden" name="workspaceType" value="client" />
+              <button type="submit" className={buttonClass('ghost', 'sm')}>
+                Remove video
+              </button>
+            </form>
+          ) : null}
         </div>
         <Link href={`/agency/clients/${tenant.id}`} className={buttonClass('primary', 'sm')}>
           Open
@@ -62,7 +72,13 @@ function TenantCard({ tenant }: { tenant: TenantSummary }) {
 
 export default async function AgencyDashboardPage() {
   const session = await requireAgency();
-  const tenants = await listTenants(session.userId);
+  const [tenants, pricingReviews] = await Promise.all([
+    listTenants(session.userId),
+    listShowcasePricingReviews(session.userId).catch((error: unknown) => {
+      console.error('Unable to load pricing review queue', error);
+      return null;
+    }),
+  ]);
   const clients = tenants.filter((t) => t.workspace_type === 'client');
   const demos = tenants.filter((t) => t.workspace_type !== 'client');
 
@@ -82,6 +98,55 @@ export default async function AgencyDashboardPage() {
           New Client
         </Link>
       </div>
+
+      {pricingReviews === null ? (
+        <div className="notice notice-info" role="alert">Pricing reviews could not be loaded. Check the database connection and migration 0037 before relying on this queue.</div>
+      ) : pricingReviews.length > 0 ? (
+        <section className="space-y-3">
+          <div className="flex items-baseline justify-between">
+            <h2 className="text-[15px] font-medium text-[var(--text-primary)]">Pricing review queue</h2>
+            <span className="font-mono text-[12px] text-[var(--text-muted)]">{pricingReviews.length}</span>
+          </div>
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+            {pricingReviews.map((item) => (
+              <div
+                key={item.id}
+                className="card flex flex-col justify-between gap-3 border border-[var(--line)] bg-[var(--panel)] p-4"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="truncate text-[14px] font-medium text-[var(--text-primary)]">
+                        {item.company_name}
+                      </h3>
+                      {item.summary.includes('requested a call; no price accepted.') ? <Pill>Call requested</Pill> : <Pill tone={item.negotiated ? 'warn' : 'live'}>
+                        {item.proposed_price_dkk.toLocaleString('en-US')} DKK/mo
+                      </Pill>}
+                      <Pill>{item.status}</Pill>
+                    </div>
+                    <p className="mt-1 font-mono text-[11.5px] text-[var(--muted)]">
+                      {item.preferred_channel.toUpperCase()}: {item.contact_value}
+                      {item.prospect_name ? ` · ${item.prospect_name}` : ''}
+                    </p>
+                  </div>
+                  <span className="font-mono text-[11px] text-[var(--text-muted)]">
+                    {item.id.slice(0, 8).toUpperCase()}
+                  </span>
+                </div>
+                <p className="text-[12.5px] leading-relaxed text-[var(--text-secondary)]">
+                  {item.summary}
+                </p>
+                <div className="flex justify-end border-t border-[var(--border-subtle)] pt-2.5">
+                  <Link href={`/agency/clients/${item.tenant_id}`} className={buttonClass('primary', 'sm')}>
+                    Open client
+                    <ArrowRight size={13} />
+                  </Link>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       <section className="space-y-3">
         <div className="flex items-baseline justify-between">

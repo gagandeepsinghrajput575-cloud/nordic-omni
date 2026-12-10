@@ -55,13 +55,12 @@ export function LocaleProvider({
   const setLocale = useCallback(
     (next: AppLocale) => {
       const normalized = normalizeLocale(next, 'en');
-      if (normalized === locale) return;
       setLocaleState(normalized);
       persistLocale(normalized);
       // Re-render Server Components with the updated omni_locale cookie.
       router.refresh();
     },
-    [locale, router],
+    [router],
   );
 
   const toggleLocale = useCallback(() => {

@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { readReceptionistSetup } from '@/lib/receptionist-onboarding';
 import Link from 'next/link';
 import { Room, RoomEvent, Track } from 'livekit-client';
 import { MessageSquare, Mic, MicOff, Phone, PhoneOff } from 'lucide-react';
@@ -14,6 +15,7 @@ type Stage = 'idle' | 'requesting' | 'connecting' | 'waiting_for_agent' | 'live'
 const AGENT_TIMEOUT_MS = 30_000;
 
 interface CallPanelProps {
+  receptionistOnboarding?: boolean;
   tenantId: string;
   tenantSlug: string;
   contactId: string;
@@ -22,7 +24,8 @@ interface CallPanelProps {
 }
 
 /** Compact, real LiveKit call control. It never simulates a connected agent. */
-export function CallPanel({ tenantId, contactId, contactName, isDanish }: CallPanelProps) {
+export function CallPanel({ receptionistOnboarding, tenantId, tenantSlug, contactId, contactName, isDanish }: CallPanelProps) {
+  const [showSetup, setShowSetup] = useState(false);
   const [stage, setStage] = useState<Stage>('idle');
   const [error, setError] = useState<string | null>(null);
   const [muted, setMuted] = useState(false);
@@ -59,6 +62,11 @@ export function CallPanel({ tenantId, contactId, contactName, isDanish }: CallPa
 
   async function startCall() {
     if (stage === 'requesting' || stage === 'connecting' || stage === 'waiting_for_agent' || stage === 'live') return;
+    const answers = receptionistOnboarding ? readReceptionistSetup(tenantSlug) : null;
+    if (receptionistOnboarding && !answers) {
+      setShowSetup(true);
+      return;
+    }
     setError(null);
     setStage('requesting');
     setSeconds(0);
@@ -67,7 +75,7 @@ export function CallPanel({ tenantId, contactId, contactName, isDanish }: CallPa
     let agentAudioResolved = false;
 
     try {
-      const response = await fetch('/api/livekit/token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tenantId, contactId, role: 'customer' }) });
+      const response = await fetch('/api/livekit/token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tenantId, contactId, role: 'customer', ...(answers ? { receptionistSetup: answers } : {}) }) });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.token || !data.serverUrl) throw new Error(data.error ?? t('Kunne ikke starte opkaldet.', 'Could not start the call.'));
       attemptIdRef.current = data.attemptId ?? null;
@@ -135,6 +143,13 @@ export function CallPanel({ tenantId, contactId, contactName, isDanish }: CallPa
   const isLive = stage === 'live';
   const isConnecting = stage === 'connecting' || stage === 'requesting' || stage === 'waiting_for_agent';
   const status = isLive ? t('Forbundet', 'Connected') : isConnecting ? (stage === 'waiting_for_agent' ? t('Venter på receptionisten…', 'Waiting for the receptionist…') : t('Forbinder…', 'Connecting…')) : stage === 'ended' ? t('Afsluttet', 'Ended') : stage === 'error' ? t('Fejl', 'Error') : t('Klar til opkald', 'Ready to call');
+
+  if (showSetup) return (
+    <div className="space-y-3 text-sm">
+      <p>{t('Vi har startet med oplysninger fra din hjemmeside. Lad os tage en hurtig opsætning, før du prøver receptionisten. Du kan tale dansk med mikrofonen og altid rette svarene senere.', 'We started with information from your website. Let’s do a quick setup before you try your receptionist. You can speak Danish using the microphone and correct your answers any time.')}</p>
+      <Link href="/portal/chat" className={buttonClass('primary')}>{t('Start opsætning med AI-assistenten', 'Start setup with your AI Assistant')}</Link>
+    </div>
+  );
 
   return (
     <div className="space-y-4">

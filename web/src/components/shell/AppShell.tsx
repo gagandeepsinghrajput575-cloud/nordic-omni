@@ -29,9 +29,9 @@ function clientInitials(name: string): string {
   return `${words[0][0]}${words[1][0]}`.toUpperCase();
 }
 
-export function AppShell({ nav, brandEyebrow, brandName, brandHref, footer, toolbar, accountEmail, whiteLabel = false, banner, children }: {
+export function AppShell({ nav, brandEyebrow, brandName, brandHref, footer, toolbar, accountEmail, whiteLabel = false, preview = false, activeHref, banner, children }: {
   nav: NavItem[]; brandEyebrow: string; brandName: string; brandHref: string;
-  footer?: ReactNode; toolbar?: ReactNode; accountEmail?: string; whiteLabel?: boolean; banner?: ReactNode; children: ReactNode;
+  footer?: ReactNode; toolbar?: ReactNode; accountEmail?: string; whiteLabel?: boolean; preview?: boolean; activeHref?: string; banner?: ReactNode; children: ReactNode;
 }) {
   const pathname = usePathname();
   const reduceMotion = useReducedMotion();
@@ -50,7 +50,7 @@ export function AppShell({ nav, brandEyebrow, brandName, brandHref, footer, tool
     return () => desktop.removeEventListener('change', changed);
   }, []);
 
-  const isActive = (item: NavItem) => item.exact ? pathname === item.href : pathname === item.href || pathname.startsWith(`${item.href}/`);
+  const isActive = (item: NavItem) => activeHref ? item.href === activeHref : item.exact ? pathname === item.href : pathname === item.href || pathname.startsWith(`${item.href}/`);
   const current = [...nav].reverse().find(isActive);
   const isAgencyShell = brandHref === '/agency';
 
@@ -108,7 +108,7 @@ export function AppShell({ nav, brandEyebrow, brandName, brandHref, footer, tool
         {scope === 'mobile' ? <div className="mb-3"><ThemeSwitcher /></div> : null}
         {footer ? <div className="mb-4">{footer}</div> : null}
         {accountEmail ? <p className="mb-2 truncate text-[11px] text-[var(--muted)]" title={accountEmail}>{accountEmail}</p> : null}
-        <LogoutButton />
+        {!preview ? <LogoutButton /> : null}
       </div>
     </>
   );
@@ -140,14 +140,14 @@ export function AppShell({ nav, brandEyebrow, brandName, brandHref, footer, tool
           </header>
 
           {/* Quiet flat architectural top bar. */}
-          <div className="sticky top-0 z-20 hidden lg:block">
-            <div className="el-header flex h-14 items-center justify-between gap-4 border-b border-[var(--line)] px-6">
-              <div className="flex min-w-0 items-center gap-2 text-[12px]">
+          <div className={preview ? "sticky top-[52px] z-20 lg:top-0" : "sticky top-0 z-20 hidden lg:block"}>
+            <div className="el-header flex h-14 min-w-0 items-center justify-between gap-4 overflow-hidden border-b border-[var(--line)] px-6">
+              <div className={preview ? "hidden min-w-0 items-center gap-2 text-[12px] lg:flex" : "flex min-w-0 items-center gap-2 text-[12px]"}>
                 <span className="truncate text-[var(--muted)]">{brandName}</span>
                 <ChevronRight size={14} strokeWidth={1.5} className="shrink-0 text-[var(--muted)]" aria-hidden />
                 <span className="shrink-0 font-medium text-[var(--text)]">{current?.label ?? brandEyebrow}</span>
               </div>
-              <div className="flex shrink-0 items-center gap-2">{toolbar}<LocaleSwitcher /><ThemeSwitcher /></div>
+              <div className="flex min-w-0 shrink items-center gap-2 overflow-x-auto">{toolbar}<div className={preview ? "hidden items-center gap-2 lg:flex" : "flex items-center gap-2"}><LocaleSwitcher /><ThemeSwitcher /></div></div>
             </div>
           </div>
 
@@ -156,16 +156,19 @@ export function AppShell({ nav, brandEyebrow, brandName, brandHref, footer, tool
             navigation. Keyed on the pathname so it replays, and collapsed to
             opacity-only under reduced motion so nothing travels.
           */}
-          <motion.main
-            key={pathname}
-            id="main-content"
-            tabIndex={-1}
-            initial={pageIn(reduceMotion)}
-            animate={pageRest(reduceMotion)}
-            className="mx-auto w-full max-w-[1440px] px-4 py-6 outline-none sm:px-6 lg:px-8 lg:py-7"
-          >
-            {children}
-          </motion.main>
+          <div className="mx-auto flex max-w-[1440px] flex-col xl:flex-row-reverse">
+            <div id="portal-guide-dock" className="min-w-0 px-4 pt-4 empty:hidden sm:px-6 xl:w-[310px] xl:shrink-0 xl:pl-0 xl:pr-6 xl:pt-7" />
+            <motion.main
+              key={pathname}
+              id="main-content"
+              tabIndex={-1}
+              initial={pageIn(reduceMotion)}
+              animate={pageRest(reduceMotion)}
+              className="mx-auto min-w-0 flex-1 w-full max-w-[1440px] px-4 py-6 outline-none sm:px-6 lg:px-8 lg:py-7"
+            >
+              {children}
+            </motion.main>
+          </div>
         </div>
       </div>
 

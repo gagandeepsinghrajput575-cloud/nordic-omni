@@ -617,6 +617,7 @@ export async function inferenceJson({
   maxTokens = 1600,
   temperature = 0.2,
   timeoutMs = 45_000,
+  subqSchema,
 }: {
   system: string;
   user: string;
@@ -624,10 +625,12 @@ export async function inferenceJson({
   maxTokens?: number;
   temperature?: number;
   timeoutMs?: number;
+  subqSchema?: { name: string; schema: Record<string, unknown> };
 }): Promise<unknown> {
   let lastError: unknown;
 
   const subqKey = process.env.SUBQ_API_KEY?.trim();
+  if (subqSchema && !subqKey) throw new InferenceError('SubQ is not configured.');
   const targetUrl = subqKey ? SUBQ_BASE_URL : DEFAULT_INFERENCE_URL;
   const targetModel = subqKey && model === DEFAULT_INFERENCE_MODEL ? SUBQ_MODEL : model;
   const authToken = subqKey || (await inferenceToken());
@@ -647,7 +650,12 @@ export async function inferenceJson({
             { role: 'system', content: system },
             { role: 'user', content: user },
           ],
-          response_format: { type: 'json_object' },
+          ...(subqSchema
+            ? {
+                reasoning_effort: 'low',
+                response_format: { type: 'json_schema', json_schema: { ...subqSchema, strict: true } },
+              }
+            : { response_format: { type: 'json_object' } }),
           max_tokens: maxTokens,
           temperature,
         }),
