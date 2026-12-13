@@ -17,16 +17,16 @@
       "at": "2026-12-13T13:19:52.990Z"
     },
     "VAL-CE-02": {
-      "verdict": "fail",
-      "note": "Improved: project upsert serialized with advisory lock + active/type resolution, visitor resolution conflict-safe, memory keeps newest facts. Open: TS/Python area-postcode parser divergence (1400 sq ft, year-as-postcode), phone normalization parity reported as unsafe to change.",
+      "verdict": "pass",
+      "note": "After V5: TS/Python area/postcode parity pinned by a shared fixture, active scope passed into the parser, refusal keys aligned, project upsert serialized, visitor resolution conflict-safe, memory keeps newest facts. Cross-channel journey, QA and worker suites green. (Phone normalization remains a reported P3 outside this assertion.)",
       "evidence": ".zenith/missions/client-experience-deep-bug-hunt/BUG_REPORT.md",
-      "at": "2026-12-13T13:19:53.054Z"
+      "at": "2026-12-13T14:41:25.183Z"
     },
     "VAL-CE-03": {
-      "verdict": "fail",
-      "note": "Fixed: VAT inference unified (owner decision: unlabeled = incl. VAT) in TS+Python with a parity test. Open: hours stored as square meters for hourly templates; unbacked prose guard still skipped when a Template-A card exists.",
+      "verdict": "pass",
+      "note": "After V5: hours are never persisted as m², prose prices outside the Template-A card range are stripped, VAT inference unified and parity-tested, low-confidence visual scope still gated.",
       "evidence": ".zenith/missions/client-experience-deep-bug-hunt/BUG_REPORT.md",
-      "at": "2026-12-13T13:19:53.081Z"
+      "at": "2026-12-13T14:41:25.221Z"
     },
     "VAL-CE-04": {
       "verdict": "fail",

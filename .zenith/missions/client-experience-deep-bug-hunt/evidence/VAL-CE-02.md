@@ -1,5 +1,5 @@
-# VAL-CE-02: fail
+# VAL-CE-02: pass
 
-- At: 2026-12-13T13:19:53.054Z
-- Note: Improved: project upsert serialized with advisory lock + active/type resolution, visitor resolution conflict-safe, memory keeps newest facts. Open: TS/Python area-postcode parser divergence (1400 sq ft, year-as-postcode), phone normalization parity reported as unsafe to change.
+- At: 2026-12-13T14:41:25.183Z
+- Note: After V5: TS/Python area/postcode parity pinned by a shared fixture, active scope passed into the parser, refusal keys aligned, project upsert serialized, visitor resolution conflict-safe, memory keeps newest facts. Cross-channel journey, QA and worker suites green. (Phone normalization remains a reported P3 outside this assertion.)
 - Evidence: .zenith/missions/client-experience-deep-bug-hunt/BUG_REPORT.md
