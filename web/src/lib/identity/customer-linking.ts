@@ -432,7 +432,10 @@ export function extractScopeAndRefusalsFromMessage(
   const postcodeCandidate = postcodeCityMatch?.[1] ?? postcodePrefixedMatch?.[1] ?? null;
   if (postcodeCandidate) {
     const num = Number(postcodeCandidate);
-    const isLikelyYear = num >= 1900 && num <= 2039;
+    // 2020-2039 are the only four-digit numbers that are almost always a year
+    // in customer speech ("vi starter i 2026"). 1900-2019 overlap real Danish
+    // postcodes (e.g. 2000 Frederiksberg), so they stay eligible.
+    const isLikelyYear = num >= 2020 && num <= 2039;
     const followedByCurrency = new RegExp(`\\b${postcodeCandidate}\\s*(?:kr\\.?|dkk|kroner|m2|m²|kvm)\\b`, 'i').test(text);
     if (!isLikelyYear && !followedByCurrency) {
       patch.postcode = postcodeCandidate;

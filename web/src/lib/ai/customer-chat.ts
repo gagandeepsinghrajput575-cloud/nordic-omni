@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { inferenceJson } from './inference';
 import type { EscalationReason } from './escalation';
 import type { ChatContactContext, ChatMessageRow } from '@/lib/db/chat';
+import { STAGES } from '@/lib/pipeline';
 import {
   AI_DISCLOSURE_CHAT_DA,
   AI_DISCLOSURE_CHAT_EN,
@@ -31,15 +32,18 @@ export function loadBrandSafetyPolicy(): string {
   return '';
 }
 
+type PipelineStageValue = (typeof STAGES)[number][0];
+const PIPELINE_STAGE_VALUES = STAGES.map(([value]) => value) as [
+  PipelineStageValue,
+  ...PipelineStageValue[],
+];
+
 const ResultSchema = z.object({
   reply: z.string().trim().min(1).max(1000),
   intent: z
     .enum(['faq', 'qualification', 'estimate', 'inspection', 'support', 'complaint', 'human', 'other'])
     .default('other'),
-  stage: z
-    .enum(['new_lead', 'contacted', 'qualified', 'dire_escalated', 'closed_won', 'closed_lost'])
-    .nullable()
-    .default(null),
+  stage: z.enum(PIPELINE_STAGE_VALUES).nullable().default(null),
   lead_score: z.number().int().min(0).max(100).nullable().default(null),
   memory_update: z.string().trim().max(700).nullable().default(null),
   estimate: z
@@ -370,6 +374,59 @@ export function stripUnbackedEstimateProse(reply: string, isDanish: boolean): st
     : 'I cannot share a verified price range without an approved catalog calculation. Please share a little more about the scope, or ask for the owner to review the job.';
 }
 
+const GLOBAL_PRICE_PROSE_RE = new RegExp(UNBACKED_PRICE_PROSE_RE.source, 'gi');
+
+function parseProseDkkAmount(raw: string): number | null {
+  const cleaned = raw
+    .replace(/\s*(?:kr\.?|dkk|kroner|kronor)\s*$/i, '')
+    .replace(/\s*,-$/, '')
+    .replace(/\s/g, '');
+  if (!cleaned) return null;
+  // Danish formatting: '.' groups thousands, ',' is the decimal separator.
+  const normalized = cleaned.includes(',')
+    ? cleaned.replace(/\./g, '').replace(',', '.')
+    : cleaned.replace(/\./g, '');
+  const value = Number(normalized);
+  return Number.isFinite(value) ? value : null;
+}
+
+/**
+ * Removes prose prices that contradict the server-verified Template-A range.
+ * A price inside the card range (2 % tolerance on each edge) may be restated by
+ * the model and is kept; anything outside is unbacked and stripped. The card
+ * itself is appended by `ensureChatComplianceReply` and is never touched here.
+ */
+export function stripOutOfRangeEstimateProse(
+  reply: string,
+  isDanish: boolean,
+  range: { min: number; max: number },
+): string {
+  const low = Math.min(range.min, range.max);
+  const high = Math.max(range.min, range.max);
+  const allowedMin = low * 0.98;
+  const allowedMax = high * 1.02;
+  let removed = false;
+  const filtered = reply.replace(GLOBAL_PRICE_PROSE_RE, (match) => {
+    const amount = parseProseDkkAmount(match);
+    if (amount === null) return match;
+    if (amount >= allowedMin && amount <= allowedMax) return match;
+    removed = true;
+    return '';
+  });
+  if (!removed) return reply;
+  const tidied = filtered
+    .replace(/\(\s*\)/g, '')
+    .replace(/\s+([,.;:!?])/g, '$1')
+    .replace(/([,.;:!?])(?:\s*[,.;:!?])+/g, '$1')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/^[\s,;:.!?-]+|[\s,;:.!?-]+$/g, '')
+    .trim();
+  if (tidied) return tidied;
+  return isDanish
+    ? 'Jeg kan ikke oplyse et verificeret prisoverslag uden en godkendt katalogberegning. Del gerne lidt mere om omfanget, eller bed om at ejeren gennemgår opgaven for et konkret overslag.'
+    : 'I cannot share a verified price range without an approved catalog calculation. Please share a little more about the scope, or ask for the owner to review the job.';
+}
+
 /**
  * Language in the assistant's own reply that sounds like a binding commitment
  * (an order placed, a booking confirmed, a deal agreed). Negated disclaimers
@@ -396,12 +453,18 @@ export function ensureChatComplianceReply(params: {
   hasPriorAiTurn: boolean;
   businessName?: string;
   templateA?: TemplateAIndicationResult | null;
+  /** Numeric server-verified range behind `templateA`, when known. */
+  templateARange?: { min: number; max: number } | null;
   customerAcceptanceIntent?: boolean;
 }): string {
   let reply = params.reply.trim();
   const lang = params.isDanish ? 'da' : 'en';
 
-  if (!params.templateA) {
+  if (params.templateA && params.templateARange) {
+    // A card exists, so only strip prose prices that fall outside its range.
+    reply = stripOutOfRangeEstimateProse(reply, params.isDanish, params.templateARange);
+  } else {
+    // Without a verified range (card or not) no DKK figure in prose is backed.
     reply = stripUnbackedEstimateProse(reply, params.isDanish);
   }
 
@@ -555,9 +618,7 @@ export function parseChatResult(value: unknown): ChatTurnResult {
   const validIntents = new Set([
     'faq', 'qualification', 'estimate', 'inspection', 'support', 'complaint', 'human', 'other',
   ]);
-  const validStages = new Set([
-    'new_lead', 'contacted', 'qualified', 'dire_escalated', 'closed_won', 'closed_lost',
-  ]);
+  const validStages = new Set<string>(PIPELINE_STAGE_VALUES);
   const validReasons = new Set([
     'angry_customer', 'high_value_emergency', 'ai_unanswered_question', 'human_requested',
   ]);

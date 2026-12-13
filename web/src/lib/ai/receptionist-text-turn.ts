@@ -28,7 +28,7 @@ import {
   generateChatTurnWithMeta,
 } from '@/lib/ai/customer-chat';
 import { recordEscalation } from '@/lib/ai/escalation';
-import { calculateEstimate } from '@/lib/estimation';
+import { calculateEstimate, type CatalogItem } from '@/lib/estimation';
 import {
   applyDanishVatOnce,
   sanitizePublicEstimatePayload,
@@ -73,14 +73,29 @@ export async function handleReceptionistTextTurn({
     console.error('[chat] failed to cancel pending follow-ups:', error);
   });
 
-  const extracted = extractScopeAndRefusalsFromMessage(text);
-  const activeProject = await upsertCustomerProjectRecord({
+  // Resolve the active project BEFORE extracting so the parser can see the
+  // existing scope (e.g. an established roof areaSource) and preserve it when
+  // the customer gives a general area on a later turn.
+  const projectBeforeTurn = await upsertCustomerProjectRecord({
     tenantId: context.tenant.id,
     contactId,
     projectId,
-    scopePatch: extracted.patch,
-    refusalsAdded: extracted.refusalsAdded,
   }).catch(() => null);
+  const extracted = extractScopeAndRefusalsFromMessage(
+    text,
+    projectBeforeTurn?.current_scope_json ?? null,
+  );
+  const hasScopeUpdate =
+    Object.keys(extracted.patch).length > 0 || extracted.refusalsAdded.length > 0;
+  const activeProject = hasScopeUpdate
+    ? await upsertCustomerProjectRecord({
+        tenantId: context.tenant.id,
+        contactId,
+        projectId: projectBeforeTurn?.id ?? projectId,
+        scopePatch: extracted.patch,
+        refusalsAdded: extracted.refusalsAdded,
+      }).catch(() => projectBeforeTurn)
+    : projectBeforeTurn;
   // The upsert is ownership-checked. Never fall back to a raw client-supplied
   // project id: it could point at another tenant's project.
   const activeProjectId = activeProject?.id ?? null;
@@ -247,16 +262,23 @@ export async function handleReceptionistTextTurn({
         return null;
       });
 
+      // `scopeValue` is only a m² area when the template is priced per m².
+      // Hourly templates return billable hours; storing those in
+      // project_estimates.square_meters / current_scope_json.squareMeters
+      // poisons every later m² calculation. Hours are shown as hours instead.
+      const isHourPriced = unitEconomics?.pricingUnit === 'hour';
       const estimate = unitEconomics
         ? {
             minimum: unitEconomics.economics.sellPriceIncVatMinDkk,
             maximum: unitEconomics.economics.sellPriceIncVatMaxDkk,
             midpoint: unitEconomics.economics.sellPriceIncVatMidDkk,
             service: unitEconomics.serviceName,
-            squareMeters:
-              unitEconomics.pricingUnit === 'm2' || unitEconomics.pricingUnit === 'hour'
-                ? unitEconomics.scopeValue
-                : null,
+            squareMeters: scopeValueForSquareMeters(
+              unitEconomics.pricingUnit,
+              unitEconomics.scopeValue,
+            ),
+            estimatedHoursMin: isHourPriced ? unitEconomics.duration.estimatedHoursMin : undefined,
+            estimatedHoursMax: isHourPriced ? unitEconomics.duration.estimatedHoursMax : undefined,
           }
         : (() => {
             const legacy = calculateEstimate(
@@ -264,12 +286,24 @@ export async function handleReceptionistTextTurn({
               result.estimate!.catalog_item_id,
               effectiveSquareMeters,
             );
+            // The legacy calculator also returns hours in `squareMeters` for
+            // hourly catalog items, so only area-priced items may persist it.
+            const legacyAreaPriced = isCatalogItemAreaPriced(
+              context.tenant.pricing_catalog.find(
+                (entry) => entry.id === result.estimate!.catalog_item_id,
+              ),
+            );
             return {
               minimum: applyDanishVatOnce(legacy.minimum, legacy.vatIncluded),
               maximum: applyDanishVatOnce(legacy.maximum, legacy.vatIncluded),
               midpoint: applyDanishVatOnce(legacy.midpoint, legacy.vatIncluded),
               service: legacy.service,
-              squareMeters: legacy.squareMeters,
+              squareMeters: scopeValueForSquareMeters(
+                legacyAreaPriced ? 'm2' : null,
+                legacy.squareMeters,
+              ),
+              estimatedHoursMin: undefined,
+              estimatedHoursMax: undefined,
             };
           })();
 
@@ -303,6 +337,8 @@ export async function handleReceptionistTextTurn({
       estimateView = sanitizePublicEstimatePayload({
         service: estimate.service,
         squareMeters: estimate.squareMeters,
+        estimatedHoursMin: estimate.estimatedHoursMin,
+        estimatedHoursMax: estimate.estimatedHoursMax,
         minimumIncVatDkk: estimate.minimum,
         maximumIncVatDkk: estimate.maximum,
         midpointIncVatDkk: estimate.midpoint,
@@ -323,6 +359,9 @@ export async function handleReceptionistTextTurn({
     hasPriorAiTurn,
     businessName: context.tenant.name,
     templateA: estimateView?.templateA ?? null,
+    templateARange: estimateView
+      ? { min: estimateView.minimum, max: estimateView.maximum }
+      : null,
     customerAcceptanceIntent: acceptanceIntent,
   });
 
@@ -420,6 +459,14 @@ export async function handleReceptionistTextTurn({
       maximum: estimateView.maximum,
       service: estimateView.service,
       disclaimer: estimateView.disclaimer,
+      // Hourly work is reported in hours, never as square meters.
+      ...(estimateView.estimatedHoursMin != null
+        ? {
+            estimatedHoursMin: estimateView.estimatedHoursMin,
+            estimatedHoursMax:
+              estimateView.estimatedHoursMax ?? estimateView.estimatedHoursMin,
+          }
+        : {}),
     } : null,
     inspection: inspectionId ? { recorded: true, confirmed: false } : null,
     escalation: escalationView,
@@ -459,3 +506,33 @@ export async function handleReceptionistTextTurn({
   }
 }
 
+/**
+ * True only when a catalog item is priced per square metre. Mirrors the model
+ * inference in `calculateEstimate` so hours (per-hour items) are never mistaken
+ * for a m² scope value.
+ */
+function isCatalogItemAreaPriced(item: CatalogItem | undefined): boolean {
+  if (!item) return false;
+  const unit = item.unit ?? '';
+  const model =
+    item.estimate_model ??
+    (/kvadratmeter|m²/i.test(unit)
+      ? 'per_square_meter'
+      : /pr\.?\s*time|timetakst|\bhour\b/i.test(unit)
+        ? 'per_hour'
+        : 'fixed');
+  return model === 'per_square_meter';
+}
+
+/**
+ * Maps a pricing scope to a m² value only for area-priced units. Hourly (and
+ * linear-meter/point) scopes must never be persisted as square meters.
+ */
+export function scopeValueForSquareMeters(
+  pricingUnit: string | null | undefined,
+  scopeValue: number | null | undefined,
+): number | null {
+  if (pricingUnit !== 'm2') return null;
+  if (typeof scopeValue !== 'number' || !Number.isFinite(scopeValue) || scopeValue <= 0) return null;
+  return scopeValue;
+}

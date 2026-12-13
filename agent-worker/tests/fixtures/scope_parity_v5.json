@@ -1,0 +1,12 @@
+{
+  "cases": [
+    { "name": "sq-ft-is-area-not-postcode", "text": "1400 sq ft" },
+    { "name": "year-is-not-postcode", "text": "vi starter i 2026" },
+    { "name": "currency-is-not-postcode", "text": "pris i 1500 kr" },
+    { "name": "roof-context-pitched", "text": "Taget er 140 m2 pitched roof" },
+    { "name": "roof-and-footprint", "text": "grundplan 121 m2 og tagflade 140 m2" },
+    { "name": "postcode-context", "text": "postnummer 2600" },
+    { "name": "postcode-in-context", "text": "vi bor i 2600" },
+    { "name": "city-after-postcode", "text": "Badeværelse på 8 m² i 2100 København" }
+  ]
+}
