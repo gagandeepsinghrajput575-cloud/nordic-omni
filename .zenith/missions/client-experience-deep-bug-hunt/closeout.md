@@ -40,6 +40,6 @@ Executed in waves: 8 first-pass fixes, VAT unification, newest-fact memory trunc
 
 - **Merged and verified:** `19ebefc` (web chat), `f7d59d6` (worker merge), `7d3164b` (quoting), `6342a17` (TS/Python parity repair after the quoting lane broke VAL-VERIFY-002).
 - **Final suites:** web 551 tests / 549 pass / 2 known environment-only failures; worker 143 pass / 5 skip / 74 subtests; root 30/30; `tsc` 0.
-- **Verdicts after remediation:** VAL-CE-01 and VAL-CE-07 now **pass**. VAL-CE-02/03/04/05/06/08 remain **fail** with the open reasons recorded in `evidence/`.
+- **Verdicts after remediation:** VAL-CE-01, VAL-CE-02, VAL-CE-03, VAL-CE-04, VAL-CE-05 and VAL-CE-07 now **pass** (04/05 verified in a live browser pass on localhost:3111 on 2026-12-13). VAL-CE-06 and VAL-CE-08 remain **fail**: the review-marketing consent grant needs a consent-schema migration (purpose/channel CHECKs plus the guarded contract tests), and the prompt duplication / two-chat-client redundancy is documented debt, not removed.
 - **Still open (highest value next):** hours stored as m² for hourly templates; TS/Python area/postcode parser divergence; unbacked-prose guard when a Template-A card exists; publish review is a single-user step; full live browser click-through; dead-code/redundancy removal; prompt duplication merge.
 - One Agent Manager session (quoting) was created from a stale base; its work was cherry-picked onto the current tree and the resulting parity break repaired by the orchestrator.

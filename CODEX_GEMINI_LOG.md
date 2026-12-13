@@ -1499,3 +1499,9 @@ Report PASS, FAIL, or BLOCKED per step, with screenshots or exact observed state
 - **Final verification:** `tsc` 0; web 569 tests / 567 pass / 2 known environment-only fails; worker 143 pass / 5 skip / 74 subtests; root 30/30.
 - **Zenith verdicts:** VAL-CE-01, VAL-CE-02, VAL-CE-03 and VAL-CE-07 pass; VAL-CE-04, VAL-CE-05, VAL-CE-06 and VAL-CE-08 still fail (gate closed). Remaining reasons: no full live browser click-through of the portal, review-marketing consent grant blocked by the consent schema's allowed purposes/channels, prompt duplication and two-chat-client redundancy still live, and the personalized-pricing re-derivation at publish needs a persisted flag.
 - **Known stale-base pattern:** Agent Manager worktrees have twice been created from an older branch tip. Every lane now verifies its base first and fast-forwards with `git merge feature/check-2` (never a reset). Check `git log -1` in a new worktree before trusting it.
+
+## 2026-12-13 — Kilo (subq-savant) — Live browser pass + final verdicts
+
+- Started the shared dev preview on 3111 (none was running) and clicked through the contractor portal (overview, pipeline, AI assistant, settings/Prisliste, simulator, lead detail) and the public embed with the Playwright browser. Only a favicon 404 in the console; /portal/leads/abc renders the 404 page; the Prisliste tab has 7 rows, 35 metadata hidden inputs and no blank unit selects, verifying the pricing-form fix in the DOM.
+- Zenith verdicts: VAL-CE-01/02/03/04/05/07 pass, VAL-CE-06/08 fail (gate closed). 06 is blocked on a consent-schema migration for review-marketing grants; 08 is documented redundancy debt (prompt duplication, two chat clients).
+- Final suites: web 569/567 pass (2 known environment failures), worker 143 pass / 5 skip / 74 subtests, root 30/30, tsc 0.
