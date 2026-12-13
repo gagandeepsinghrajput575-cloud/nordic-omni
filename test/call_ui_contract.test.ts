@@ -26,8 +26,16 @@ test('browser microphone has one owner and agent readiness is required', () => {
 });
 
 test('failed call attempts are marked missed rather than left ringing', () => {
-  assert.match(publicCall, /\/api\/livekit\/abandon/);
-  assert.match(panelCall, /\/api\/livekit\/abandon/);
+  // The abandon request lives in one idempotent helper; both call surfaces must
+  // go through it instead of hand-rolling the fetch.
+  const attemptHelper = readFileSync(
+    new URL('../web/src/lib/livekit/attempt.ts', import.meta.url),
+    'utf8',
+  );
+  assert.match(attemptHelper, /\/api\/livekit\/abandon/);
+  assert.match(attemptHelper, /keepalive:\s*true/);
+  assert.match(publicCall, /abandonCallAttempt|BrowserCallAttempt/);
+  assert.match(panelCall, /abandonCallAttempt|BrowserCallAttempt/);
 });
 
 test('call attempts no longer construct reusable room names in the browser', () => {
