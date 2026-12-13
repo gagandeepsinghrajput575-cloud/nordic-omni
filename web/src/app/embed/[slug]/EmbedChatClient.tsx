@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Check, MessageSquare, Phone, Send, ShieldCheck, Upload } from 'lucide-react';
 import { Spinner } from '@/components/ui/SubmitButton';
+import { detectActiveChatLanguage } from '@/lib/ai/chat-language';
 
 interface MaterialOption {
   tier: 'budget' | 'standard' | 'premium';
@@ -45,22 +46,30 @@ function getOrCreateVisitorId(slug: string): string {
   }
 }
 
-const CLIENT_EN_SIGNAL_RE =
-  /\b(?:hello|hi|thanks|thank|please|bathroom|kitchen|roof|quote|estimate|visit|inspection|budget|tiles|postcode|measured|sure|would|rather|move|sink|island|footprint|gutters|sheets|unknown|grey|gray|want|need|keep|reuse|plumbing|area|square|meters|metres|can|could|the|this|that|with|from|what|when|where|have|not|yes|no)\b/gi;
-const CLIENT_DA_SIGNAL_RE =
-  /[æøåÆØÅ]|\b(?:hej|tak|gerne|badeværelse|køkken|besigtigelse|tilbud|pris|overslag|lejlighed|hus|postnummer|fliser|tag|jeg|vi|kan|vil|skal|ikke|hvad|hvor|med|for|på|om|til|fra|er|har|det|den|der)\b/gi;
+function newClientMessageId(): string {
+  try {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+      return crypto.randomUUID();
+    }
+  } catch {}
+  return `c_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
+}
 
-function inferWidgetLanguage(text: string, current: 'da' | 'en'): 'da' | 'en' {
-  const trimmed = text.trim();
-  if (!trimmed) return current;
-  const enCount = trimmed.match(CLIENT_EN_SIGNAL_RE)?.length ?? 0;
-  const daCount = trimmed.match(CLIENT_DA_SIGNAL_RE)?.length ?? 0;
-  const hasDaChars = /[æøåÆØÅ]/.test(trimmed);
-  if (enCount >= 2 && enCount > daCount && !hasDaChars) return 'en';
-  if (daCount >= 2 && daCount > enCount) return 'da';
-  if (hasDaChars && daCount >= enCount) return 'da';
-  if (enCount > 0 && daCount === 0) return 'en';
-  return current;
+function localizedHttpError(
+  status: number,
+  payload: { error?: string } | null,
+  t: (da: string, en: string) => string,
+): string {
+  switch (status) {
+    case 429:
+      return t('For mange beskeder. Prøv igen om lidt.', 'Too many messages. Try again shortly.');
+    case 400:
+      return t('Skriv en kort besked først.', 'Write a short message first.');
+    case 404:
+      return t('Chatten er ikke tilgængelig lige nu.', 'Chat is unavailable right now.');
+    default:
+      return payload?.error || t('Beskeden kunne ikke sendes.', 'Could not send message.');
+  }
 }
 
 export function EmbedChatClient({
@@ -148,7 +157,7 @@ export function EmbedChatClient({
     if (!clean || sending || handedOver) return;
     const activeVisitorId = visitorId || getOrCreateVisitorId(slug);
     if (!visitorId) setVisitorId(activeVisitorId);
-    const turnLanguage = inferWidgetLanguage(clean, activeLang);
+    const turnLanguage = detectActiveChatLanguage(clean, activeLang);
     if (turnLanguage !== activeLang) {
       setActiveLang(turnLanguage);
     }
@@ -172,6 +181,7 @@ export function EmbedChatClient({
           message: clean,
           phoneNumber: phoneToSend,
           projectId: projectId ?? undefined,
+          clientMessageId: newClientMessageId(),
           verifyToken: activeVerifyToken ?? undefined,
           preferredChannel: 'web_chat',
           language: turnLanguage,
@@ -179,7 +189,7 @@ export function EmbedChatClient({
       });
       const payload = await res.json().catch(() => null);
       if (!res.ok || !payload?.ok) {
-        throw new Error(payload?.error || t('Beskeden kunne ikke sendes.', 'Could not send message.'));
+        throw new Error(localizedHttpError(res.status, payload, t));
       }
       if (payload.language === 'da' || payload.language === 'en') {
         setActiveLang(payload.language);

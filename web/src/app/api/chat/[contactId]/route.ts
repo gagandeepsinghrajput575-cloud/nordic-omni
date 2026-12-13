@@ -8,10 +8,13 @@ import { getSession } from '@/lib/auth/session';
 import { canUseCustomerLink } from '@/lib/auth/customer-links';
 
 export const dynamic = 'force-dynamic';
+// Up to two 25 s inference passes plus DB work must fit in the platform window.
+export const maxDuration = 60;
 
 const BodySchema = z.object({
   message: z.string().trim().min(1).max(700),
   projectId: z.string().uuid().optional().nullable(),
+  clientMessageId: z.string().trim().min(6).max(100).optional().nullable(),
 });
 const limiter = new FixedWindowRateLimiter(20, 5 * 60_000);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -56,6 +59,7 @@ export async function POST(
     context,
     text,
     projectId: parsed.data.projectId,
+    clientMessageId: parsed.data.clientMessageId,
     metadata: { source: 'public_chat' },
   }));
 }

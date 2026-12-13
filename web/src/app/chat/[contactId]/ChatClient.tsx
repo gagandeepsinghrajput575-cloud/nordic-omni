@@ -16,6 +16,32 @@ interface InitialMessage { id: string; role: 'customer' | 'ai' | 'owner'; conten
 interface EstimateView { minimum: number; maximum: number; service: string; disclaimer: string }
 interface UiMessage extends InitialMessage { estimate?: EstimateView; notice?: boolean }
 
+function newClientMessageId(): string {
+  try {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+      return crypto.randomUUID();
+    }
+  } catch {}
+  return `c_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
+}
+
+function localizedHttpError(
+  status: number,
+  payload: { error?: string } | null,
+  t: (da: string, en: string) => string,
+): string {
+  switch (status) {
+    case 429:
+      return t('For mange beskeder. Prøv igen om lidt.', 'Too many messages. Try again shortly.');
+    case 400:
+      return t('Skriv en kort besked først.', 'Write a short message first.');
+    case 404:
+      return t('Chatten er ikke tilgængelig lige nu.', 'Chat is unavailable right now.');
+    default:
+      return payload?.error || t('Beskeden blev ikke sendt.', 'Message not sent.');
+  }
+}
+
 export function ChatClient({ contactId, contactName, tenantName, isDanish, initialMessages, autoReply, uploadToken }: {
   uploadToken: string;
   contactId: string; contactName: string | null; tenantName: string; isDanish: boolean; initialMessages: InitialMessage[]; autoReply: boolean;
@@ -72,9 +98,9 @@ export function ChatClient({ contactId, contactName, tenantName, isDanish, initi
     setText('');
     setMessages((current) => [...current, { id: `local-${Date.now()}`, role: 'customer', content: clean, channel: 'web_chat', createdAt: new Date().toISOString() }]);
     try {
-      const response = await fetch(`/api/chat/${contactId}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: clean }) });
+      const response = await fetch(`/api/chat/${contactId}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: clean, clientMessageId: newClientMessageId() }) });
       const payload = await response.json().catch(() => null);
-      if (!response.ok || !payload?.ok) throw new Error(payload?.error || t('Beskeden blev ikke sendt.', 'Message not sent.'));
+      if (!response.ok || !payload?.ok) throw new Error(localizedHttpError(response.status, payload, t));
       if (payload.handedOver) {
         setHandedOver(true);
         setMessages((current) => [...current, { id: `notice-${Date.now()}`, role: 'ai', content: payload.notice, channel: 'web_chat', createdAt: new Date().toISOString(), notice: true }]);

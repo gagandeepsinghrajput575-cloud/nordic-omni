@@ -18,6 +18,7 @@ import {
   resolveTrustedVisualScopeValue,
 } from '@/lib/identity/customer-linking';
 import { dispatchWebhookEvent } from '@/lib/webhooks';
+import { cancelPendingFollowupsAdmin } from '@/lib/followup/sequences';
 import {
   buildDeterministicEscalationTurn,
   detectActiveChatLanguage,
@@ -42,12 +43,14 @@ export async function handleReceptionistTextTurn({
   projectId = null,
   language,
   metadata,
+  clientMessageId = null,
 }: {
   context: ChatContactContext;
   text: string;
   projectId?: string | null;
   language?: 'da' | 'en';
   metadata: Record<string, unknown>;
+  clientMessageId?: string | null;
 }) {
   const activeLanguage = detectActiveChatLanguage(text, language ?? loadedContext.contact.preferred_language);
   const context = {
@@ -63,7 +66,11 @@ export async function handleReceptionistTextTurn({
     direction: 'inbound',
     sender: 'customer',
     content: text,
-    metadata,
+    metadata: clientMessageId ? { ...metadata, clientMessageId } : metadata,
+  });
+  // A customer reply supersedes any pending automated follow-up.
+  await cancelPendingFollowupsAdmin(context.tenant.id, contactId, 'customer_replied').catch((error) => {
+    console.error('[chat] failed to cancel pending follow-ups:', error);
   });
 
   const extracted = extractScopeAndRefusalsFromMessage(text);
@@ -74,13 +81,21 @@ export async function handleReceptionistTextTurn({
     scopePatch: extracted.patch,
     refusalsAdded: extracted.refusalsAdded,
   }).catch(() => null);
-  const activeProjectId = activeProject?.id ?? projectId;
+  // The upsert is ownership-checked. Never fall back to a raw client-supplied
+  // project id: it could point at another tenant's project.
+  const activeProjectId = activeProject?.id ?? null;
 
-  if (context.tenant.reception_mode === 'human_forward') {
+  // Deterministic classification runs BEFORE the human-takeover returns so a
+  // life-safety emergency still gets 112 guidance and an escalation record
+  // even when auto-reply is off or the office forwards calls personally.
+  const forced = detectDeterministicChatEscalation(text, context.agent.escalation_policy);
+  const emergency = forced?.reason === 'high_value_emergency' ? forced : null;
+
+  if (!emergency && context.tenant.reception_mode === 'human_forward') {
     return { ok: true, handedOver: true, reply: null,
       notice: isDanish ? 'Kontoret håndterer opkald personligt. Ring til hovednummeret.' : 'This office handles calls personally. Please call the main number.', message: inbound };
   }
-  if (!context.contact.ai_auto_reply_enabled) {
+  if (!emergency && !context.contact.ai_auto_reply_enabled) {
     return {
       ok: true,
       handedOver: true,
@@ -93,10 +108,12 @@ export async function handleReceptionistTextTurn({
     };
   }
 
+  // The inbound message is already written. From here on a later DB error must
+  // never bubble up as a 500: a resend would duplicate the message/estimate.
+  try {
   const history = await loadChatMessages(context.tenant.id, contactId, 12);
   const hasPriorAiTurn = history.some((message) => message.sender === 'ai');
   const acceptanceIntent = detectCustomerAcceptanceIntent(text);
-  const forced = detectDeterministicChatEscalation(text, context.agent.escalation_policy);
   const projectMemoryNote = buildAuthoritativeProjectMemoryNote(activeProject);
   const effectiveContext = projectMemoryNote
     ? {
@@ -123,7 +140,9 @@ export async function handleReceptionistTextTurn({
         fallbackUsed = outcome.fallbackUsed;
         return outcome.result;
       })();
-  if (forced) {
+  // Any escalation (deterministic or LLM-detected) must clear pricing and
+  // inspection payloads, exactly like the forced path.
+  if (forced || result.escalation?.needed) {
     result.estimate = null;
     result.inspection_request = null;
   }
@@ -407,5 +426,36 @@ export async function handleReceptionistTextTurn({
     aiDisclosed: true,
     nonBindingOnly: true,
   };
+  } catch (error) {
+    console.error('[chat] post-message processing failed after a partial write:', error);
+    const fallbackReply = isDanish
+      ? 'Tak for din besked. Jeg har noteret den til kontoret, som følger op.'
+      : 'Thanks for your message. I have recorded it for the office to follow up.';
+    const assistant = await appendChatMessage({
+      tenantId: context.tenant.id,
+      contactId,
+      channel: 'web_chat',
+      direction: 'outbound',
+      sender: 'ai',
+      content: fallbackReply,
+      metadata: { ...metadata, fallbackUsed: true, partialWrite: true },
+    }).catch(() => null);
+    return {
+      ok: true,
+      handedOver: false,
+      reply: fallbackReply,
+      language: activeLanguage,
+      fallbackUsed: true,
+      scopeReviewRequired: false,
+      materialInspectionRequired: false,
+      message: assistant ?? inbound,
+      projectId: activeProjectId,
+      estimate: null,
+      inspection: null,
+      escalation: null,
+      aiDisclosed: true,
+      nonBindingOnly: true,
+    };
+  }
 }
 

@@ -21,6 +21,7 @@ const WidgetBodySchema = z.object({
   fullName: z.string().trim().max(120).optional().nullable(),
   verifyToken: z.string().trim().min(16).max(512).optional().nullable(),
   projectId: z.string().uuid().optional().nullable(),
+  clientMessageId: z.string().trim().min(6).max(100).optional().nullable(),
   preferredChannel: z
     .enum(['web_chat', 'sms', 'messenger', 'whatsapp', 'instagram', 'email'])
     .optional(),
@@ -84,10 +85,10 @@ export async function POST(
     .startsWith('en')
     ? 'en'
     : 'da';
-  const effectiveLanguage = detectActiveChatLanguage(
-    parsed.data.message,
-    parsed.data.language ?? defaultLang,
-  );
+  // Only an explicit visitor choice outranks the language stored on a returning
+  // contact. For a language-neutral message we must not reset them to the
+  // tenant default.
+  const explicitLanguage = parsed.data.language;
   const detectedPhone = parsed.data.phoneNumber || extractPhoneFromMessage(parsed.data.message);
 
   const verifiedLink = parsed.data.verifyToken
@@ -102,7 +103,7 @@ export async function POST(
     fullName: parsed.data.fullName ?? null,
     verifiedContactId: verifiedLink?.contactId ?? null,
     preferredChannel: parsed.data.preferredChannel ?? 'web_chat',
-    language: effectiveLanguage,
+    language: explicitLanguage ?? defaultLang,
   });
 
   const contactId = resolved.contactId;
@@ -111,10 +112,19 @@ export async function POST(
     return NextResponse.json({ error: 'Chat unavailable' }, { status: 404 });
   }
 
+  const storedLanguage: 'da' | 'en' = String(context.contact.preferred_language ?? defaultLang)
+    .toLowerCase()
+    .startsWith('en')
+    ? 'en'
+    : 'da';
+  const effectiveLanguage =
+    explicitLanguage ?? detectActiveChatLanguage(parsed.data.message, storedLanguage);
+
   const turn = await handleReceptionistTextTurn({
     context,
     text: parsed.data.message,
     projectId: parsed.data.projectId,
+    clientMessageId: parsed.data.clientMessageId,
     language: effectiveLanguage,
     metadata: {
       source: 'website_widget',
