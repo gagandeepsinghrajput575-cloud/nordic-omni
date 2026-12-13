@@ -48,6 +48,17 @@ VALID_STAGES = (
 
 DANISH_VAT_RATE = 0.25
 
+# call_logs.dire_reason is a constrained DB enum (no human_requested /
+# after_hours). Keep the real reason wherever it is representable and use the
+# web surface's default only when it is not.
+_CALL_LOG_DIRE_REASONS = frozenset(
+    {"angry_customer", "high_value_emergency", "ai_unanswered_question"}
+)
+
+
+def _call_log_dire_reason(reason: str) -> str:
+    return reason if reason in _CALL_LOG_DIRE_REASONS else "ai_unanswered_question"
+
 SKABELON_A_HEADING_DA = (
     "UFORPLIGTENDE AI-PRISINDIKATION — IKKE ET BINDENDE TILBUD ELLER PRISOVERSLAG"
 )
@@ -1082,7 +1093,7 @@ class CustomerAgent(Agent):
             room_name=self.room_name,
             tenant_id=str(self.tenant["id"]),
             status="dire_hold_for_owner",
-            dire_reason="ai_unanswered_question",
+            dire_reason=_call_log_dire_reason(normalized_reason),
             briefing=briefing_for_owner,
         )
         payload = {
@@ -1144,11 +1155,13 @@ class CustomerAgent(Agent):
                 "ai_unanswered_question",
                 "human_requested",
             )
-            else "high_value_emergency"
+            # Align with web: an unknown reason is an unanswered question,
+            # never an invented high-value emergency.
+            else "ai_unanswered_question"
         )
-        call_dire_reason = (
-            "ai_unanswered_question" if reason == "human_requested" else reason
-        )
+        # The escalation row / payload keeps the real reason; only the
+        # constrained call_logs enum is narrowed.
+        call_dire_reason = _call_log_dire_reason(reason)
 
         await self.db.update_contact_stage(
             str(self.contact["id"]), str(self.tenant["id"]),

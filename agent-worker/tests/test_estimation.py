@@ -97,6 +97,23 @@ class EstimationTests(unittest.TestCase):
         with self.assertRaises(EstimateError):
             calculate_estimate([None], "project", 1)
 
+    def test_vat_defaults_to_included_but_explicit_flag_and_ekskl_unit_win(self):
+        # Owner decision 002: catalog prices are consumer prices, so an
+        # unlabelled item is VAT-included.
+        self.assertTrue(calculate_estimate([item(unit="neutral")], "project", 1).vat_included)
+        self.assertTrue(
+            calculate_estimate([item(unit="pris inkl. moms")], "project", 1).vat_included
+        )
+        self.assertFalse(
+            calculate_estimate([item(unit="pris ekskl. moms")], "project", 1).vat_included
+        )
+        self.assertFalse(
+            calculate_estimate([item(vat_included=False)], "project", 1).vat_included
+        )
+        self.assertTrue(
+            calculate_estimate([item(vat_included=True)], "project", 1).vat_included
+        )
+
     def test_unknown_scope_and_out_of_catalog_work_fail_closed(self):
         with self.assertRaises(EstimateError):
             calculate_estimate(CATALOG, "proj-extension", None)
