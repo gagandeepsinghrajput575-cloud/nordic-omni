@@ -64,11 +64,7 @@ export default async function SimulatorPage({
         }
       />
 
-      <OwnerSimulator
-        tenantId={tenantId}
-        isDanish={isDanish}
-        catalog={tenant.pricing_catalog.map((item) => ({ id: item.id, service: item.service }))}
-      />
+      <OwnerSimulator tenantId={tenantId} isDanish={isDanish} />
 
       {contacts.length > 0 ? (
         // A plain GET form keeps this server-rendered: no client JS for a picker.

@@ -3,28 +3,6 @@
 import { useState } from 'react';
 import { RotateCcw, Send } from 'lucide-react';
 import { buttonClass } from '@/components/ui/form';
-import { formatDkk } from '@/lib/i18n/format';
-
-interface SimulationAnalysis {
-  index: number;
-  text: string;
-  language: 'da' | 'en';
-  escalation: { reason: string; urgency: number; briefing: string } | null;
-  scopePatch: Record<string, unknown>;
-  refusals: string[];
-  currentScope: Record<string, unknown>;
-  effectiveSquareMeters: number | null;
-  estimatePreview: { service: string; minimum: number; maximum: number } | null;
-  estimateSkippedReason: string | null;
-  acceptanceIntent: boolean;
-  visitIntent: boolean;
-  savedFacts: string[];
-}
-
-interface CatalogOption {
-  id: string;
-  service: string;
-}
 
 const PRESETS_DA = [
   { label: 'Badeværelse med rettelse', text: 'Hej, vi skal renovere et badeværelse på 8 m² i 2600 Glostrup. Jeg målte igen: det er faktisk 6 m². Vi vil ikke oplyse budget.' },
@@ -39,34 +17,19 @@ const PRESETS_EN = [
   { label: 'Price shopper', text: 'What does a new roof cost? I want a fixed price.' },
 ];
 
-const TAB_LABELS = {
-  da: { heard: 'Hørte', saved: 'Gemte', would: 'Ville gøre', why: 'Hvorfor' },
-  en: { heard: 'Heard', saved: 'Saved', would: 'Would do', why: 'Why' },
-} as const;
-
-type TabKey = 'heard' | 'saved' | 'would' | 'why';
-
 export function OwnerSimulator({
   tenantId,
   isDanish,
-  catalog,
 }: {
   tenantId: string;
   isDanish: boolean;
-  catalog: CatalogOption[];
 }) {
   const t = (da: string, en: string) => (isDanish ? da : en);
   const presets = isDanish ? PRESETS_DA : PRESETS_EN;
-  const labels = isDanish ? TAB_LABELS.da : TAB_LABELS.en;
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState<string[]>([]);
-  const [analyses, setAnalyses] = useState<SimulationAnalysis[]>([]);
-  const [catalogItemId, setCatalogItemId] = useState(catalog[0]?.id ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<TabKey>('heard');
-
-  const latest = analyses.at(-1) ?? null;
 
   async function run(next: string[]) {
     setBusy(true);
@@ -75,10 +38,10 @@ export function OwnerSimulator({
       const response = await fetch('/api/portal/simulator', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ tenantId, messages: next, catalogItemId: catalogItemId || null }),
+        body: JSON.stringify({ tenantId, messages: next }),
       });
       const payload = (await response.json().catch(() => ({}))) as {
-        analyses?: SimulationAnalysis[];
+        analyses?: unknown[];
         error?: string;
       };
       if (!response.ok || !payload.analyses) {
@@ -86,7 +49,6 @@ export function OwnerSimulator({
         return;
       }
       setMessages(next);
-      setAnalyses(payload.analyses);
     } catch {
       setError(t('Kunne ikke nå serveren.', 'Could not reach the server.'));
     } finally {
@@ -103,238 +65,84 @@ export function OwnerSimulator({
 
   function reset() {
     setMessages([]);
-    setAnalyses([]);
     setError(null);
-    setTab('heard');
   }
 
-  const dkk = (value: number) => formatDkk(Math.round(value), isDanish ? 'da' : 'en');
-
   return (
-    <div className="grid gap-4 xl:grid-cols-2">
-      <section className="card flex flex-col overflow-hidden">
-        <header className="flex items-center justify-between gap-3 border-b border-[var(--line)] px-4 py-3">
-          <h2 className="text-[13.5px] font-medium text-[var(--text)]">
-            {t('Skriv som en kunde', 'Type as a customer')}
-          </h2>
-          <button type="button" onClick={reset} className={buttonClass('ghost', 'sm', 'min-h-11')}>
-            <RotateCcw size={14} aria-hidden />
-            {t('Nulstil', 'Reset')}
+    <section className="card flex flex-col overflow-hidden">
+      <header className="flex items-center justify-between gap-3 border-b border-[var(--line)] px-4 py-3">
+        <h2 className="text-[13.5px] font-medium text-[var(--text)]">
+          {t('Skriv som en kunde', 'Type as a customer')}
+        </h2>
+        <button type="button" onClick={reset} className={buttonClass('ghost', 'sm', 'min-h-11')}>
+          <RotateCcw size={14} aria-hidden />
+          {t('Nulstil', 'Reset')}
+        </button>
+      </header>
+
+      <div className="flex flex-wrap gap-x-3 gap-y-1 border-b border-[var(--line)] px-4 py-2.5">
+        {presets.map((preset) => (
+          <button
+            key={preset.label}
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              setInput(preset.text);
+              void run([...messages, preset.text]);
+            }}
+            className="text-[11.5px] text-[var(--text-secondary)] underline decoration-[var(--line)] underline-offset-4 hover:text-[var(--text)] disabled:opacity-50"
+          >
+            {preset.label}
           </button>
-        </header>
+        ))}
+      </div>
 
-        <div className="flex flex-wrap gap-x-3 gap-y-1 border-b border-[var(--line)] px-4 py-2.5">
-          {presets.map((preset) => (
-            <button
-              key={preset.label}
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                setInput(preset.text);
-                void run([...messages, preset.text]);
-              }}
-              className="text-[11.5px] text-[var(--text-secondary)] underline decoration-[var(--line)] underline-offset-4 hover:text-[var(--text)] disabled:opacity-50"
-            >
-              {preset.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="min-h-[220px] flex-1 space-y-2 overflow-y-auto px-4 py-3">
-          {messages.length === 0 ? (
-            <p className="py-10 text-center text-[12.5px] text-[var(--muted)]">
-              {t(
-                'Vælg et eksempel eller skriv en besked.',
-                'Pick an example or type a message.',
-              )}
-            </p>
-          ) : (
-            messages.map((message, index) => (
-              <div key={`${index}-${message.slice(0, 12)}`} className="flex justify-end">
-                <p className="max-w-[90%] rounded-xl rounded-br-sm bg-[var(--surface-raised)] px-3.5 py-2 text-[13px] leading-relaxed text-[var(--text)]">
-                  {message}
-                </p>
-              </div>
-            ))
-          )}
-        </div>
-
-        <footer className="border-t border-[var(--line)] p-3">
-          {error ? <p className="mb-2 text-[12px] text-[var(--danger)]" role="alert">{error}</p> : null}
-          <div className="flex items-end gap-2">
-            <textarea
-              rows={2}
-              maxLength={1000}
-              value={input}
-              disabled={busy}
-              onChange={(event) => setInput(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' && !event.shiftKey) {
-                  event.preventDefault();
-                  send();
-                }
-              }}
-              placeholder={t('Fx: Vi skal have lavet et nyt badeværelse på 8 m² i 2600…', 'e.g. We need a new 8 m² bathroom in 2600…')}
-              aria-label={t('Testbesked', 'Test message')}
-              className="input max-h-28 min-h-[44px] flex-1 resize-none py-2.5 text-[13px]"
-            />
-            <button
-              type="button"
-              onClick={send}
-              disabled={busy || !input.trim()}
-              className="inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-lg bg-[var(--accent-primary)] text-[var(--bg)] disabled:opacity-40"
-              aria-label={t('Kør simulering', 'Run simulation')}
-            >
-              <Send size={16} aria-hidden />
-            </button>
-          </div>
-        </footer>
-      </section>
-
-      <section className="card flex flex-col overflow-hidden">
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] px-4 py-3">
-          <div className="flex items-baseline gap-2">
-            <h2 className="text-[13.5px] font-medium text-[var(--text)]">
-              {t('Hvad receptionisten gør', 'What the receptionist does')}
-            </h2>
-            <span className="text-[11px] text-[var(--muted)]">{t('deterministisk', 'deterministic')}</span>
-          </div>
-          <label className="flex items-center gap-2 text-[11.5px] text-[var(--text-secondary)]">
-            {t('Ydelse', 'Service')}
-            <select
-              value={catalogItemId}
-              onChange={(event) => setCatalogItemId(event.target.value)}
-              className="select w-auto max-w-[180px] py-1 text-[11.5px]"
-              aria-label={t('Vælg ydelse til prisforslag', 'Choose a service for the price preview')}
-            >
-              <option value="">{t('Ingen valgt', 'None selected')}</option>
-              {catalog.map((item) => (
-                <option key={item.id} value={item.id}>{item.service}</option>
-              ))}
-            </select>
-          </label>
-        </header>
-
-        <div role="tablist" className="flex gap-1 border-b border-[var(--line)] px-3 py-2">
-          {(['heard', 'saved', 'would', 'why'] as const).map((key) => (
-            <button
-              key={key}
-              type="button"
-              role="tab"
-              aria-selected={tab === key}
-              onClick={() => setTab(key)}
-              className={`min-h-[36px] rounded-md px-2.5 text-[12px] transition-colors ${
-                tab === key
-                  ? 'bg-[var(--surface-raised)] font-medium text-[var(--text)]'
-                  : 'text-[var(--muted)] hover:text-[var(--text)]'
-              }`}
-            >
-              {labels[key]}
-            </button>
-          ))}
-        </div>
-
-        <div className="flex-1 space-y-3 p-4 text-[12.5px]">
-          {!latest ? (
-            <p className="py-8 text-center text-[var(--muted)]">
-              {t('Kør en besked for at se analysen.', 'Run a message to see the analysis.')}
-            </p>
-          ) : null}
-
-          {latest && tab === 'heard' ? (
-            <>
-              <p className="text-[var(--text-secondary)]">
-                {t('Sprog opfanget:', 'Language detected:')}{' '}
-                <strong className="font-medium text-[var(--text)]">{latest.language === 'da' ? 'Dansk (da)' : 'English (en)'}</strong>
+      <div className="min-h-[240px] flex-1 space-y-2 overflow-y-auto px-4 py-3">
+        {messages.length === 0 ? (
+          <p className="py-10 text-center text-[12.5px] text-[var(--muted)]">
+            {t('Vælg et eksempel eller skriv en besked.', 'Pick an example or type a message.')}
+          </p>
+        ) : (
+          messages.map((message, index) => (
+            <div key={`${index}-${message.slice(0, 12)}`} className="flex justify-end">
+              <p className="max-w-[90%] rounded-xl rounded-br-sm bg-[var(--surface-raised)] px-3.5 py-2 text-[13px] leading-relaxed text-[var(--text)]">
+                {message}
               </p>
-              {Object.keys(latest.scopePatch).length === 0 ? (
-                <p className="text-[var(--muted)]">{t('Ingen nye oplysninger i denne besked.', 'No new facts in this message.')}</p>
-              ) : (
-                <dl className="divide-y divide-[var(--line)]">
-                  {Object.entries(latest.scopePatch).map(([key, value]) => (
-                    <div key={key} className="flex items-center justify-between gap-3 py-1.5">
-                      <dt className="font-mono text-[11px] text-[var(--muted)]">{key}</dt>
-                      <dd className="truncate text-[var(--text)]">{String(value)}</dd>
-                    </div>
-                  ))}
-                </dl>
-              )}
-            </>
-          ) : null}
+            </div>
+          ))
+        )}
+      </div>
 
-          {latest && tab === 'saved' ? (
-            latest.savedFacts.length === 0 ? (
-              <p className="text-[var(--muted)]">{t('Intet gemt endnu.', 'Nothing saved yet.')}</p>
-            ) : (
-              <>
-                <ul className="divide-y divide-[var(--line)]">
-                  {latest.savedFacts.map((fact) => (
-                    <li key={fact} className="py-1.5 text-[var(--text)]">{fact}</li>
-                  ))}
-                </ul>
-                {latest.refusals.length > 0 ? (
-                  <p className="text-[var(--accent-primary)]">
-                    {t('Spørg ikke igen om:', 'Never ask again about:')} {latest.refusals.join(', ')}
-                  </p>
-                ) : null}
-              </>
-            )
-          ) : null}
-
-          {latest && tab === 'would' ? (
-            <>
-              {latest.escalation ? (
-                <p className="text-[var(--danger)]">
-                  {t('Eskalering', 'Escalation')}: {latest.escalation.reason} · {t('prioritet', 'priority')} {latest.escalation.urgency}
-                </p>
-              ) : (
-                <p className="text-[var(--text-secondary)]">{t('Ingen akut eskalering.', 'No emergency escalation.')}</p>
-              )}
-              {latest.estimatePreview ? (
-                <div className="rounded-lg border border-[var(--accent-line)] bg-[var(--accent-soft)] px-3.5 py-3">
-                  <p className="text-[12px] font-medium text-[var(--accent-primary)]">{latest.estimatePreview.service}</p>
-                  <p className="mt-1 text-[18px] font-medium tabular-nums tracking-[-0.02em] text-[var(--text)]">
-                    {dkk(latest.estimatePreview.minimum)} – {dkk(latest.estimatePreview.maximum)}
-                  </p>
-                  <p className="mt-0.5 text-[10.5px] text-[var(--text-secondary)]">
-                    {t('Uforpligtende indikation inkl. 25 % moms. Ikke et tilbud.', 'Non-binding indication incl. 25% VAT. Not an offer.')}
-                  </p>
-                </div>
-              ) : latest.estimateSkippedReason ? (
-                <p className="text-[var(--text-secondary)]">{latest.estimateSkippedReason}</p>
-              ) : null}
-              <p className="text-[var(--text-secondary)]">
-                {latest.visitIntent
-                  ? t('Kunden nævner besigtigelse → der kan oprettes en anmodning (aldrig en bekræftet tid).', 'Customer mentions a visit → a request may be recorded (never a confirmed time).')
-                  : t('Ingen besigtigelse nævnt.', 'No visit mentioned.')}
-              </p>
-              {latest.acceptanceIntent ? (
-                <p className="text-[var(--text)]">
-                  {t('Kunden accepterer → AI svarer altid, at det ikke er bindende.', 'Customer accepts → the AI always states it is non-binding.')}
-                </p>
-              ) : null}
-            </>
-          ) : null}
-
-          {latest && tab === 'why' ? (
-            <ul className="space-y-1.5 text-[var(--text-secondary)]">
-              {latest.escalation ? (
-                <li>• {t('Akut/kriseord fundet i beskeden → eskalering før alt andet.', 'Emergency wording found → escalation before anything else.')}</li>
-              ) : null}
-              {Object.keys(latest.scopePatch).map((key) => (
-                <li key={key}>• {t('Struktur aflæst:', 'Structured fact read:')} {key}</li>
-              ))}
-              {latest.refusals.map((refusal) => (
-                <li key={refusal}>• {t('Fravalg registreret og husket:', 'Refusal recorded and remembered:')} {refusal}</li>
-              ))}
-              {latest.effectiveSquareMeters !== null ? (
-                <li>• {t('Aktuelt areal til beregning:', 'Current area used for math:')} {latest.effectiveSquareMeters} m²</li>
-              ) : null}
-              <li>• {t('Ingen pris skrives af AI’en selv; kun katalog/beregner.', 'The AI never writes a price itself; only catalog/engine.')}</li>
-            </ul>
-          ) : null}
+      <footer className="border-t border-[var(--line)] p-3">
+        {error ? <p className="mb-2 text-[12px] text-[var(--danger)]" role="alert">{error}</p> : null}
+        <div className="flex items-end gap-2">
+          <textarea
+            rows={2}
+            maxLength={1000}
+            value={input}
+            disabled={busy}
+            onChange={(event) => setInput(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.shiftKey) {
+                event.preventDefault();
+                send();
+              }
+            }}
+            placeholder={t('Fx: Vi skal have lavet et nyt badeværelse på 8 m² i 2600…', 'e.g. We need a new 8 m² bathroom in 2600…')}
+            aria-label={t('Testbesked', 'Test message')}
+            className="input max-h-28 min-h-[44px] flex-1 resize-none py-2.5 text-[13px]"
+          />
+          <button
+            type="button"
+            onClick={send}
+            disabled={busy || !input.trim()}
+            className="inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-lg bg-[var(--accent-primary)] text-[var(--bg)] disabled:opacity-40"
+            aria-label={t('Kør simulering', 'Run simulation')}
+          >
+            <Send size={16} aria-hidden />
+          </button>
         </div>
-      </section>
-    </div>
+      </footer>
+    </section>
   );
 }
