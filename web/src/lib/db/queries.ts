@@ -784,6 +784,85 @@ export async function getTenantOverview(userId: string, tenantId: string): Promi
   });
 }
 
+export async function getOpenEscalationForContact(
+  userId: string,
+  tenantId: string,
+  escalationId: string,
+  contactId: string,
+): Promise<OpenEscalation | null> {
+  return withUser(userId, async (tx) => {
+    const rows = await tx`
+      select e.id, e.contact_id, c.full_name as contact_name,
+             e.channel, e.reason, e.urgency, e.briefing, e.n8n_status, e.created_at
+      from conversation_escalations e
+      left join contacts c on c.id = e.contact_id
+      where e.id = ${escalationId}::uuid
+        and e.tenant_id = ${tenantId}
+        and e.contact_id = ${contactId}
+        and e.status <> 'resolved'
+    `;
+    return (rows[0] as unknown as OpenEscalation) ?? null;
+  });
+}
+
+export interface SimulatorHistory {
+  contact: {
+    id: string;
+    full_name: string | null;
+    phone_number: string | null;
+    shared_memory_summary: string | null;
+  } | null;
+  messages: Array<{
+    id: string;
+    sender: string;
+    channel: string;
+    content: string;
+    created_at: string;
+  }>;
+  estimates: Array<{
+    id: string;
+    project_type: string | null;
+    estimated_min_dkk: number | null;
+    estimated_max_dkk: number | null;
+    created_at: string;
+  }>;
+}
+
+/** One customer's converged history for the receptionist lab (memory, talks, estimates). */
+export async function getSimulatorCustomerHistory(
+  userId: string,
+  tenantId: string,
+  contactId: string,
+): Promise<SimulatorHistory> {
+  return withUser(userId, async (tx) => {
+    const [contact] = await tx`
+      select id, full_name, phone_number, shared_memory_summary
+        from contacts
+       where id = ${contactId}::uuid and tenant_id = ${tenantId}
+    `;
+    if (!contact) return { contact: null, messages: [], estimates: [] };
+    const messages = await tx`
+      select id, sender, channel, content, created_at
+        from messages
+       where contact_id = ${contactId}::uuid and tenant_id = ${tenantId}
+       order by created_at desc
+       limit 12
+    `;
+    const estimates = await tx`
+      select id, project_type, estimated_min_dkk, estimated_max_dkk, created_at
+        from project_estimates
+       where contact_id = ${contactId}::uuid and tenant_id = ${tenantId}
+       order by created_at desc
+       limit 5
+    `;
+    return {
+      contact: contact as unknown as SimulatorHistory['contact'],
+      messages: (messages as unknown as SimulatorHistory['messages']).slice().reverse(),
+      estimates: estimates as unknown as SimulatorHistory['estimates'],
+    };
+  });
+}
+
 export interface ShowcasePricingReviewSummary {
   id: string;
   tenant_id: string;

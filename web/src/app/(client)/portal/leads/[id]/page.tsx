@@ -18,6 +18,7 @@ import { requireUser } from '@/lib/auth/guard';
 import { resolvePortalTenant } from '@/lib/auth/portal-context';
 import {
   getContact,
+  getOpenEscalationForContact,
   getTenantFacts,
   listCallsForContact,
   listContactMedia,
@@ -31,6 +32,8 @@ import {
 import { Badge, Card, CardHeader, StagePill } from '@/components/ui/core';
 import { Avatar, EmptyState, PageHeader, ScoreBar, SectionTitle } from '@/components/ui/feedback';
 import { buttonClass } from '@/components/ui/form';
+import { SubmitButton } from '@/components/ui/SubmitButton';
+import { resolveEscalationAction } from '@/app/(client)/portal/escalation-actions';
 import { CallPanel } from '@/components/call/CallPanel';
 import { CallRecording } from '@/components/call/CallRecording';
 import { signMediaUploadToken } from '@/lib/media/tokens';
@@ -537,8 +540,15 @@ async function LeadSecondarySections({
   );
 }
 
-export default async function LeadDetailPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function LeadDetailPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ escalation?: string }>;
+}) {
   const { id } = await params;
+  const { escalation: escalationId } = await searchParams;
   const session = await requireUser();
   const { tenantId } = await resolvePortalTenant(session);
 
@@ -560,6 +570,14 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
   const isDanish = locale === 'da';
   const t = (da: string, en: string) => (isDanish ? da : en);
   const dkk = (value: number) => formatDkk(value, isDanish ? 'da' : 'en');
+
+  // A follow-up item opens here first so the owner sees who the customer is;
+  // only an open escalation belonging to this contact can be pinned.
+  const pinnedEscalation =
+    escalationId &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(escalationId)
+      ? await getOpenEscalationForContact(session.userId, tenantId, escalationId, contact.id)
+      : null;
 
   const appOrigin = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
   const completedJob = serviceJobs.find((job) => job.status === 'completed' && Boolean(job.completed_at)) ?? null;
@@ -586,6 +604,36 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
           </Link>
         }
       />
+
+      {pinnedEscalation ? (
+        <Card className="border-[var(--danger-line)] p-5">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0 flex-1">
+              <p className="flex items-center gap-2 text-[13px] font-semibold text-[var(--danger)]">
+                <AlertTriangle size={15} aria-hidden />
+                {t('Kræver opfølgning', 'Needs follow-up')}
+              </p>
+              <p className="mt-1.5 text-[12.5px] leading-5 text-[var(--text-secondary)]">
+                {pinnedEscalation.briefing || pinnedEscalation.reason.replaceAll('_', ' ')}
+              </p>
+              <Link
+                href="#customer-conversation"
+                className="mt-2 inline-flex items-center gap-1 text-[12px] font-medium text-[var(--accent-primary)] hover:underline"
+              >
+                <MessageSquare size={12} aria-hidden />
+                {t('Se hele chatten', 'See the whole chat')}
+              </Link>
+            </div>
+            <form action={resolveEscalationAction} className="shrink-0">
+              <input type="hidden" name="escalationId" value={pinnedEscalation.id} />
+              <input type="hidden" name="contactId" value={contact.id} />
+              <SubmitButton variant="secondary" size="sm" pendingLabel={t('Gemmer…', 'Saving…')}>
+                {t('Marker klaret', 'Mark resolved')}
+              </SubmitButton>
+            </form>
+          </div>
+        </Card>
+      ) : null}
 
       <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="min-w-0 space-y-6">

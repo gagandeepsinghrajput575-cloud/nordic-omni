@@ -216,7 +216,7 @@ export function PortalGuide({
       },
       ...(showCaller || previewRoute ? [{
         id: 'voice',
-        route: previewRoute ? assistant : overview,
+        route: previewRoute ? assistant : '/portal/simulator',
         target: previewRoute ? '[data-guide="prospect-call"]' : '[data-guide="test-ai"]',
         chapter: t('3 · Prøveopkald', '3 · Test call'),
         title: t('Ring op som en rigtig kunde', 'Call as a customer'),

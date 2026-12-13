@@ -12,6 +12,7 @@ export async function resolveEscalationAction(formData: FormData): Promise<void>
   if (isReadOnlySession(session)) return;
   const { tenantId } = await resolvePortalTenant(session);
   const escalationId = String(formData.get('escalationId') || '').trim();
+  const contactId = String(formData.get('contactId') || '').trim();
   if (!tenantId || !UUID_RE.test(escalationId)) return;
 
   await withUser(session.userId, async (tx) => {
@@ -21,5 +22,7 @@ export async function resolveEscalationAction(formData: FormData): Promise<void>
        where id = ${escalationId} and tenant_id = ${tenantId}
     `;
   });
+  // A resolved item must disappear everywhere: the Today list and the lead page.
   revalidatePath('/portal');
+  if (UUID_RE.test(contactId)) revalidatePath(`/portal/leads/${contactId}`);
 }

@@ -5,7 +5,6 @@ import { Badge, Card, CardHeader, StagePill, Stat, StatGroup } from '@/component
 import { Avatar, EmptyState, PageHeader, SectionTitle } from '@/components/ui/feedback';
 import { buttonClass } from '@/components/ui/form';
 import { SubmitButton } from '@/components/ui/SubmitButton';
-import { CallPanel } from '@/components/call/CallPanel';
 import { STAGES } from '@/lib/pipeline';
 import { resolveEscalationAction } from '@/app/(client)/portal/escalation-actions';
 import { isFeatureEnabled } from '@/lib/features/provisioning';
@@ -19,7 +18,6 @@ interface PortalOverviewProps {
   recent: ContactRow[];
   all: ContactRow[];
   escalations: OpenEscalation[];
-  receptionistOnboarding?: boolean;
   previewHref?: string;
   previewLeadsHref?: string;
   previewChatHref?: string;
@@ -30,13 +28,12 @@ const STAGE_COLORS: Record<string, string> = {
   booked: 'var(--success)', dire_escalated: 'var(--danger)', closed_won: 'var(--success)', closed_lost: 'var(--muted)',
 };
 
-export function PortalOverview({ tenant, locale, overview, recent, all, escalations, receptionistOnboarding, previewHref, previewLeadsHref, previewChatHref }: PortalOverviewProps) {
+export function PortalOverview({ tenant, locale, overview, recent, all, escalations, previewHref, previewLeadsHref, previewChatHref }: PortalOverviewProps) {
   const isDanish = locale === 'da';
   const t = (da: string, en: string) => isDanish ? da : en;
   const dkk = (value: number) => formatDkk(value, locale);
   const showLeads = isFeatureEnabled(tenant, 'leads_crm');
   const showChatbot = isFeatureEnabled(tenant, 'chatbot');
-  const showCaller = isFeatureEnabled(tenant, 'ai_caller');
   const byStage = new Map<string, number>();
   for (const contact of all) byStage.set(contact.pipeline_stage, (byStage.get(contact.pipeline_stage) ?? 0) + 1);
   const maxStage = Math.max(1, ...Array.from(byStage.values()));
@@ -106,10 +103,22 @@ export function PortalOverview({ tenant, locale, overview, recent, all, escalati
                   </div>
                 </div>
                 {!previewHref ? (
-                  <form action={resolveEscalationAction} className="shrink-0">
-                    <input type="hidden" name="escalationId" value={escalation.id} />
-                    <SubmitButton variant="secondary" size="sm" pendingLabel={t('Gemmer…', 'Saving…')}>{t('Marker klaret', 'Resolve')}</SubmitButton>
-                  </form>
+                  escalation.contact_id ? (
+                    // Resolve starts by opening the customer's chat so the owner
+                    // knows who it is; the tick happens on the lead page.
+                    <Link
+                      href={`/portal/leads/${escalation.contact_id}?escalation=${escalation.id}`}
+                      className={buttonClass('secondary', 'sm')}
+                    >
+                      {t('Åbn chat', 'Open chat')}
+                      <ArrowRight size={13} aria-hidden />
+                    </Link>
+                  ) : (
+                    <form action={resolveEscalationAction} className="shrink-0">
+                      <input type="hidden" name="escalationId" value={escalation.id} />
+                      <SubmitButton variant="secondary" size="sm" pendingLabel={t('Gemmer…', 'Saving…')}>{t('Marker klaret', 'Resolve')}</SubmitButton>
+                    </form>
+                  )
                 ) : null}
               </li>
             );
@@ -134,14 +143,6 @@ export function PortalOverview({ tenant, locale, overview, recent, all, escalati
           })}</div>
           <p className="border-t border-[var(--line)] px-5 py-3 text-[11px] text-[var(--muted)]">{all.length >= 200 ? t('Baseret på de 200 senest opdaterede kunder.', 'Based on the 200 most recently updated callers.') : t('Baseret på alle kunder i arbejdsrummet.', 'Based on every caller in this workspace.')}</p>
         </Card>
-        {showCaller && !previewHref ? (
-          <div id="test-receptionist" data-guide="test-ai">
-            <Card className="flex flex-col">
-              <CardHeader title={t('Prøv din receptionist', 'Test your receptionist')} hint={t('Oplev et opkald, som dine kunder hører det.', 'Hear a call the way your customers experience it.')} />
-              <div className="flex flex-1 flex-col justify-center p-5">{recent.length > 0 ? <CallPanel receptionistOnboarding={receptionistOnboarding && showChatbot} tenantId={tenant.id} tenantSlug={tenant.slug} contactId={recent[0].id} contactName={recent[0].full_name ?? 'Caller'} isDanish={isDanish} /> : showLeads ? <EmptyState compact icon={<Phone size={20} />} title={t('Klar til den første prøve', 'Ready for a first test')} description={t('Opret en kunde for at prøve din AI-receptionist i browseren.', 'Add a caller to test your AI receptionist in your browser.')} action={<Link href={previewHref ?? "/portal/leads/new"} className={buttonClass('secondary', 'sm')}><Plus size={13} />{t('Opret kunde', 'Create caller')}</Link>} /> : <EmptyState compact icon={<Phone size={20} />} title={t('Ingen kontakter klar', 'No callers yet')} description={t('Tilføj din første kunde for at afprøve opkald.', 'Add your first caller to run a test call.')} />}</div>
-            </Card>
-          </div>
-        ) : null}
       </div>
       {showLeads ? (
         <section>
