@@ -33,3 +33,13 @@ Gate: **closed** (8/8 not proven). This is the honest state: the product has rea
 ## Incomplete (must not be read as "clean")
 
 All P2/P3 items in `BUG_REPORT.md` sections C and D, the live SIP/browser checks in section F, and the cross-channel schema/consent/identity redesigns. The three newest migrations (0041–0044) are not applied to the shared local DB, so the disposable-DB release harness still fails there by environment.
+
+## Remediation addendum (2026-12-13, after the fix waves)
+
+Executed in waves: 8 first-pass fixes, VAT unification, newest-fact memory truncation, three visible local sessions (identity/races, portal/auth, public routes), then three visible worktree sessions (worker consent/parity, web chat turn, quoting/legal) audited and merged by the orchestrator.
+
+- **Merged and verified:** `19ebefc` (web chat), `f7d59d6` (worker merge), `7d3164b` (quoting), `6342a17` (TS/Python parity repair after the quoting lane broke VAL-VERIFY-002).
+- **Final suites:** web 551 tests / 549 pass / 2 known environment-only failures; worker 143 pass / 5 skip / 74 subtests; root 30/30; `tsc` 0.
+- **Verdicts after remediation:** VAL-CE-01 and VAL-CE-07 now **pass**. VAL-CE-02/03/04/05/06/08 remain **fail** with the open reasons recorded in `evidence/`.
+- **Still open (highest value next):** hours stored as m² for hourly templates; TS/Python area/postcode parser divergence; unbacked-prose guard when a Template-A card exists; publish review is a single-user step; full live browser click-through; dead-code/redundancy removal; prompt duplication merge.
+- One Agent Manager session (quoting) was created from a stale base; its work was cherry-picked onto the current tree and the resulting parity break repaired by the orchestrator.
