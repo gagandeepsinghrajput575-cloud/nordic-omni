@@ -12,12 +12,15 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from datetime import datetime, timezone, timedelta
 from typing import Any, Optional
 
 from services.phone import normalize_phone
 
 import asyncpg
+
+logger = logging.getLogger("omni.db")
 
 
 def _now() -> datetime:
@@ -108,9 +111,10 @@ class Database:
         normalized = normalize_phone(did)
         if not normalized:
             return None
-        row = await self.pool.fetchrow(
+        rows = await self.pool.fetch(
             f"""
-            SELECT t.*, c.customer_system_prompt, c.copilot_system_prompt,
+            SELECT DISTINCT ON (t.id)
+                   t.*, c.customer_system_prompt, c.copilot_system_prompt,
                    c.greeting_script, c.escalation_policy, c.voice_id, c.stt_language,
                    c.sound_profile
             FROM tenants t
@@ -125,13 +129,26 @@ class Database:
                 )
             )
               AND t.status = 'active'
-            LIMIT 1
+            ORDER BY t.id
+            LIMIT 2
             """,
             normalized,
         )
-        if not row:
+        if not rows:
             return None
-        tenant = dict(row)
+        if len(rows) > 1:
+            # Two distinct tenants own the same inbound number. Routing to
+            # either would put one client's call into another client's CRM, so
+            # fail closed and make the misconfiguration visible.
+            conflicting = ", ".join(sorted(str(r["id"]) for r in rows))
+            logger.error(
+                "Inbound DID maps to multiple active tenants (%s); refusing to route",
+                conflicting,
+            )
+            raise RuntimeError(
+                "Inbound DID maps to multiple tenants; refusing to route the call"
+            )
+        tenant = dict(rows[0])
         for key in ("business_hours", "pricing_catalog", "escalation_policy", "transfer_conditions", "sound_profile"):
             value = tenant.get(key)
             if isinstance(value, str):
@@ -437,7 +454,7 @@ class Database:
                    lead_score = $4,
                    shared_memory_summary = CASE
                      WHEN nullif(trim($5), '') IS NULL THEN shared_memory_summary
-                     ELSE left(concat_ws(E'\n', nullif(shared_memory_summary, ''), $5::text), 12000)
+                     ELSE right(concat_ws(E'\n', nullif(shared_memory_summary, ''), $5::text), 12000)
                    END,
                    updated_at = $6
              WHERE id = $1 AND tenant_id = $2
@@ -562,6 +579,27 @@ class Database:
         """Persist estimate history and the headline CRM value atomically."""
         async with self.pool.acquire() as conn:
             async with conn.transaction():
+                # Resolve the contact's active project inside a savepoint so a
+                # pre-0042 schema (no customer_projects) never aborts the turn.
+                project_id: Optional[str] = None
+                try:
+                    async with conn.transaction():
+                        proj_row = await conn.fetchrow(
+                            """
+                            SELECT id::text AS id
+                              FROM customer_projects
+                             WHERE tenant_id = $1 AND contact_id = $2 AND status = 'active'
+                             ORDER BY updated_at DESC, created_at DESC
+                             LIMIT 1
+                            """,
+                            tenant_id,
+                            contact_id,
+                        )
+                        if proj_row and proj_row["id"]:
+                            project_id = str(proj_row["id"])
+                except Exception:
+                    project_id = None
+
                 contact_update = await conn.execute(
                     """
                     UPDATE contacts
@@ -570,7 +608,7 @@ class Database:
                              WHEN pipeline_stage IN ('new_lead', 'contacted', 'qualified')
                              THEN 'qualified'::pipeline_stage ELSE pipeline_stage END,
                            lead_score = GREATEST(lead_score, $4),
-                           shared_memory_summary = left(
+                           shared_memory_summary = right(
                              concat_ws(E'\n', nullif(shared_memory_summary, ''), $5::text), 12000),
                            updated_at = $6
                      WHERE id = $1 AND tenant_id = $2
@@ -579,32 +617,85 @@ class Database:
                 )
                 if contact_update != "UPDATE 1":
                     raise RuntimeError("estimate contact is outside the worker tenant")
-                estimate_insert = await conn.execute(
-                    """
-                    INSERT INTO project_estimates (
-                      tenant_id, contact_id, call_log_id, project_type, scope_details,
-                      square_meters, estimated_min_dkk, estimated_max_dkk,
-                      estimated_value_dkk, followup_notes,
-                      estimated_hours_min, estimated_hours_max,
-                      calendar_days_min, calendar_days_max,
-                      contingency_min_dkk, contingency_max_dkk, risk_factors_json
+
+                if project_id:
+                    estimate_insert = await conn.execute(
+                        """
+                        INSERT INTO project_estimates (
+                          tenant_id, contact_id, project_id, call_log_id, project_type, scope_details,
+                          square_meters, estimated_min_dkk, estimated_max_dkk,
+                          estimated_value_dkk, followup_notes,
+                          estimated_hours_min, estimated_hours_max,
+                          calendar_days_min, calendar_days_max,
+                          contingency_min_dkk, contingency_max_dkk, risk_factors_json
+                        )
+                        SELECT $1,$2,$18::uuid,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17::jsonb
+                        WHERE $3::uuid IS NULL OR EXISTS (
+                          SELECT 1 FROM call_logs
+                          WHERE id = $3 AND tenant_id = $1 AND contact_id = $2
+                        )
+                        """,
+                        tenant_id, contact_id, call_log_id, project_type, scope_details,
+                        square_meters, estimated_min_dkk, estimated_max_dkk,
+                        estimated_value_dkk, followup_notes,
+                        estimated_hours_min, estimated_hours_max,
+                        calendar_days_min, calendar_days_max,
+                        contingency_min_dkk, contingency_max_dkk,
+                        json.dumps(risk_factors or []), project_id,
                     )
-                    SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17::jsonb
-                    WHERE $3::uuid IS NULL OR EXISTS (
-                      SELECT 1 FROM call_logs
-                      WHERE id = $3 AND tenant_id = $1 AND contact_id = $2
+                else:
+                    estimate_insert = await conn.execute(
+                        """
+                        INSERT INTO project_estimates (
+                          tenant_id, contact_id, call_log_id, project_type, scope_details,
+                          square_meters, estimated_min_dkk, estimated_max_dkk,
+                          estimated_value_dkk, followup_notes,
+                          estimated_hours_min, estimated_hours_max,
+                          calendar_days_min, calendar_days_max,
+                          contingency_min_dkk, contingency_max_dkk, risk_factors_json
+                        )
+                        SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17::jsonb
+                        WHERE $3::uuid IS NULL OR EXISTS (
+                          SELECT 1 FROM call_logs
+                          WHERE id = $3 AND tenant_id = $1 AND contact_id = $2
+                        )
+                        """,
+                        tenant_id, contact_id, call_log_id, project_type, scope_details,
+                        square_meters, estimated_min_dkk, estimated_max_dkk,
+                        estimated_value_dkk, followup_notes,
+                        estimated_hours_min, estimated_hours_max,
+                        calendar_days_min, calendar_days_max,
+                        contingency_min_dkk, contingency_max_dkk,
+                        json.dumps(risk_factors or []),
                     )
-                    """,
-                    tenant_id, contact_id, call_log_id, project_type, scope_details,
-                    square_meters, estimated_min_dkk, estimated_max_dkk,
-                    estimated_value_dkk, followup_notes,
-                    estimated_hours_min, estimated_hours_max,
-                    calendar_days_min, calendar_days_max,
-                    contingency_min_dkk, contingency_max_dkk,
-                    json.dumps(risk_factors or []),
-                )
                 if estimate_insert != "INSERT 0 1":
                     raise RuntimeError("estimate call log is outside the worker tenant/contact")
+
+                if project_id:
+                    # Keep the project's own estimate fields authoritative, the
+                    # same way web recordChatEstimate does. Best-effort: a
+                    # pre-0042 shape must not fail the estimate.
+                    try:
+                        async with conn.transaction():
+                            await conn.execute(
+                                """
+                                UPDATE customer_projects
+                                   SET project_type = COALESCE(NULLIF($4, ''), project_type),
+                                       estimated_min_dkk = $5,
+                                       estimated_max_dkk = $6,
+                                       estimated_value_dkk = $7,
+                                       pipeline_stage = CASE
+                                         WHEN pipeline_stage IN ('new_lead', 'contacted', 'qualified')
+                                         THEN 'qualified'::pipeline_stage ELSE pipeline_stage END,
+                                       updated_at = now()
+                                 WHERE id = $1::uuid AND tenant_id = $2 AND contact_id = $3
+                                """,
+                                project_id, tenant_id, contact_id, project_type,
+                                estimated_min_dkk, estimated_max_dkk, estimated_value_dkk,
+                            )
+                    except Exception:
+                        pass
+
                 await conn.execute(
                     """
                     INSERT INTO ui_command_events (tenant_id, command_type, payload)
@@ -612,6 +703,7 @@ class Database:
                     """,
                     tenant_id,
                     json.dumps({"contactId": contact_id, "callLogId": call_log_id,
+                                "projectId": project_id,
                                 "estimatedValueDkk": estimated_value_dkk}),
                 )
                 # Fail-closed timed follow-up scheduling (+3.5h and +24h) via the single DB rule.
@@ -911,7 +1003,7 @@ class Database:
                SET shared_memory_summary = CASE
                      WHEN shared_memory_summary IS NULL OR trim(shared_memory_summary) = '' THEN $3
                      WHEN position($3 in shared_memory_summary) > 0 THEN shared_memory_summary
-                     ELSE left(shared_memory_summary || E'\n' || $3, 12000)
+                     ELSE right(shared_memory_summary || E'\n' || $3, 12000)
                    END,
                    updated_at = now()
              WHERE id = $1 AND tenant_id = $2

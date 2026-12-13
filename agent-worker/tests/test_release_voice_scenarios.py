@@ -313,7 +313,7 @@ class Track3ReleaseVoiceScenariosTests(unittest.IsolatedAsyncioTestCase):
             ("Budget refusal", "Køkken på 18 kvm i 8000 Aarhus, jeg vil ikke oplyse budget.", 18.0, "8000", ["budget"]),
             ("Photos refusal", "Tagarbejde på 95 m² i 5000 Odense, jeg har ingen billeder lige nu.", 95.0, "5000", ["photos"]),
             ("Email scrubbed", "Malerarbejde 45 m2 i 2000 Frederiksberg, min mail er test@example.dk.", 45.0, "2000", []),
-            ("Address refusal", "VVS og gulvvarme på 22 kvadratmeter i 2300 København S, jeg vil ikke give adresse endnu.", 22.0, "2300", ["address"]),
+            ("Address refusal", "VVS og gulvvarme på 22 kvadratmeter i 2300 København S, jeg vil ikke give adresse endnu.", 22.0, "2300", ["exact_address"]),
         ]
         for label, utterance, expected_m2, expected_zip, expected_refusals in cases:
             with self.subTest(case=label):

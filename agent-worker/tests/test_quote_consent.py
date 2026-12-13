@@ -55,6 +55,7 @@ class TestVoiceQuoteConsentParity(unittest.IsolatedAsyncioTestCase):
             ]
         )
         mock_conn.fetch = AsyncMock(return_value=scheduled_rows)
+        mock_conn.fetchrow = AsyncMock(return_value=None)  # no active project
         db._pool = mock_pool
         return db, mock_conn
 

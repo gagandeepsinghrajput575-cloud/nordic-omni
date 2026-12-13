@@ -89,10 +89,13 @@ class RecordingConsentController:
     ai_disclosed_at: datetime | None = None
     emotion_analysis_enabled: bool = False
     retention_days: int = DEFAULT_CALL_RETENTION_DAYS
+    prompt_finished: bool = False
 
     def __post_init__(self) -> None:
         self._primary_event: asyncio.Event | None = None
         self._secondary_event: asyncio.Event | None = None
+        self._revocation_event: asyncio.Event | None = None
+        self._pending_prompt_digits: list[str] = []
 
     def _ensure_events(self) -> tuple[asyncio.Event, asyncio.Event]:
         if self._primary_event is None:
@@ -101,9 +104,30 @@ class RecordingConsentController:
             self._secondary_event = asyncio.Event()
         return self._primary_event, self._secondary_event
 
+    @property
+    def revocation_event(self) -> asyncio.Event:
+        """Set when the caller presses 0/*/# after granting consent."""
+        if self._revocation_event is None:
+            self._revocation_event = asyncio.Event()
+        return self._revocation_event
+
     def mark_ai_disclosed(self, when: datetime | None = None) -> None:
         if self.ai_disclosed_at is None:
             self.ai_disclosed_at = when or datetime.now(timezone.utc)
+
+    def mark_prompt_finished(self) -> None:
+        """Release DTMF digits that arrived while the consent prompt was playing.
+
+        The consent sentence must be fully spoken before a keypress has legal
+        meaning. Digits pressed earlier are buffered, not acted on, and are
+        replayed in order the moment the prompt finishes.
+        """
+        if self.prompt_finished:
+            return
+        self.prompt_finished = True
+        pending, self._pending_prompt_digits = self._pending_prompt_digits, []
+        for digit in pending:
+            self._apply_dtmf(digit)
 
     def mark_tenant_disabled(self) -> None:
         self.quote_recording_consented = False
@@ -114,6 +138,14 @@ class RecordingConsentController:
         clean = str(digit or "").strip()
         if not clean:
             return
+        if not self.prompt_finished:
+            # The consent prompt is still playing: remember the press but do
+            # not let it start recording before the caller heard the sentence.
+            self._pending_prompt_digits.append(clean)
+            return
+        self._apply_dtmf(clean)
+
+    def _apply_dtmf(self, clean: str) -> None:
         primary_ev, secondary_ev = self._ensure_events()
         self.dtmf_digits.append(clean)
 
@@ -123,6 +155,12 @@ class RecordingConsentController:
             self.outcome = "declined"
             primary_ev.set()
             secondary_ev.set()
+            self.revocation_event.set()
+            return
+
+        if self.outcome == "declined":
+            # A decline is final for this call: a later '1' must never turn
+            # recording back on behind the caller's back.
             return
 
         if clean == "1":

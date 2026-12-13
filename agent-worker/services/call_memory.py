@@ -115,7 +115,9 @@ _CALLBACK_RE = re.compile(
     re.I,
 )
 
-# Intake refusal patterns (matching cross-channel refusal keys)
+# Intake refusal keys are the shared cross-channel vocabulary used by web
+# (web/src/lib/identity/customer-linking.ts): budget, exact_address, photos.
+# The web surface never emits an email refusal, so the worker must not either.
 _REFUSAL_RULES: tuple[tuple[str, str, str, re.Pattern[str]], ...] = (
     (
         "photos",
@@ -128,11 +130,11 @@ _REFUSAL_RULES: tuple[tuple[str, str, str, re.Pattern[str]], ...] = (
         ),
     ),
     (
-        "address",
+        "exact_address",
         "ønsker ikke at oplyse adresse",
         "declined sharing address",
         re.compile(
-            r"(?:ikke|vil ikke|kan ikke|nej|no|don't|do not|won't|rather not)[^.!?]{0,45}\b(adresse\w*|vejnavn\w*|postnummer\w*|address\w*|postcode\w*)\b",
+            r"(?:vil ikke|ønsker ikke|deler ikke|ikke give|ikke oplyse|decline|prefer not|rather not|don't want|kan ikke|nej|no)[^.!?]{0,45}\b(adresse\w*|vejnavn\w*|husnummer\w*|exact address|address\w*)\b",
             re.I,
         ),
     ),
@@ -142,15 +144,6 @@ _REFUSAL_RULES: tuple[tuple[str, str, str, re.Pattern[str]], ...] = (
         "declined sharing budget",
         re.compile(
             r"(?:ikke|vil ikke|ved ikke|nej|no|don't|do not|unsure|rather not)[^.!?]{0,45}\b(budget\w*|prisramme\w*)\b",
-            re.I,
-        ),
-    ),
-    (
-        "email",
-        "ønsker ikke at oplyse e-mail",
-        "declined sharing email",
-        re.compile(
-            r"(?:ikke|vil ikke|ingen|nej|no|don't|do not|rather not)[^.!?]{0,45}\b(e-?mail\w*|mailadresse\w*)\b",
             re.I,
         ),
     ),

@@ -27,6 +27,7 @@ class CapturePool:
     def __init__(self):
         self.calls = []
         self.row = None
+        self.rows = []
         self.results = []
 
     def acquire(self):
@@ -38,6 +39,10 @@ class CapturePool:
     async def fetchrow(self, query, *args):
         self.calls.append((query, args))
         return self.row
+
+    async def fetch(self, query, *args):
+        self.calls.append((query, args))
+        return self.rows
 
     async def execute(self, query, *args):
         self.calls.append((query, args))
@@ -149,7 +154,8 @@ class DatabaseSecurityTests(unittest.IsolatedAsyncioTestCase):
                 estimated_min_dkk=1, estimated_max_dkk=2, estimated_value_dkk=2,
                 scope_summary="summary", followup_notes="",
             )
-        self.assertEqual(len(self.pool.calls), 1)
+        # project resolution (savepoint) + contact update
+        self.assertEqual(len(self.pool.calls), 2)
 
     async def test_estimate_validates_call_tenant_and_contact(self):
         self.pool.results = ["UPDATE 1", "INSERT 0 0"]
@@ -160,10 +166,10 @@ class DatabaseSecurityTests(unittest.IsolatedAsyncioTestCase):
                 estimated_min_dkk=1, estimated_max_dkk=2, estimated_value_dkk=2,
                 scope_summary="summary", followup_notes="",
             )
-        query, args = self.pool.calls[1]
+        query, args = self.pool.calls[2]
         self.assertIn("WHERE id = $3 AND tenant_id = $1 AND contact_id = $2", query)
         self.assertEqual(args[:3], ("tenant-id", "contact-id", "other-call"))
-        self.assertEqual(len(self.pool.calls), 2)  # no UI event after the aborted write
+        self.assertEqual(len(self.pool.calls), 3)  # no UI event after the aborted write
 
     async def test_inspection_aborts_before_event_on_tenant_mismatch(self):
         self.pool.results = ["INSERT 0 0"]
@@ -180,6 +186,37 @@ class DatabaseSecurityTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("WHERE EXISTS", insert_query)
         self.assertIn("tenant_id = $1", insert_query)
         self.assertEqual(len(self.pool.calls), 2)
+
+    async def test_memory_truncation_keeps_the_newest_facts(self):
+        await self.db.update_contact_stage("contact-id", "tenant-id", "qualified", 80, "newest fact")
+        query, _ = self.pool.calls[0]
+        self.assertIn("right(", query)
+        self.assertNotIn("left(concat_ws", query)
+
+    async def test_duplicate_did_across_tenants_fails_closed(self):
+        self.pool.rows = [
+            {"id": "tenant-1", "slug": "one", "status": "active"},
+            {"id": "tenant-2", "slug": "two", "status": "active"},
+        ]
+        with self.assertRaisesRegex(RuntimeError, "multiple tenants"):
+            await self.db.get_tenant_by_did("+4522334455")
+
+    async def test_single_did_resolves_and_parses_json_columns(self):
+        self.pool.rows = [
+            {
+                "id": "tenant-1",
+                "slug": "one",
+                "status": "active",
+                "business_hours": '{"mon": {"open": "08:00", "close": "16:00"}}',
+            }
+        ]
+        tenant = await self.db.get_tenant_by_did("+4522334455")
+        self.assertEqual(tenant["slug"], "one")
+        self.assertEqual(tenant["business_hours"]["mon"]["open"], "08:00")
+
+    async def test_unknown_did_returns_none(self):
+        self.pool.rows = []
+        self.assertIsNone(await self.db.get_tenant_by_did("+4522334455"))
 
 
 if __name__ == "__main__":

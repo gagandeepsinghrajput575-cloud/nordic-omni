@@ -67,7 +67,7 @@ class CallMemoryExtractionTests(unittest.TestCase):
         self.assertEqual(result["scope_patch"].get("postcode"), "2800")
         self.assertEqual(result["scope_patch"].get("urgency"), "emergency")
         self.assertTrue(result["scope_patch"].get("callback_requested"))
-        self.assertIn("address", result["refusals"])
+        self.assertIn("exact_address", result["refusals"])
 
     def test_empty_or_assistant_only_turns_produce_empty_summary(self) -> None:
         result = build_structured_call_summary(

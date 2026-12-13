@@ -47,7 +47,7 @@ from config import Config, load as load_config
 from services.call_memory import build_structured_call_summary, scrub_pii
 from services.call_slots import CallSlotRegistry
 from services.db import Database
-from services.phone import forward_sip_call
+from services.phone import forward_sip_call, redact_phone_numbers
 from services.preview_summary import build_sanitized_preview_summary
 from services.recordings import (
     RecordingConsentController,
@@ -64,6 +64,54 @@ logger = logging.getLogger("omni-worker")
 
 VAD_KEY = "vad"
 AGENT_NAME = os.getenv("LIVEKIT_AGENT_NAME", "nordic-omni").strip() or "nordic-omni"
+
+
+async def close_call_resources(
+    *,
+    preview_cleanup: Optional[Any] = None,
+    close: Optional[Any] = None,
+) -> None:
+    """Close preview work first, then the per-thread DB pool.
+
+    Exactly one owner runs this ordering. Persisting a preview summary after the
+    pool was closed would silently create (and leak) a second pool, so cleanup
+    must complete before close, on every path and even if cleanup raises.
+    """
+    try:
+        if preview_cleanup is not None:
+            try:
+                await preview_cleanup()
+            except Exception:
+                logger.warning("Preview cleanup failed", exc_info=True)
+    finally:
+        if close is None:
+            await close_db()
+        else:
+            await close()
+
+
+async def pre_session_failure(session: Optional[AgentSession], message: str) -> RuntimeError:
+    """Report a setup failure without leaking phone numbers.
+
+    A best-effort spoken apology is only possible once a session exists. Before
+    that, the caller hears dead air; that limitation is logged rather than
+    papered over.
+    """
+    safe = redact_phone_numbers(message)
+    logger.error("Call setup failed: %s", safe)
+    if session is not None:
+        try:
+            await session.say(
+                "Der skete en teknisk fejl. Vi beklager; prøv venligst igen om lidt.",
+                allow_interruptions=False,
+            )
+        except Exception:
+            logger.warning("Could not play the pre-session apology", exc_info=True)
+    else:
+        logger.warning(
+            "No voice session exists yet, so no apology can be played (dead air is unavoidable here)."
+        )
+    return RuntimeError(safe)
 
 # Request acceptance runs on the worker loop while THREAD job shutdown runs on
 # per-job loops. A job-ID registry makes check+increment atomic across threads
@@ -425,41 +473,91 @@ async def close_agent_session(session: AgentSession) -> None:
 
 
 async def start_post_consent_recording(session: Any, output_path: Path) -> bool:
-    """Attach and start LiveKit RecorderIO strictly AFTER explicit DTMF consent ('1')."""
+    """Attach and start LiveKit RecorderIO strictly AFTER explicit DTMF consent ('1').
+
+    Attaching cancels the session's audio-forward task and swaps the room audio
+    IO for recorder wrappers. If the recorder then fails to start, the caller
+    would otherwise be left deaf (forward task cancelled, IO wrapped but not
+    recording). Every failure path therefore restores the original IO and
+    restarts forwarding in a finally block.
+    """
     inp = getattr(getattr(session, "input", None), "audio", None)
     out = getattr(getattr(session, "output", None), "audio", None)
     if inp is None or out is None:
         return False
     try:
         from livekit.agents.voice.recorder_io import RecorderIO
+    except Exception as exc:
+        logger.warning("RecorderIO is unavailable; continuing without recording: %s", exc)
+        return False
 
-        forward_fn = getattr(session, "_forward_audio_task", None)
-        if not callable(forward_fn):
-            logger.warning(
-                "LiveKit AgentSession lacks _forward_audio_task; skipping post-consent RecorderIO attach"
-            )
-            return False
+    forward_fn = getattr(session, "_forward_audio_task", None)
+    if not callable(forward_fn):
+        logger.warning(
+            "LiveKit AgentSession lacks _forward_audio_task; skipping post-consent RecorderIO attach"
+        )
+        return False
 
+    recorder: Any = None
+    attached = False
+    forward_task = getattr(session, "_forward_audio_atask", None)
+    if forward_task is not None and not forward_task.done():
+        forward_task.cancel()
+        try:
+            await forward_task
+        except asyncio.CancelledError:
+            pass
+        except Exception:
+            logger.warning("Audio forward task raised while stopping for recorder attach", exc_info=True)
+
+    try:
         recorder = RecorderIO(agent_session=session)
-        forward_task = getattr(session, "_forward_audio_atask", None)
-        if forward_task is not None and not forward_task.done():
-            forward_task.cancel()
-            try:
-                await forward_task
-            except asyncio.CancelledError:
-                pass
-
         session.input.audio = recorder.record_input(inp)
         session.output.audio = recorder.record_output(out)
-        session._recorder_io = recorder
         await recorder.start(output_path=output_path)
-        session._forward_audio_atask = asyncio.create_task(
-            forward_fn(), name="_forward_audio_task"
-        )
-        return True
+        session._recorder_io = recorder
+        attached = True
     except Exception as exc:
         logger.warning("Post-consent recording attach failed safely: %s", exc)
+        session.input.audio = inp
+        session.output.audio = out
+        if recorder is not None:
+            try:
+                await recorder.aclose()
+            except Exception:
+                logger.warning("Could not close failed recorder cleanly", exc_info=True)
         return False
+    finally:
+        # Nothing may leave the agent unable to hear the caller: if the
+        # recorder is not running, the original IO is authoritative and audio
+        # forwarding must be running again.
+        if not attached:
+            session.input.audio = inp
+            session.output.audio = out
+            session._recorder_io = None
+        current = getattr(session, "_forward_audio_atask", None)
+        if current is None or current.done():
+            session._forward_audio_atask = asyncio.create_task(
+                forward_fn(), name="_forward_audio_task"
+            )
+    return True
+
+
+async def stop_post_consent_recording(session: Any) -> None:
+    """Stop a running recorder without tearing down the caller's audio IO.
+
+    RecorderIO wrappers keep forwarding frames to the original IO once the
+    recorder is no longer running, so closing it is enough to stop capture
+    while the conversation continues.
+    """
+    recorder = getattr(session, "_recorder_io", None)
+    if recorder is None:
+        return
+    session._recorder_io = None
+    try:
+        await recorder.aclose()
+    except Exception:
+        logger.warning("Could not stop post-consent recorder cleanly", exc_info=True)
 
 
 async def persist_call_consent_metadata(
@@ -511,10 +609,26 @@ async def finalise_call(
     started_at: float,
     should_record: bool,
     should_persist_transcript: Optional[bool] = None,
+    consent_ctrl: Optional[RecordingConsentController] = None,
 ) -> None:
-    """Persist a terminal call status, transcript (if consented) and recording outcome."""
+    """Persist a terminal call status, transcript (if consented) and recording outcome.
+
+    Consent is re-read at finalisation: a caller who pressed 0/*/# after
+    consenting must not have audio preserved or a verbatim transcript stored
+    just because an earlier snapshot said yes.
+    """
     room = ctx.room.name
     tenant_id = str(tenant["id"])
+
+    if consent_ctrl is not None and not consent_ctrl.should_record:
+        # The controller can revoke an earlier consent snapshot (live 0/*/#),
+        # but it never grants a recording that was not actually started.
+        should_record = False
+        should_persist_transcript = False
+
+    if not should_record and session is not None:
+        # Flush/discard any recorder output before audio.ogg is inspected.
+        await stop_post_consent_recording(session)
 
     persist_transcript = (
         bool(should_record)
@@ -629,6 +743,9 @@ async def entrypoint(ctx: JobContext) -> None:
     call_log_ready = False
     shutdown_lock = asyncio.Lock()
     shutdown_complete = False
+    consent_ctrl: Optional[RecordingConsentController] = None
+    revocation_watcher: Optional[asyncio.Task] = None
+    preview_cleanup: Optional[Any] = None
 
     async def on_shutdown() -> None:
         """One ordered, idempotent cleanup owner for every exit path."""
@@ -644,6 +761,27 @@ async def entrypoint(ctx: JobContext) -> None:
                     except Exception:
                         logger.exception("Could not close voice session for %s", ctx.room.name)
 
+                if revocation_watcher is not None:
+                    if (
+                        consent_ctrl is not None
+                        and consent_ctrl.outcome == "declined"
+                        and not revocation_watcher.done()
+                    ):
+                        try:
+                            await revocation_watcher
+                        except Exception:
+                            logger.warning(
+                                "Consent revocation cleanup failed for %s",
+                                ctx.room.name,
+                                exc_info=True,
+                            )
+                    elif not revocation_watcher.done():
+                        revocation_watcher.cancel()
+                        try:
+                            await revocation_watcher
+                        except asyncio.CancelledError:
+                            pass
+
                 if call_log_ready and db is not None and tenant is not None:
                     try:
                         await finalise_call(
@@ -654,13 +792,17 @@ async def entrypoint(ctx: JobContext) -> None:
                             started_at=started_at,
                             should_record=should_record,
                             should_persist_transcript=should_persist_transcript,
+                            consent_ctrl=consent_ctrl,
                         )
                     except Exception:
                         logger.exception("Call cleanup failed for %s", ctx.room.name)
+
             finally:
                 try:
-                    if db is not None:
-                        await close_db()
+                    # One owner: preview summary/memory first, then the pool on
+                    # every path (including preview text sessions that never
+                    # assign `db`). Both steps are idempotent.
+                    await close_call_resources(preview_cleanup=preview_cleanup)
                 finally:
                     # The slot is held until streams and DB sockets are closed.
                     await release_call_slot(job_id)
@@ -692,7 +834,7 @@ async def entrypoint(ctx: JobContext) -> None:
             if preview["language"] not in ("da", "en") or not isinstance(preview["setup"], list):
                 raise ValueError("Invalid preview setup")
         except (KeyError, TypeError, ValueError) as exc:
-            raise RuntimeError("Missing prospect preview dispatch") from exc
+            raise await pre_session_failure(session, "Missing prospect preview dispatch") from exc
 
         text_only = preview.get("transport") == "text"
         language = preview["language"]
@@ -714,6 +856,19 @@ async def entrypoint(ctx: JobContext) -> None:
             except Exception:
                 preview_db = None
                 logger.warning("Prospect receptionist memory unavailable")
+
+        async def _flush_preview_memory() -> None:
+            if memory_write is not None:
+                try:
+                    await memory_write
+                except Exception:
+                    logger.warning("Could not flush prospect receptionist memory")
+
+        # One owner for preview resources. on_shutdown awaits this before it
+        # closes the per-thread pool, so the summary can never recreate the
+        # pool after it was closed. The text path assigns no summary work but
+        # still flushes memory before the pool is closed.
+        preview_cleanup = _flush_preview_memory
 
         def track_preview_memory(session: AgentSession) -> None:
             if preview_db is None:
@@ -758,12 +913,6 @@ async def entrypoint(ctx: JobContext) -> None:
                         logger.warning("Could not save prospect receptionist memory")
 
                 memory_write = asyncio.create_task(save())
-
-            async def flush_preview_memory() -> None:
-                if memory_write:
-                    await memory_write
-
-            ctx.add_shutdown_callback(flush_preview_memory)
 
         if preview_mode == "quick_audio_check":
             mode_guidance = (
@@ -834,7 +983,7 @@ async def entrypoint(ctx: JobContext) -> None:
         preview_summary_saved = False
 
         async def _persist_preview_summary() -> None:
-            nonlocal preview_summary_saved, db
+            nonlocal preview_summary_saved
             if preview_summary_saved:
                 return
             preview_summary_saved = True
@@ -851,15 +1000,15 @@ async def entrypoint(ctx: JobContext) -> None:
                     preview=preview,
                     room_name=ctx.room.name,
                 )
-                db = await get_db(cfg.database_url)
+                summary_db = await get_db(cfg.database_url)
                 if tester_lead_id:
-                    await db.save_tester_lead_voice_summary(
+                    await summary_db.save_tester_lead_voice_summary(
                         session_id=prospect_session_id,
                         tenant_id=preview_tenant_id,
                         tester_lead_id=tester_lead_id,
                         summary={"items": summary["items"], "status": summary["status"]},
                     )
-                await db.save_prospect_test_summary(
+                await summary_db.save_prospect_test_summary(
                     session_id=prospect_session_id,
                     tenant_id=preview_tenant_id,
                     summary=summary,
@@ -867,12 +1016,16 @@ async def entrypoint(ctx: JobContext) -> None:
             except Exception as exc:
                 logger.warning("Could not persist prospect preview summary: %s", exc)
 
+        async def _cleanup_voice_preview() -> None:
+            await _flush_preview_memory()
+            await _persist_preview_summary()
+
+        preview_cleanup = _cleanup_voice_preview
+
         @session.on("close")
         def _on_prospect_session_close(*_: Any) -> None:
-            asyncio.create_task(_persist_preview_summary())
+            # The shutdown owner persists the summary; this only ends the job.
             ctx.shutdown("prospect test ended")
-
-        ctx.add_shutdown_callback(_persist_preview_summary)
 
         # Explicitly disable recording on public demo preview rooms.
         await session.start(Agent(instructions=instructions), room=ctx.room, record=False)
@@ -891,18 +1044,23 @@ async def entrypoint(ctx: JobContext) -> None:
         contact_id = None
         role = "customer"
         if tenant:
-            logger.info("Resolved inbound DID %s to tenant %s", called_number, tenant["slug"])
+            logger.info(
+                "Resolved inbound DID %s to tenant %s",
+                redact_phone_numbers(called_number),
+                tenant["slug"],
+            )
     else:
         tenant = await db.get_tenant(str(tenant_id)) if tenant_id else None
 
     # Never select a default tenant. Unknown DIDs and inactive tenants stop here.
     if not tenant_id or not tenant:
-        raise RuntimeError(
+        raise await pre_session_failure(
+            session,
             "No signed tenant_id or configured inbound DID. Refusing to route the call, "
-            "because guessing a tenant would write into another client's CRM."
+            "because guessing a tenant would write into another client's CRM.",
         )
     if str(tenant.get("status") or "active") != "active":
-        raise RuntimeError(f"Tenant {tenant_id} is not accepting calls")
+        raise await pre_session_failure(session, f"Tenant {tenant_id} is not accepting calls")
 
     # Browser tokens pre-create this row. From this point onward every setup
     # failure (including contact resolution) must settle it as missed.
@@ -958,9 +1116,10 @@ async def entrypoint(ctx: JobContext) -> None:
         )
 
     if contact is None:
-        raise RuntimeError(
+        raise await pre_session_failure(
+            session,
             f"No contact could be resolved for call. tenant={tenant_id} "
-            f"contact_id={contact_id} phone={phone!r}"
+            f"contact_id={contact_id} phone={phone!r}",
         )
 
     channel = "voice_inbound" if sip_call else "voice_instant_webrtc"
@@ -1128,7 +1287,9 @@ async def entrypoint(ctx: JobContext) -> None:
     # Consent and AI identity must be exact, not an LLM paraphrase of instructions.
     # Disallow barge-in during the upfront AI disclosure & DTMF consent prompt.
     consent_ctrl.mark_ai_disclosed()
+    # Await the full consent sentence before any DTMF digit can take effect.
     await session.say(greeting_for(tenant, contact), allow_interruptions=False)
+    consent_ctrl.mark_prompt_finished()
 
     if tenant.get("record_calls", True):
         timeout_s = float(os.getenv("CONSENT_DTMF_TIMEOUT_SECONDS", "4.0"))
@@ -1146,7 +1307,22 @@ async def entrypoint(ctx: JobContext) -> None:
         if consent_ctrl.should_record:
             should_record = True
             should_persist_transcript = True
-            await start_post_consent_recording(session, ctx.session_directory / "audio.ogg")
+            started = await start_post_consent_recording(
+                session, ctx.session_directory / "audio.ogg"
+            )
+            if not started:
+                # Never leave the controller claiming consent while no
+                # recorder is running: state and call must agree.
+                should_record = False
+                should_persist_transcript = False
+            else:
+                async def _watch_consent_revocation() -> None:
+                    await consent_ctrl.revocation_event.wait()
+                    await stop_post_consent_recording(session)
+
+                revocation_watcher = asyncio.create_task(
+                    _watch_consent_revocation(), name="_watch_consent_revocation"
+                )
         else:
             should_record = False
             should_persist_transcript = False

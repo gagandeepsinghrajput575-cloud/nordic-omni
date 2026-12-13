@@ -19,6 +19,23 @@ def normalize_phone(value: str | None) -> str | None:
     return f"+{digits}"
 
 
+# Hyphens count as "inside a token" so UUID segments (all-digit UUIDs are
+# common) are never mistaken for a phone number.
+_PHONE_IN_TEXT_RE = re.compile(
+    r"(?<![\w-])(?:\+|00)?\d(?:[\s.\-()]?\d){6,14}(?![\w-])"
+)
+
+
+def redact_phone_numbers(text: Any) -> str:
+    """Remove phone-like digit runs from errors and logs (defence in depth).
+
+    Deliberately conservative: it only redacts runs that already look like a
+    phone number (7-15 digits, optional punctuation), so tenant ids and
+    timestamps in the same message survive.
+    """
+    return _PHONE_IN_TEXT_RE.sub("[redacted-phone]", str(text))
+
+
 def livekit_http_url(value: str) -> str:
     return value.replace("wss://", "https://").replace("ws://", "http://").rstrip("/")
 

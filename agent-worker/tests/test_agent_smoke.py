@@ -156,7 +156,11 @@ check("uses function_tool", "function_tool" in agent_code)
 check("no supabase import", "supabase" not in (main_code + agent_code).lower())
 check(
     "raises when tenant_id is missing",
-    "raise RuntimeError" in main_code and "tenant_id" in main_code,
+    (
+        "raise RuntimeError" in main_code
+        or "raise await pre_session_failure" in main_code
+    )
+    and "tenant_id" in main_code,
 )
 
 tree = ast.parse(agent_code)

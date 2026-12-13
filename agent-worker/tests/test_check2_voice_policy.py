@@ -209,6 +209,7 @@ class TestCheck2VoicePolicy(unittest.IsolatedAsyncioTestCase):
         ctrl_quote = RecordingConsentController()
         ctrl_quote.mark_ai_disclosed()
         ctrl_quote.handle_dtmf("1")
+        ctrl_quote.mark_prompt_finished()
         snap = await ctrl_quote.wait_for_consent(timeout_seconds=0.05, secondary_grace_seconds=0.01)
         self.assertTrue(snap["should_record"])
         self.assertTrue(snap["should_persist_transcript"])
@@ -220,6 +221,7 @@ class TestCheck2VoicePolicy(unittest.IsolatedAsyncioTestCase):
         ctrl_both.mark_ai_disclosed()
         ctrl_both.handle_dtmf("1")
         ctrl_both.handle_dtmf("2")
+        ctrl_both.mark_prompt_finished()
         snap_both = await ctrl_both.wait_for_consent(timeout_seconds=0.05, secondary_grace_seconds=0.01)
         self.assertTrue(snap_both["should_record"])
         self.assertEqual(snap_both["recording_consent_scope"], "quote_and_qa")
@@ -228,6 +230,7 @@ class TestCheck2VoicePolicy(unittest.IsolatedAsyncioTestCase):
         # 3. Explicit decline ('0' or '#') -> recording AND persistent transcription OFF
         ctrl_decline = RecordingConsentController()
         ctrl_decline.handle_dtmf("0")
+        ctrl_decline.mark_prompt_finished()
         snap_decline = await ctrl_decline.wait_for_consent(timeout_seconds=0.05, secondary_grace_seconds=0.01)
         self.assertFalse(snap_decline["should_record"])
         self.assertFalse(snap_decline["should_persist_transcript"])
@@ -337,6 +340,7 @@ class TestCheck2VoicePolicy(unittest.IsolatedAsyncioTestCase):
 
         mock_pool.acquire = MagicMock(return_value=AsyncContextManager())
         mock_conn.transaction = MagicMock(return_value=AsyncContextManager())
+        mock_conn.fetchrow = AsyncMock(return_value=None)  # no active project
 
         mock_conn.execute = AsyncMock(
             side_effect=[
