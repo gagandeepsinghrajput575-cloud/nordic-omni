@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { RotateCcw, Send } from 'lucide-react';
 import { buttonClass } from '@/components/ui/form';
 import { formatDkk } from '@/lib/i18n/format';
@@ -67,10 +67,6 @@ export function OwnerSimulator({
   const [tab, setTab] = useState<TabKey>('heard');
 
   const latest = analyses.at(-1) ?? null;
-  const selectedService = useMemo(
-    () => catalog.find((item) => item.id === catalogItemId)?.service ?? '',
-    [catalog, catalogItemId],
-  );
 
   async function run(next: string[]) {
     setBusy(true);
@@ -115,24 +111,19 @@ export function OwnerSimulator({
   const dkk = (value: number) => formatDkk(Math.round(value), isDanish ? 'da' : 'en');
 
   return (
-    <div className="grid gap-5 xl:grid-cols-[1fr_1fr]">
+    <div className="grid gap-4 xl:grid-cols-2">
       <section className="card flex flex-col overflow-hidden">
-        <header className="flex items-center justify-between gap-3 border-b border-[var(--line)] px-5 py-3.5">
-          <div>
-            <p className="text-[13.5px] font-semibold text-[var(--text)]">
-              {t('Skriv som en kunde', 'Type as a customer')}
-            </p>
-            <p className="text-[11.5px] text-[var(--muted)]">
-              {t('Intet gemmes, ringes op eller sendes.', 'Nothing is saved, called or sent.')}
-            </p>
-          </div>
+        <header className="flex items-center justify-between gap-3 border-b border-[var(--line)] px-4 py-3">
+          <h2 className="text-[13.5px] font-medium text-[var(--text)]">
+            {t('Skriv som en kunde', 'Type as a customer')}
+          </h2>
           <button type="button" onClick={reset} className={buttonClass('ghost', 'sm', 'min-h-11')}>
             <RotateCcw size={14} aria-hidden />
             {t('Nulstil', 'Reset')}
           </button>
         </header>
 
-        <div className="flex flex-wrap gap-1.5 border-b border-[var(--line)] px-5 py-3">
+        <div className="flex flex-wrap gap-x-3 gap-y-1 border-b border-[var(--line)] px-4 py-2.5">
           {presets.map((preset) => (
             <button
               key={preset.label}
@@ -142,25 +133,25 @@ export function OwnerSimulator({
                 setInput(preset.text);
                 void run([...messages, preset.text]);
               }}
-              className="pill hover:text-[var(--text)] disabled:opacity-50"
+              className="text-[11.5px] text-[var(--text-secondary)] underline decoration-[var(--line)] underline-offset-4 hover:text-[var(--text)] disabled:opacity-50"
             >
               {preset.label}
             </button>
           ))}
         </div>
 
-        <div className="min-h-[240px] flex-1 space-y-2.5 overflow-y-auto px-5 py-4">
+        <div className="min-h-[220px] flex-1 space-y-2 overflow-y-auto px-4 py-3">
           {messages.length === 0 ? (
             <p className="py-10 text-center text-[12.5px] text-[var(--muted)]">
               {t(
-                'Vælg et eksempel eller skriv en besked. Du ser beslutningerne til højre.',
-                'Pick an example or type a message. You see the decisions on the right.',
+                'Vælg et eksempel eller skriv en besked.',
+                'Pick an example or type a message.',
               )}
             </p>
           ) : (
             messages.map((message, index) => (
               <div key={`${index}-${message.slice(0, 12)}`} className="flex justify-end">
-                <p className="max-w-[90%] rounded-2xl rounded-br-sm border border-[var(--accent-line)] bg-[var(--accent-soft)] px-4 py-2.5 text-[13px] leading-relaxed text-[var(--text)]">
+                <p className="max-w-[90%] rounded-xl rounded-br-sm bg-[var(--surface-raised)] px-3.5 py-2 text-[13px] leading-relaxed text-[var(--text)]">
                   {message}
                 </p>
               </div>
@@ -191,7 +182,7 @@ export function OwnerSimulator({
               type="button"
               onClick={send}
               disabled={busy || !input.trim()}
-              className="inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-xl bg-[var(--accent-primary)] text-[var(--bg)] disabled:opacity-40"
+              className="inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-lg bg-[var(--accent-primary)] text-[var(--bg)] disabled:opacity-40"
               aria-label={t('Kør simulering', 'Run simulation')}
             >
               <Send size={16} aria-hidden />
@@ -199,18 +190,14 @@ export function OwnerSimulator({
           </div>
         </footer>
       </section>
+
       <section className="card flex flex-col overflow-hidden">
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] px-5 py-3.5">
-          <div>
-            <p className="text-[13.5px] font-semibold text-[var(--text)]">
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] px-4 py-3">
+          <div className="flex items-baseline gap-2">
+            <h2 className="text-[13.5px] font-medium text-[var(--text)]">
               {t('Hvad receptionisten gør', 'What the receptionist does')}
-            </p>
-            <p className="text-[11.5px] text-[var(--muted)]">
-              {t(
-                'Beslutninger er deterministiske. Den præcise formulering kan variere.',
-                'Decisions are deterministic. Exact wording may vary.',
-              )}
-            </p>
+            </h2>
+            <span className="text-[11px] text-[var(--muted)]">{t('deterministisk', 'deterministic')}</span>
           </div>
           <label className="flex items-center gap-2 text-[11.5px] text-[var(--text-secondary)]">
             {t('Ydelse', 'Service')}
@@ -228,7 +215,7 @@ export function OwnerSimulator({
           </label>
         </header>
 
-        <div role="tablist" className="flex flex-wrap gap-1 border-b border-[var(--line)] px-3 py-2">
+        <div role="tablist" className="flex gap-1 border-b border-[var(--line)] px-3 py-2">
           {(['heard', 'saved', 'would', 'why'] as const).map((key) => (
             <button
               key={key}
@@ -236,10 +223,10 @@ export function OwnerSimulator({
               role="tab"
               aria-selected={tab === key}
               onClick={() => setTab(key)}
-              className={`min-h-[36px] rounded-lg px-3 text-[12px] font-medium transition-colors ${
+              className={`min-h-[36px] rounded-md px-2.5 text-[12px] transition-colors ${
                 tab === key
-                  ? 'bg-[var(--accent-soft)] text-[var(--accent-primary)]'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+                  ? 'bg-[var(--surface-raised)] font-medium text-[var(--text)]'
+                  : 'text-[var(--muted)] hover:text-[var(--text)]'
               }`}
             >
               {labels[key]}
@@ -247,29 +234,30 @@ export function OwnerSimulator({
           ))}
         </div>
 
-        <div className="flex-1 space-y-3 p-5 text-[12.5px]">
+        <div className="flex-1 space-y-3 p-4 text-[12.5px]">
           {!latest ? (
             <p className="py-8 text-center text-[var(--muted)]">
               {t('Kør en besked for at se analysen.', 'Run a message to see the analysis.')}
             </p>
           ) : null}
+
           {latest && tab === 'heard' ? (
             <>
               <p className="text-[var(--text-secondary)]">
                 {t('Sprog opfanget:', 'Language detected:')}{' '}
-                <strong className="text-[var(--text)]">{latest.language === 'da' ? 'Dansk (da)' : 'English (en)'}</strong>
+                <strong className="font-medium text-[var(--text)]">{latest.language === 'da' ? 'Dansk (da)' : 'English (en)'}</strong>
               </p>
               {Object.keys(latest.scopePatch).length === 0 ? (
                 <p className="text-[var(--muted)]">{t('Ingen nye oplysninger i denne besked.', 'No new facts in this message.')}</p>
               ) : (
-                <ul className="space-y-1.5">
+                <dl className="divide-y divide-[var(--line)]">
                   {Object.entries(latest.scopePatch).map(([key, value]) => (
-                    <li key={key} className="flex items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-raised)] px-3 py-2">
-                      <span className="font-mono text-[11px] text-[var(--text-muted)]">{key}</span>
-                      <span className="truncate text-[var(--text)]">{String(value)}</span>
-                    </li>
+                    <div key={key} className="flex items-center justify-between gap-3 py-1.5">
+                      <dt className="font-mono text-[11px] text-[var(--muted)]">{key}</dt>
+                      <dd className="truncate text-[var(--text)]">{String(value)}</dd>
+                    </div>
                   ))}
-                </ul>
+                </dl>
               )}
             </>
           ) : null}
@@ -279,15 +267,13 @@ export function OwnerSimulator({
               <p className="text-[var(--muted)]">{t('Intet gemt endnu.', 'Nothing saved yet.')}</p>
             ) : (
               <>
-                <ul className="space-y-1.5">
+                <ul className="divide-y divide-[var(--line)]">
                   {latest.savedFacts.map((fact) => (
-                    <li key={fact} className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-raised)] px-3 py-2 text-[var(--text)]">
-                      {fact}
-                    </li>
+                    <li key={fact} className="py-1.5 text-[var(--text)]">{fact}</li>
                   ))}
                 </ul>
                 {latest.refusals.length > 0 ? (
-                  <p className="rounded-lg border border-[var(--accent-line)] bg-[var(--accent-soft)] px-3 py-2 text-[var(--accent-primary)]">
+                  <p className="text-[var(--accent-primary)]">
                     {t('Spørg ikke igen om:', 'Never ask again about:')} {latest.refusals.join(', ')}
                   </p>
                 ) : null}
@@ -298,17 +284,17 @@ export function OwnerSimulator({
           {latest && tab === 'would' ? (
             <>
               {latest.escalation ? (
-                <p className="rounded-lg border border-[var(--danger-line)] bg-[var(--danger-soft)] px-3 py-2 text-[var(--danger)]">
+                <p className="text-[var(--danger)]">
                   {t('Eskalering', 'Escalation')}: {latest.escalation.reason} · {t('prioritet', 'priority')} {latest.escalation.urgency}
                 </p>
               ) : (
                 <p className="text-[var(--text-secondary)]">{t('Ingen akut eskalering.', 'No emergency escalation.')}</p>
               )}
               {latest.estimatePreview ? (
-                <div className="rounded-lg border border-[var(--accent-line)] bg-[var(--accent-soft)] px-3 py-2.5">
-                  <p className="font-semibold text-[var(--accent-primary)]">{latest.estimatePreview.service}</p>
-                  <p className="mt-0.5 text-[14px] tabular-nums text-[var(--text)]">
-                    {dkk(latest.estimatePreview.minimum)} – {dkk(latest.estimatePreview.maximum)} DKK
+                <div className="rounded-lg border border-[var(--accent-line)] bg-[var(--accent-soft)] px-3.5 py-3">
+                  <p className="text-[12px] font-medium text-[var(--accent-primary)]">{latest.estimatePreview.service}</p>
+                  <p className="mt-1 text-[18px] font-medium tabular-nums tracking-[-0.02em] text-[var(--text)]">
+                    {dkk(latest.estimatePreview.minimum)} – {dkk(latest.estimatePreview.maximum)}
                   </p>
                   <p className="mt-0.5 text-[10.5px] text-[var(--text-secondary)]">
                     {t('Uforpligtende indikation inkl. 25 % moms. Ikke et tilbud.', 'Non-binding indication incl. 25% VAT. Not an offer.')}
@@ -323,7 +309,7 @@ export function OwnerSimulator({
                   : t('Ingen besigtigelse nævnt.', 'No visit mentioned.')}
               </p>
               {latest.acceptanceIntent ? (
-                <p className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-raised)] px-3 py-2 text-[var(--text)]">
+                <p className="text-[var(--text)]">
                   {t('Kunden accepterer → AI svarer altid, at det ikke er bindende.', 'Customer accepts → the AI always states it is non-binding.')}
                 </p>
               ) : null}

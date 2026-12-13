@@ -19,7 +19,7 @@ test('the simulator page converges one customer into one history', () => {
   const simulator = read('src/app/(client)/portal/simulator/page.tsx');
   assert.match(simulator, /getSimulatorCustomerHistory/);
   assert.match(simulator, /Historik & hukommelse/);
-  assert.match(simulator, /aria-label=\{t\('Vælg kunde', 'Choose customer'\)\}/);
+  assert.match(simulator, /name="contact"/);
   assert.match(simulator, /searchParams/);
 });
 
