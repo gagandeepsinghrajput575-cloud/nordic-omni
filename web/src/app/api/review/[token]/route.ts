@@ -13,9 +13,22 @@ import { canUseCustomerLink } from '@/lib/auth/customer-links';
 
 export const dynamic = 'force-dynamic';
 
+const MAX_REVIEW_FEEDBACK_LENGTH = 2000;
+
 const ReviewSubmissionSchema = z.object({
   rating: z.number().min(1).max(5),
-  feedbackText: z.string().max(2000).optional().default(''),
+  feedbackText: z
+    .string()
+    .max(
+      MAX_REVIEW_FEEDBACK_LENGTH,
+      `Feedback must be ${MAX_REVIEW_FEEDBACK_LENGTH} characters or fewer`,
+    )
+    .optional()
+    .default(''),
+  // Optional marketing consent, kept separate from the review text. It is
+  // validated here; persisting it as a consent grant is blocked by the current
+  // consent schema (see the C#14 report).
+  marketingOptIn: z.boolean().optional().default(false),
   platform: z.enum(['web', 'whatsapp', 'meta', 'instagram']).optional().default('web'),
 });
 

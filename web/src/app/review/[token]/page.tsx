@@ -97,9 +97,11 @@ export default function NeutralReviewPage({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           rating,
-          feedbackText: projectUpdatesOptIn
-            ? `${feedback.trim()}${feedback.trim() ? '\n\n' : ''}[Valgfrit samtykke: Kunden ønsker lejlighedsvise opdateringer med nye færdige projekter til inspiration.]`
-            : feedback,
+          // Marketing consent is a separate signal, never text appended to the
+          // customer's feedback (which would corrupt the review and overflow
+          // the 2000-character column).
+          feedbackText: feedback,
+          marketingOptIn: projectUpdatesOptIn,
           platform: 'web',
         }),
       });
@@ -307,6 +309,7 @@ export default function NeutralReviewPage({
             <textarea
               id="review-feedback"
               value={feedback}
+              maxLength={2000}
               onChange={(e) => setFeedback(e.target.value)}
               placeholder="Beskriv kort din oplevelse med arbejdets kvalitet, kommunikation og tidsplan..."
               className="w-full rounded-xl bg-slate-950 border border-slate-800 p-3.5 text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-slate-500 resize-none h-28"

@@ -76,6 +76,14 @@ const UpdateQuoteSchema = z
   })
   .strict();
 
+const ReviewQuoteSchema = z
+  .object({
+    action: z.literal('review'),
+    tenantId: z.string().uuid(),
+    quoteId: z.string().uuid(),
+  })
+  .strict();
+
 const PublishQuoteSchema = z
   .object({
     action: z.literal('publish'),
@@ -112,6 +120,7 @@ const CompleteQuoteSchema = z
 const OffersPostSchema = z.discriminatedUnion('action', [
   CreateQuoteSchema,
   UpdateQuoteSchema,
+  ReviewQuoteSchema,
   PublishQuoteSchema,
   OverrunAlertSchema,
   CompleteQuoteSchema,
@@ -184,7 +193,24 @@ export async function POST(request: Request): Promise<Response> {
       }
 
       // Creation is not a human review: the draft must be reviewed explicitly
-      // when it is published, so reviewed_at stays null here.
+      // before publish, so reviewed_at stays null here.
+      const personalizedPricingUsed = detectPersonalizedPricingUsed(body.lineItems);
+      if (personalizedPricingUsed && body.personalizedPricingDisclosed !== true) {
+        return NextResponse.json(
+          {
+            error:
+              'Personalized automated pricing was applied to this quote and must be explicitly disclosed before it can be created (§ 8).',
+            issues: [
+              {
+                code: 'MISSING_PERSONALIZED_PRICING_DISCLOSURE',
+                message:
+                  'Personalized automated pricing was applied to this quote and must be explicitly disclosed before it can be created (§ 8).',
+              },
+            ],
+          },
+          { status: 400 },
+        );
+      }
       const quote = await createContractorQuoteRecord({
         tenantId: body.tenantId,
         contactId: body.contactId,
@@ -243,10 +269,43 @@ export async function POST(request: Request): Promise<Response> {
       return NextResponse.json({ ok: true, quote: updated });
     }
 
+    if (body.action === 'review') {
+      const existing = await getContractorQuote(session.userId, body.quoteId);
+      if (!existing || existing.tenant_id !== body.tenantId) {
+        return jsonError('Contractor quote not found in this workspace', 404);
+      }
+      // An explicit human review step: records reviewer + timestamp without
+      // changing any commercial content. Publish requires this to have happened.
+      const reviewed = await updateContractorQuoteDraftRecord({
+        tenantId: body.tenantId,
+        quoteId: body.quoteId,
+        reviewedByUserId: session.userId,
+      });
+      return NextResponse.json({ ok: true, quote: reviewed });
+    }
+
     if (body.action === 'publish') {
       const existing = await getContractorQuote(session.userId, body.quoteId);
       if (!existing || existing.tenant_id !== body.tenantId) {
         return jsonError('Contractor quote not found in this workspace', 404);
+      }
+      // Never self-certify the human review at publish time: the review must be
+      // recorded by a separate, earlier action.
+      if (!existing.reviewed_at || !existing.reviewed_by_user_id) {
+        return NextResponse.json(
+          {
+            error:
+              'Authenticated contractor review (reviewer + timestamp) is required before publishing.',
+            issues: [
+              {
+                code: 'MISSING_HUMAN_REVIEW',
+                message:
+                  'Authenticated contractor review (reviewer + timestamp) is required before publishing.',
+              },
+            ],
+          },
+          { status: 409 },
+        );
       }
 
       let resolvedContractorContact: string | null = null;
@@ -294,8 +353,8 @@ export async function POST(request: Request): Promise<Response> {
             existing.total_inc_vat_dkk,
             existing.vat_rate,
           ),
-          reviewedByUserId: session.userId,
-          reviewedAt: new Date().toISOString(),
+          reviewedByUserId: existing.reviewed_by_user_id,
+          reviewedAt: existing.reviewed_at,
           publishedAt: existing.published_at,
           expiresAt: body.expiresAt ?? existing.expires_at,
         });
@@ -337,7 +396,7 @@ export async function POST(request: Request): Promise<Response> {
       const published = await publishContractorQuoteRecord({
         tenantId: body.tenantId,
         quoteId: body.quoteId,
-        reviewedByUserId: session.userId,
+        reviewedByUserId: existing.reviewed_by_user_id,
         expiresAt: body.expiresAt ?? null,
         contractorContact: resolvedContractorContact,
       });
