@@ -503,6 +503,9 @@ export async function tryHandleTenantCopilotAction(input: {
         startIso?: string;
         endIso?: string;
         label?: string;
+        index?: number;
+        answer?: string;
+        question?: string;
       } = {};
       try {
         payload = JSON.parse(pending.content) as typeof payload;
@@ -558,6 +561,26 @@ export async function tryHandleTenantCopilotAction(input: {
                    updated_at = now()
              where id = ${input.tenantId}::uuid
           `;
+        } else if (
+          payload.kind === 'onboarding_answer' &&
+          Number.isInteger(payload.index) &&
+          (payload.index ?? -1) >= 0 &&
+          (payload.index ?? 99) < receptionistKnowledgeTitles.length
+        ) {
+          const title = receptionistKnowledgeTitles[payload.index as number];
+          const content = (payload.answer ?? '').slice(0, 400);
+          const updated = await tx`
+            update public.knowledge_items
+               set content = ${content}, is_active = true, updated_at = now()
+             where tenant_id = ${input.tenantId}::uuid and title = ${title}
+             returning id
+          `;
+          if (updated.length === 0) {
+            await tx`
+              insert into public.knowledge_items (tenant_id, title, content, category, priority)
+              values (${input.tenantId}::uuid, ${title}, ${content}, 'onboarding_profile', 10)
+            `;
+          }
         } else if (payload.kind === 'save_researched_resource') {
           await tx`
             insert into public.knowledge_items (tenant_id, title, content, category, priority)
@@ -605,6 +628,43 @@ export async function tryHandleTenantCopilotAction(input: {
         replyBody: t(
           `Udført: ${payload.outcome ?? payload.note ?? pending.title}${extraNote}`,
           `Done: ${payload.outcome ?? payload.note ?? pending.title}${extraNote}`,
+        ),
+        attachments: [],
+      };
+    }
+  }
+
+  // 0a-0a. Decline a staged onboarding answer. Only this pending kind is
+  // affected; other pending confirmations keep their existing behaviour.
+  if (/^(?:nej|no|annuller|cancel|fortryd|skip)$/i.test(text)) {
+    const pendingRows = await withUser(input.userId, (tx) => tx<Array<{ id: string; content: string }>>`
+      select id, content
+        from public.knowledge_items
+       where tenant_id = ${input.tenantId}::uuid
+         and category = 'pending_ai_confirmation'
+         and is_active = true
+       order by updated_at desc
+       limit 1
+    `).catch(() => []);
+    const pending = pendingRows[0];
+    let pendingKind: string | null = null;
+    try {
+      pendingKind = pending ? (JSON.parse(pending.content) as { kind?: string }).kind ?? null : null;
+    } catch {
+      pendingKind = null;
+    }
+    if (pending && pendingKind === 'onboarding_answer') {
+      await withUser(input.userId, (tx) => tx`
+        update public.knowledge_items
+           set is_active = false, updated_at = now()
+         where id = ${pending.id}::uuid and tenant_id = ${input.tenantId}::uuid
+      `);
+      return {
+        handled: true,
+        intent: 'onboarding_capture',
+        replyBody: t(
+          'OK, jeg gemmer det ikke. Du kan altid rette opsætningen senere.',
+          'OK, I will not save it. You can always adjust the setup later.',
         ),
         attachments: [],
       };

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { getSession } from '@/lib/auth/session';
+import { isReadOnlySession } from '@/lib/auth/guard';
 import { resolvePortalTenant } from '@/lib/auth/portal-context';
 import { getTenantFacts } from '@/lib/db/queries';
 import { withUser } from '@/lib/db/client';
@@ -9,10 +10,14 @@ const answersSchema = z.array(z.string().trim().min(1).max(400)).length(receptio
 
 export async function POST(request: Request) {
   const session = await getSession();
-  if (!session || session.mustChangePassword) return new Response(null, { status: 403 });
+  // The LOCAL_VIEWER_NO_AUTH session is strictly read-only: it must never write.
+  if (!session || session.mustChangePassword || isReadOnlySession(session)) {
+    return new Response(null, { status: 403 });
+  }
   const { tenantId } = await resolvePortalTenant(session);
   const tenant = await getTenantFacts(session.userId, tenantId);
-  if (tenant?.workspace_type !== 'demo') return new Response(null, { status: 403 });
+  // Onboarding is for every client workspace, not only demo/showcase tenants.
+  if (!tenant) return new Response(null, { status: 403 });
 
   const parsed = answersSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return new Response(null, { status: 400 });

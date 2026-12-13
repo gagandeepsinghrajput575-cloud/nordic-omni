@@ -1,6 +1,10 @@
 import type { Metadata } from 'next';
 import { getContactTenantIdRecord } from '@/lib/db/trusted-records';
-import { getSavedReceptionistAnswers, receptionistKnowledgeTitles } from '@/lib/receptionist-onboarding';
+import {
+  getSavedReceptionistAnswers,
+  receptionistKnowledgeTitles,
+  receptionistQuestions,
+} from '@/lib/receptionist-onboarding';
 import Link from 'next/link';
 import { OwnerAssistantPreview } from '@/components/showcase/OwnerAssistantPreview';
 import { redirect } from 'next/navigation';
@@ -22,6 +26,10 @@ export async function generateMetadata(): Promise<Metadata> {
 
 /**
  * The client's standalone AI Assistant & Self-Onboarding chat view.
+ *
+ * Two tabs: Onboarding (the guided setup) and the AI assistant (the chat).
+ * The assistant tab is where the setup questions are woven into conversation
+ * when onboarding is not being used - never inside the Onboarding tab itself.
  *
  * Non-agency users are always pinned to their own session tenant via
  * `resolvePortalTenant`, never from the URL.
@@ -48,12 +56,54 @@ export default async function PortalChatPage({
       ? await getContact(session.userId, rawContactId).catch(() => null)
       : null;
 
-  if (tenant.workspace_type === 'demo' && !activeContact && view !== 'chat') {
-    const savedAnswers = getSavedReceptionistAnswers(await listKnowledge(session.userId, tenantId));
-    return <div className="mx-auto max-w-2xl space-y-5">
-      <PageHeader title={isDanish ? 'Din AI-assistent' : 'Your AI Assistant'} />
-      <OwnerAssistantPreview slug={tenant.slug} language={locale} onboarding savedAnswers={savedAnswers} />
-    </div>;
+  const savedAnswers = getSavedReceptionistAnswers(await listKnowledge(session.userId, tenantId));
+  const answeredCount = savedAnswers.filter(Boolean).length;
+  const setupComplete = answeredCount === receptionistQuestions.length;
+
+  // Default to onboarding while setup is incomplete; an explicit ?view wins.
+  const activeView: 'onboarding' | 'chat' = activeContact
+    ? 'chat'
+    : view === 'onboarding' || view === 'chat'
+      ? view
+      : setupComplete
+        ? 'chat'
+        : 'onboarding';
+
+  const tabs = !activeContact ? (
+    <nav aria-label={isDanish ? 'Assistentvisning' : 'Assistant view'} className="flex flex-wrap gap-1.5">
+      <Link
+        href="/portal/chat?view=onboarding"
+        aria-current={activeView === 'onboarding' ? 'page' : undefined}
+        className={`pill ${activeView === 'onboarding' ? 'border-[var(--accent-line)] bg-[var(--accent-soft)] text-[var(--accent-primary)]' : ''}`}
+      >
+        {isDanish ? 'Onboarding' : 'Onboarding'} · {answeredCount}/{receptionistQuestions.length}
+      </Link>
+      <Link
+        href="/portal/chat?view=chat"
+        aria-current={activeView === 'chat' ? 'page' : undefined}
+        className={`pill ${activeView === 'chat' ? 'border-[var(--accent-line)] bg-[var(--accent-soft)] text-[var(--accent-primary)]' : ''}`}
+      >
+        {isDanish ? 'AI-assistent' : 'AI assistant'}
+      </Link>
+    </nav>
+  ) : null;
+
+  if (activeView === 'onboarding' && !activeContact) {
+    return (
+      <div className="mx-auto max-w-2xl space-y-5">
+        <PageHeader
+          eyebrow={tenant.name}
+          title={isDanish ? 'Kom godt i gang' : 'Get set up'}
+          description={
+            isDanish
+              ? 'Svar på lidt ad gangen, så din receptionist kender din forretning. Du kan altid rette det senere, og assistenten hjælper gerne undervejs.'
+              : 'Answer a little at a time so your receptionist knows your business. You can always change it later, and the assistant is happy to help along the way.'
+          }
+        />
+        {tabs}
+        <OwnerAssistantPreview slug={tenant.slug} language={locale} onboarding savedAnswers={savedAnswers} />
+      </div>
+    );
   }
 
   const [messages, state, contacts] = await Promise.all([
@@ -89,15 +139,11 @@ export default async function PortalChatPage({
         title={isDanish ? 'Din AI-assistent' : 'Your AI Assistant'}
         description={
           isDanish
-            ? 'Opdater priser, åbningstider og regler, eller upload en prisliste (CSV/PDF), billeder eller video.'
-            : 'Update your rates, opening hours, and rules, or upload a price sheet (CSV/PDF), photos, or video.'
+            ? 'Spørg om alt mellem himmel og jord, opdater priser og regler, eller upload en prisliste (CSV/PDF), billeder eller video.'
+            : 'Ask anything, update rates and rules, or upload a price sheet (CSV/PDF), photos, or video.'
         }
       />
-      {tenant.workspace_type === 'demo' && !activeContact && (
-        <Link href="/portal/chat" className="text-sm font-medium text-[var(--accent-primary)] underline underline-offset-4">
-          {isDanish ? 'Se eller ret opsætningen' : 'Review or edit setup'}
-        </Link>
-      )}
+      {tabs}
       <ClientDirectChatPanel
         tenantId={tenantId}
         tenantName={tenant.name}
