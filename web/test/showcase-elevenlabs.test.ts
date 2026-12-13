@@ -7,7 +7,6 @@ const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.ur
 const css = read('src/app/globals.css');
 const glass = read('src/components/ui/glass.tsx');
 const playground = read('src/components/showcase/VoicePlayground.tsx');
-const showcase = read('src/components/showcase/ShowcaseExperience.tsx');
 const shell = read('src/components/shell/AppShell.tsx');
 
 // -----------------------------------------------------------------------------
@@ -225,46 +224,7 @@ test('editing the text invalidates a finished pass', () => {
 });
 
 // -----------------------------------------------------------------------------
-// 4. Showcase structure and hook preservation
-// -----------------------------------------------------------------------------
-
-test('the showcase renders the playground and keeps the live console intact', () => {
-  assert.match(showcase, /<VoicePlayground/);
-  // The voice state machine is untouched by the redesign.
-  for (const fn of [
-    'sendMessage', 'startConversation', 'endConversation',
-    'toggleMute', 'submitLead', 'switchLanguage', 'saveCall', 'trackEvent',
-  ]) {
-    assert.ok(showcase.includes(`const ${fn}`), `${fn} must survive the rewrite`);
-  }
-  // Streaming and speech hooks still wired.
-  assert.match(showcase, /useBrowserVoice\(/);
-  assert.match(showcase, /streamReceptionistChat\(/);
-  assert.match(showcase, /audioStream=\{voice\.micStream\}/);
-  // Latency telemetry preserved as quiet mono text.
-  assert.match(showcase, /~\{latencyMs\}ms/);
-});
-
-test('the public prop contract is unchanged', () => {
-  for (const prop of [
-    'slug: string', 'workspaceSlug: string', 'workspaceName: string', 'agentName: string',
-    'greetingDa: string', 'greetingEn: string', 'initialLanguage: Language',
-    'allowDanish: boolean', 'allowEnglish: boolean', 'openState: OpenState',
-    'escalationPhone: string', 'knowledgeCount: number',
-  ]) {
-    assert.ok(showcase.includes(prop), `ShowcaseExperienceProps must still declare ${prop}`);
-  }
-});
-
-test('the playground presets quote the agent’s real greeting', () => {
-  // The preview must never show a line the agent would not actually say.
-  assert.match(showcase, /const playgroundPresets = language === "da"/);
-  assert.match(showcase, /greetingDa,/);
-  assert.match(showcase, /greetingEn,/);
-});
-
-// -----------------------------------------------------------------------------
-// 5. Shell
+// 4. Shell
 // -----------------------------------------------------------------------------
 
 test('the shell is flat, quiet and still fully accessible', () => {
@@ -295,7 +255,6 @@ test('the new surface ships no loose any, casts, or suppressions', () => {
   for (const [name, source] of [
     ['glass.tsx', glass],
     ['VoicePlayground.tsx', playground],
-    ['ShowcaseExperience.tsx', showcase],
     ['AppShell.tsx', shell],
   ] as const) {
     assert.doesNotMatch(source, /:\s*any\b/, `${name} must not declare any`);

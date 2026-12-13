@@ -166,18 +166,6 @@ export async function appendChatMessage(
     const row = (rows as unknown as MessageRow[])[0];
     if (!row) throw new Error('message insert returned no row');
 
-    // Also persist into client_chat_messages
-    await tx`
-      insert into client_chat_messages
-        (id, tenant_id, contact_id, sender_role, sender_ref, channel, kind, body, attachments, metadata, created_at)
-      values (
-        ${row.id}, ${input.tenantId}, ${input.contactId}, ${input.senderRole},
-        ${input.senderRef}, ${input.channel}, ${input.kind},
-        ${input.body}, ${tx.json(attachments)}::jsonb, ${tx.json(metadata)}::jsonb, ${row.created_at}
-      )
-      on conflict (id) do nothing
-    `;
-
     return toMessage(row);
   });
 }

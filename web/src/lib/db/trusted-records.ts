@@ -1369,11 +1369,6 @@ export async function recordPortalCopilotReply(
        where m.id = ${messageId} and m.sender_role = 'client' and m.sender_ref = ${userId}
          and coalesce(s.ai_enabled, true)
       returning *
-    ), mirror as (
-      insert into public.client_chat_messages
-        (id, tenant_id, contact_id, sender_role, channel, kind, body, attachments, metadata, created_at)
-      select id, tenant_id, contact_id, sender_role::text, channel, kind::text, body, attachments, metadata, created_at
-        from reply
     )
     select * from reply
   `;

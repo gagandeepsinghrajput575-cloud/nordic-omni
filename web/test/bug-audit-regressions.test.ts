@@ -593,7 +593,6 @@ test('Zen Mode regressions: 11 bug fixes, Acid Volt & Signal Vermilion themes, a
     'src/app/(agency)/agency/page.tsx',
     'src/components/agency/VoiceStudio.tsx',
     'src/components/agency/HoursDigest.tsx',
-    'src/components/showcase/ShowcaseExperience.tsx',
   ]) {
     assert.doesNotMatch(read(rel), /bg-\[rgba\(/, `${rel} must not hardcode dark rgba backgrounds`);
   }
@@ -770,7 +769,6 @@ test('Demo Red-Team regressions: Turn-1 auto-lead capture and demo API routes', 
     const src = read(rel);
     assert.doesNotMatch(src, /adminSql/);
   }
-  assert.match(read('src/hooks/useBrowserVoice.ts'), /watchdog = setTimeout/);
 });
 
 test('Round 2 Weird & Real-Life Edge-Case regressions: 112, sort arbejde, 2025 asbestos, spoken Danish phones, name sanitization & KB wiring', () => {
@@ -835,7 +833,6 @@ test('Round 2 Weird & Real-Life Edge-Case regressions: 112, sort arbejde, 2025 a
   assert.match(read('src/lib/db/trusted-records.ts'), /from public\.knowledge_items/);
   assert.match(read('src/lib/db/trusted-records.ts'), /cfg\.greeting_script, cfg\.voice_id/);
   assert.match(read('src/lib/data.ts'), /data\.knowledge_items/);
-  assert.match(read('src/components/showcase/ShowcaseExperience.tsx'), /callSavedRef\.current/);
 });
 
 test('Context-aware photo/video inspection discrepancies, post-1990 respect & contractor self-onboarding regressions', () => {

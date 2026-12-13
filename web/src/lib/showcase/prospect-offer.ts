@@ -13,9 +13,7 @@ export const STANDARD_OFFER_MODULES = [
   'Google Business Profile & Review Flow',
 ] as const;
 
-export type ProspectRequestType = 'standard_offer' | 'callback';
-
-export interface ObservedTestCallItem {
+interface ObservedTestCallItem {
   key: 'job_type' | 'postcode' | 'timeline' | 'details';
   label: string;
   state: 'answered' | 'asked_unanswered' | 'missed';

@@ -1,4 +1,4 @@
-export type OwnerAssistantTurn =
+type OwnerAssistantTurn =
   | 'opener'
   | 'daytime_toggle'
   | 'after_hours'
@@ -9,7 +9,7 @@ export type OwnerAssistantTurn =
   | 'contact_capture'
   | 'submitted';
 
-export interface OwnerAssistantDossier {
+interface OwnerAssistantDossier {
   daytimeHandling: string | null;
   afterHoursHandling: string | null;
   visitFilterRule: string | null;
@@ -24,7 +24,7 @@ export interface OwnerAssistantDossier {
   requestCall?: boolean;
 }
 
-export interface AssistantReply {
+interface AssistantReply {
   nextTurn: OwnerAssistantTurn;
   text: string;
   chips: string[];
@@ -185,7 +185,7 @@ export function matchInterruptFaq(
   return null;
 }
 
-export function getTurnPromptAndChips(
+function getTurnPromptAndChips(
   turn: OwnerAssistantTurn,
   companyName: string,
   dossier: OwnerAssistantDossier,

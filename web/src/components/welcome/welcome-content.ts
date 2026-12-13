@@ -28,9 +28,6 @@ export const NAV_LINKS: ReadonlyArray<NavLink> = [
 /** Scroll distance, in px, past which the nav border appears. */
 export const BORDER_REVEAL_PX = 20;
 
-/** The three entry points the navigation must reach. */
-export const NAV_TARGETS = ['/login', '/portal', '/agency'] as const;
-
 // -----------------------------------------------------------------------------
 // Enterprise assurance
 // -----------------------------------------------------------------------------
