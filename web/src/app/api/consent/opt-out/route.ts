@@ -60,8 +60,14 @@ export async function POST(request: Request): Promise<Response> {
       if (body.contactId && body.contactId !== consentTokenPayload.contactId) {
         return jsonError('Forbidden: contact mismatch against signed link', 403);
       }
+      if (body.channel !== 'all' && body.channel !== consentTokenPayload.channel) {
+        return jsonError('Forbidden: channel mismatch against signed link', 403);
+      }
       if (body.endpoint) {
-        const normalized = normalizeConsentEndpoint('all', body.endpoint);
+        const normalized = normalizeConsentEndpoint(
+          consentTokenPayload.channel,
+          body.endpoint,
+        );
         if (!normalized || normalized !== consentTokenPayload.normalizedEndpoint) {
           return jsonError('Forbidden: endpoint mismatch against signed link', 403);
         }
@@ -85,10 +91,6 @@ export async function POST(request: Request): Promise<Response> {
             idempotentReplay: result.idempotentReplay,
             revocation: result.revocation,
           });
-        }
-
-        if (body.channel === 'email' || body.channel === 'web') {
-          return jsonError('quote_followup opt-out supports sms, whatsapp, or all channels', 400);
         }
 
         const result = await revokeQuoteFollowupConsent({
@@ -116,6 +118,14 @@ export async function POST(request: Request): Promise<Response> {
       if (body.contactId && body.contactId !== reviewTokenPayload.contactId) {
         return jsonError('Forbidden: contact mismatch against signed link', 403);
       }
+      // The endpoint is resolved server-side from the contact bound to the
+      // review token; a caller-supplied endpoint cannot widen the scope.
+      if (body.endpoint) {
+        return jsonError(
+          'Forbidden: endpoint is bound to the contact in the review link and cannot be supplied',
+          403,
+        );
+      }
 
       const requestedPurpose = body.purpose ?? 'review_invite';
       if (requestedPurpose === 'quote_followup') {
@@ -126,7 +136,7 @@ export async function POST(request: Request): Promise<Response> {
         const result = await insertReviewOptOutRevocationRecord({
           tenantId: reviewTokenPayload.tenantId,
           contactId: reviewTokenPayload.contactId,
-          endpoint: body.endpoint ?? null,
+          endpoint: null,
           channel: body.channel,
           purpose: requestedPurpose === 'all' ? 'all' : 'review_invite',
           revocationSource: 'review_opt_out_link',

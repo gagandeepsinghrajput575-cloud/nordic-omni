@@ -19,7 +19,13 @@ import {
   evaluateEstimateOverrunAlert,
   validateFormalOfferPublishable,
 } from '@/lib/quotes/quote-compliance';
-import { signFormalOfferToken } from '@/lib/quotes/offer-tokens';
+import { signFormalOfferToken, computeFormalOfferTokenTtlSeconds } from '@/lib/quotes/offer-tokens';
+import {
+  buildCustomerFacingLineItems,
+  detectPersonalizedPricingUsed,
+  reconcileQuoteAmounts,
+  resolveTraderIdentity,
+} from '@/lib/quotes/offer-integrity';
 
 export const dynamic = 'force-dynamic';
 
@@ -162,6 +168,23 @@ export async function POST(request: Request): Promise<Response> {
 
   try {
     if (body.action === 'create') {
+      const expectedTotalIncVatDkk =
+        Math.round(body.baseExVatDkk * (1 + body.vatRate) * 100) / 100;
+      const amountCheck = reconcileQuoteAmounts({
+        baseExVatDkk: body.baseExVatDkk,
+        vatRate: body.vatRate,
+        totalIncVatDkk: body.totalIncVatDkk ?? expectedTotalIncVatDkk,
+        lineItems: body.lineItems,
+      });
+      if (!amountCheck.ok) {
+        return NextResponse.json(
+          { error: amountCheck.issues.map((issue) => issue.message).join('; '), issues: amountCheck.issues },
+          { status: 400 },
+        );
+      }
+
+      // Creation is not a human review: the draft must be reviewed explicitly
+      // when it is published, so reviewed_at stays null here.
       const quote = await createContractorQuoteRecord({
         tenantId: body.tenantId,
         contactId: body.contactId,
@@ -180,8 +203,16 @@ export async function POST(request: Request): Promise<Response> {
         baseExVatDkk: body.baseExVatDkk,
         vatRate: body.vatRate,
         totalIncVatDkk: body.totalIncVatDkk,
-        lineItems: body.lineItems,
-        reviewedByUserId: session.userId,
+        // Store only reconciled, customer-facing lines (no internal COGS
+        // labels) so the frozen acceptance snapshot is clean from the start.
+        lineItems: body.lineItems
+          ? buildCustomerFacingLineItems(
+              body.lineItems,
+              body.totalIncVatDkk ?? expectedTotalIncVatDkk,
+              body.vatRate,
+            )
+          : undefined,
+        reviewedByUserId: null,
         expiresAt: body.expiresAt ?? null,
       });
       const idempotentReplay = Boolean(quote.idempotentReplay);
@@ -220,42 +251,23 @@ export async function POST(request: Request): Promise<Response> {
 
       let resolvedContractorContact: string | null = null;
       if (existing.quote_kind === 'formal_offer') {
-        const contactParts = existing.contractor_contact
-          .split('·')
-          .map((s) => s.trim())
-          .filter(Boolean);
-        const existingEmail = contactParts.find((p) => p.includes('@')) || '';
-        const existingPhone = contactParts.find((p) => !p.includes('@') && /\d{4,}/.test(p)) || '';
-        const resolvedEmail = body.contractorEmail?.trim() || existingEmail;
-        const resolvedPhone = body.contractorPhone?.trim() || existingPhone;
-        const resolvedAddress =
-          body.contractorAddress?.trim() || existing.contractor_contact.trim() || 'Danmark';
+        const trader = resolveTraderIdentity({
+          contact: existing.contractor_contact,
+          explicitAddress: body.contractorAddress,
+        });
+        const resolvedEmail = body.contractorEmail?.trim() || trader.email || '';
+        const resolvedPhone = body.contractorPhone?.trim() || trader.phone || '';
+        const resolvedAddress = trader.address;
 
-        const vatMult = 1 + (Number.isFinite(existing.vat_rate) ? existing.vat_rate : 0.25);
-        const mappedLineItems = Array.isArray(existing.line_items_json)
-          ? existing.line_items_json.map((item) => {
-              const rec = (item ?? {}) as Record<string, unknown>;
-              const unitInc =
-                typeof rec.unitPriceIncVatDkk === 'number'
-                  ? rec.unitPriceIncVatDkk
-                  : typeof rec.unitCostExVatDkk === 'number'
-                    ? Math.round(rec.unitCostExVatDkk * vatMult * 100) / 100
-                    : 0;
-              const lineInc =
-                typeof rec.lineTotalIncVatDkk === 'number'
-                  ? rec.lineTotalIncVatDkk
-                  : typeof rec.lineCostExVatDkk === 'number'
-                    ? Math.round(rec.lineCostExVatDkk * vatMult * 100) / 100
-                    : 0;
-              return {
-                title: String(rec.title ?? rec.label ?? 'Arbejdspost'),
-                quantity: Number(rec.quantity ?? 1) || 1,
-                unit: String(rec.unit ?? 'stk'),
-                unitPriceIncVatDkk: unitInc,
-                lineTotalIncVatDkk: lineInc,
-              };
-            })
-          : [];
+        const amountCheck = reconcileQuoteAmounts({
+          baseExVatDkk: existing.base_ex_vat_dkk,
+          vatRate: existing.vat_rate,
+          totalIncVatDkk: existing.total_inc_vat_dkk,
+          lineItems: existing.line_items_json,
+        });
+        const personalizedPricingUsed = detectPersonalizedPricingUsed(
+          existing.line_items_json,
+        );
 
         const validation = validateFormalOfferPublishable({
           id: existing.id,
@@ -269,25 +281,43 @@ export async function POST(request: Request): Promise<Response> {
           scopeSummary: existing.scope_summary,
           contractorName: existing.contractor_name,
           cvrNumber: existing.cvr_number,
-          contractorAddress: resolvedAddress,
+          contractorAddress: resolvedAddress ?? '',
           contractorEmail: resolvedEmail,
           contractorPhone: resolvedPhone,
           paymentTerms: existing.payment_terms,
-          personalizedPricingUsed: existing.personalized_pricing_disclosed,
+          personalizedPricingUsed,
           personalizedPricingDisclosed: existing.personalized_pricing_disclosed,
           totalIncVatDkk: existing.total_inc_vat_dkk,
           vatRate: existing.vat_rate,
-          lineItems: mappedLineItems,
+          lineItems: buildCustomerFacingLineItems(
+            existing.line_items_json,
+            existing.total_inc_vat_dkk,
+            existing.vat_rate,
+          ),
           reviewedByUserId: session.userId,
-          reviewedAt: existing.reviewed_at || new Date().toISOString(),
+          reviewedAt: new Date().toISOString(),
           publishedAt: existing.published_at,
           expiresAt: body.expiresAt ?? existing.expires_at,
         });
-        if (!validation.valid) {
+        const issues = [...validation.issues, ...amountCheck.issues];
+        const effectiveExpiresAt = body.expiresAt ?? existing.expires_at;
+        if (effectiveExpiresAt && Date.parse(effectiveExpiresAt) <= Date.now()) {
+          issues.push({
+            code: 'OFFER_EXPIRED',
+            message: 'Offer validity deadline has already passed; set a future expiresAt before publishing.',
+          });
+        }
+        if (trader.rejectedAddress) {
+          issues.push({
+            code: 'INVALID_TRADER_ADDRESS',
+            message: `"${trader.rejectedAddress}" is not a valid § 8 trader address; provide a street, house number and postal code.`,
+          });
+        }
+        if (issues.length > 0) {
           return NextResponse.json(
             {
-              error: validation.issues.map((i) => i.message).join('; '),
-              issues: validation.issues,
+              error: issues.map((i) => i.message).join('; '),
+              issues,
             },
             { status: 400 },
           );
@@ -297,7 +327,7 @@ export async function POST(request: Request): Promise<Response> {
           resolvedContractorContact = [
             resolvedEmail,
             resolvedPhone,
-            body.contractorAddress?.trim() || '',
+            resolvedAddress || '',
           ]
             .filter(Boolean)
             .join(' · ');
@@ -312,12 +342,15 @@ export async function POST(request: Request): Promise<Response> {
         contractorContact: resolvedContractorContact,
       });
 
-      const token = signFormalOfferToken({
-        tenantId: published.tenant_id,
-        contactId: published.contact_id,
-        quoteId: published.id,
-        versionNumber: published.version_number,
-      });
+      const token = signFormalOfferToken(
+        {
+          tenantId: published.tenant_id,
+          contactId: published.contact_id,
+          quoteId: published.id,
+          versionNumber: published.version_number,
+        },
+        computeFormalOfferTokenTtlSeconds(published.expires_at),
+      );
       const origin = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
       const offerUrl = `${origin}/offer/${token}`;
 
@@ -352,6 +385,9 @@ export async function POST(request: Request): Promise<Response> {
         {
           ok: true,
           ...result,
+          // `overrunPct` from the record is a percentage (15 = +15 %) kept for
+          // API compatibility; `overrunPctRatio` is the documented ratio (0.15).
+          overrunPctRatio: evaluation.overrunPct,
           warningMessageDa: evaluation.warningMessageDa,
           warningMessageEn: evaluation.warningMessageEn,
           legalBasis: evaluation.legalBasis,

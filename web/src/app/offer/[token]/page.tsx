@@ -65,6 +65,12 @@ interface PublicOfferData {
 interface OfferResponse {
   ok: boolean;
   offer: PublicOfferData;
+  isExpired?: boolean;
+  trader?: {
+    address: string | null;
+    email: string;
+    phone: string;
+  };
   acceptCtaLabel: string;
   complaintBodies: ComplaintBody[];
   withdrawal: {
@@ -214,7 +220,12 @@ export default function PublicFormalOfferPage({
   const { offer, acceptCtaLabel, complaintBodies, withdrawal } = data;
   const isAccepted = offer.status === 'accepted';
   const isWithdrawn = offer.status === 'withdrawn' || offer.withdrawal_status === 'withdrawn';
-  const canAccept = offer.status === 'published';
+  const isExpired =
+    data.isExpired === true ||
+    offer.status === 'expired' ||
+    Boolean(offer.expires_at && Date.parse(offer.expires_at) <= Date.now());
+  const displayStatus = isExpired && offer.status === 'published' ? 'expired' : offer.status;
+  const canAccept = offer.status === 'published' && !isExpired;
 
   return (
     <main className="min-h-screen bg-[var(--bg)] text-[var(--text)] py-8 px-4 sm:px-6">
@@ -236,7 +247,7 @@ export default function PublicFormalOfferPage({
               }
               dot
             >
-              {offer.status}
+              {displayStatus}
             </Badge>
           </div>
           <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight">
@@ -250,6 +261,13 @@ export default function PublicFormalOfferPage({
         </header>
 
         {actionMsg ? <FormAlert tone={actionMsg.tone}>{actionMsg.text}</FormAlert> : null}
+
+        {isExpired && !isAccepted ? (
+          <FormAlert tone="error">
+            Tilbuddet er udløbet og kan ikke længere godkendes. Kontakt venligst håndværkeren for
+            at få et opdateret tilbud.
+          </FormAlert>
+        ) : null}
 
         {/* § 8 Trader Identity */}
         <Card>
@@ -270,10 +288,18 @@ export default function PublicFormalOfferPage({
               </span>
             </div>
             <div className="sm:col-span-2">
-              <span className="block text-xs text-[var(--muted)]">Kontaktoplysninger</span>
+              <span className="block text-xs text-[var(--muted)]">Fysisk adresse</span>
               <span className="font-medium">
-                {offer.contractor_contact || 'Kontakt via virksomhedens hovednummer/e-mail'}
+                {data.trader?.address || 'Adresse ikke oplyst'}
               </span>
+            </div>
+            <div>
+              <span className="block text-xs text-[var(--muted)]">E-mail</span>
+              <span className="font-medium">{data.trader?.email || 'Ikke oplyst'}</span>
+            </div>
+            <div>
+              <span className="block text-xs text-[var(--muted)]">Telefon</span>
+              <span className="font-medium">{data.trader?.phone || 'Ikke oplyst'}</span>
             </div>
           </div>
         </Card>

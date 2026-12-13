@@ -18,6 +18,7 @@ export interface ConsentLinkTokenPayload {
   tenantId: string;
   contactId: string;
   purpose: QuoteConsentPurpose;
+  channel: QuoteConsentChannel;
   normalizedEndpoint: string;
   copyVersion: string;
   exp: number;
@@ -130,13 +131,17 @@ function signConsentData(encoded: string): string {
 
 /**
  * Mint a signed customer consent link token bound to tenant, contact, purpose,
- * normalized destination endpoint, and server copy version.
+ * channel, normalized destination endpoint, and server copy version.
  */
 export function signConsentLinkToken(
-  input: Omit<ConsentLinkTokenPayload, 'exp'>,
+  input: Omit<ConsentLinkTokenPayload, 'exp' | 'channel'> & {
+    /** Defaults to sms for backward compatibility with existing callers. */
+    channel?: QuoteConsentChannel;
+  },
   ttlSeconds = 7 * 24 * 3600,
 ): string {
-  const normalized = normalizeConsentEndpoint('sms', input.normalizedEndpoint);
+  const channel: QuoteConsentChannel = input.channel ?? 'sms';
+  const normalized = normalizeConsentEndpoint(channel, input.normalizedEndpoint);
   if (!normalized) {
     throw new Error('Cannot mint consent link token without a valid normalized phone endpoint');
   }
@@ -147,6 +152,7 @@ export function signConsentLinkToken(
     tenantId: input.tenantId,
     contactId: input.contactId,
     purpose: input.purpose,
+    channel,
     normalizedEndpoint: normalized,
     copyVersion: input.copyVersion,
     exp: Math.floor(Date.now() / 1000) + ttlSeconds,
@@ -181,6 +187,7 @@ export function verifyConsentLinkToken(token: string): ConsentLinkTokenPayload |
       !parsed.tenantId ||
       !parsed.contactId ||
       parsed.purpose !== 'quote_followup' ||
+      (parsed.channel !== 'sms' && parsed.channel !== 'whatsapp') ||
       !parsed.normalizedEndpoint ||
       parsed.copyVersion !== CURRENT_CONSENT_COPY_VERSION ||
       typeof parsed.exp !== 'number'

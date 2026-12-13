@@ -15,11 +15,16 @@ import {
 import {
   buildFormalOfferConfirmationArtifact,
   buildWithdrawalNoticeAndModelFormDa,
+  evaluateWithdrawalEligibility,
   FORMAL_OFFER_ACCEPT_CTA_LABEL,
   getTradeComplaintBodies,
-  type FormalOfferLineItem,
   type TradeCategory,
 } from '@/lib/quotes/quote-compliance';
+import {
+  buildCustomerFacingLineItems,
+  reconcileQuoteAmounts,
+  resolveTraderIdentity,
+} from '@/lib/quotes/offer-integrity';
 
 export const dynamic = 'force-dynamic';
 
@@ -51,13 +56,16 @@ function toOptionalIsoString(value: string | Date | null | undefined): string | 
 }
 
 function splitContactChannels(contactStr: string, fallbackEmail: string, fallbackPhone: string) {
-  const parts = contactStr
-    .split('·')
-    .map((p) => p.trim())
-    .filter(Boolean);
-  const email = parts.find((p) => p.includes('@')) || fallbackEmail || 'kontakt@virksomhed.dk';
-  const phone = parts.find((p) => /\d{4,}/.test(p)) || fallbackPhone || '00000000';
-  return { email, phone };
+  const trader = resolveTraderIdentity({
+    contact: contactStr,
+    fallbackEmail,
+    fallbackPhone,
+  });
+  return {
+    address: trader.address,
+    email: trader.email || 'kontakt@virksomhed.dk',
+    phone: trader.phone || '00000000',
+  };
 }
 
 function buildConfirmationFromFrozenSnapshot(
@@ -66,39 +74,19 @@ function buildConfirmationFromFrozenSnapshot(
   fallbackOwnerPhone: string,
   canonicalSnapshotSha256?: string | null,
 ) {
-  const { email, phone } = splitContactChannels(
+  const { address, email, phone } = splitContactChannels(
     snapshot.contractorContact,
     fallbackOwnerEmail,
     fallbackOwnerPhone,
   );
   const tradeCategory: TradeCategory =
     snapshot.tradeCategory === 'technical_installation' ? 'technical_installation' : 'construction';
-  const vatMult = 1 + (Number.isFinite(snapshot.vatRate) ? snapshot.vatRate : 0.25);
 
-  const lineItems: FormalOfferLineItem[] = Array.isArray(snapshot.lineItems)
-    ? snapshot.lineItems.map((item) => {
-        const rec = (item ?? {}) as Record<string, unknown>;
-        const unitPriceIncVatDkk =
-          typeof rec.unitPriceIncVatDkk === 'number' && Number.isFinite(rec.unitPriceIncVatDkk)
-            ? rec.unitPriceIncVatDkk
-            : typeof rec.unitCostExVatDkk === 'number' && Number.isFinite(rec.unitCostExVatDkk)
-              ? Math.round(rec.unitCostExVatDkk * vatMult * 100) / 100
-              : 0;
-        const lineTotalIncVatDkk =
-          typeof rec.lineTotalIncVatDkk === 'number' && Number.isFinite(rec.lineTotalIncVatDkk)
-            ? rec.lineTotalIncVatDkk
-            : typeof rec.lineCostExVatDkk === 'number' && Number.isFinite(rec.lineCostExVatDkk)
-              ? Math.round(rec.lineCostExVatDkk * vatMult * 100) / 100
-              : 0;
-        return {
-          title: String(rec.title ?? rec.label ?? 'Arbejdspost'),
-          quantity: Number(rec.quantity ?? 1) || 1,
-          unit: String(rec.unit ?? 'stk'),
-          unitPriceIncVatDkk,
-          lineTotalIncVatDkk,
-        };
-      })
-    : [];
+  const lineItems = buildCustomerFacingLineItems(
+    snapshot.lineItems,
+    snapshot.totalIncVatDkk,
+    snapshot.vatRate,
+  );
 
   return buildFormalOfferConfirmationArtifact({
     offer: {
@@ -113,7 +101,7 @@ function buildConfirmationFromFrozenSnapshot(
       scopeSummary: snapshot.scopeSummary,
       contractorName: snapshot.contractorName,
       cvrNumber: snapshot.cvrNumber,
-      contractorAddress: snapshot.contractorContact || 'Danmark',
+      contractorAddress: address || 'Adresse ikke oplyst',
       contractorEmail: email,
       contractorPhone: phone,
       paymentTerms: snapshot.paymentTerms,
@@ -204,29 +192,68 @@ export async function GET(
   }
 
   const complaintBodies = getTradeComplaintBodies(offer.trade_category);
-  const { email, phone } = splitContactChannels(
+  const { address, email, phone } = splitContactChannels(
     offer.contractor_contact,
     offer.owner_email,
     offer.owner_phone,
   );
-  const referenceIso = toIsoString(offer.accepted_at || offer.published_at || offer.created_at);
-  const deadlineIso = new Date(Date.parse(referenceIso) + 14 * 86_400_000).toISOString();
-  const withdrawal = buildWithdrawalNoticeAndModelFormDa({
-    contractorName: offer.contractor_name,
-    cvrNumber: offer.cvr_number,
-    contractorAddress: offer.contractor_contact || 'Danmark',
-    contractorEmail: email,
-    contractorPhone: phone,
-    title: offer.title,
-    acceptedAtIso: referenceIso,
-    deadlineIso,
-    earlyStartRequested: offer.early_start_requested,
-    earlyStartAcknowledged: offer.early_start_acknowledged,
-  });
+
+  // The withdrawal clock only starts at acceptance. Before that we must not
+  // present the publication date as an "aftaleindgåelse" date.
+  const acceptedAtIso = offer.accepted_at ? toIsoString(offer.accepted_at) : null;
+  const withdrawal = acceptedAtIso
+    ? (() => {
+        const evaluation = evaluateWithdrawalEligibility({
+          acceptedAtIso,
+          durableConfirmationDeliveredAtIso: acceptedAtIso,
+          withdrawnAtIso: offer.withdrawn_at ? toIsoString(offer.withdrawn_at) : null,
+          completedAtIso: offer.completed_at ? toIsoString(offer.completed_at) : null,
+          earlyStartRequested: offer.early_start_requested,
+          earlyStartAcknowledged: offer.early_start_acknowledged,
+          totalIncVatDkk: offer.total_inc_vat_dkk,
+        });
+        return buildWithdrawalNoticeAndModelFormDa({
+          contractorName: offer.contractor_name,
+          cvrNumber: offer.cvr_number,
+          contractorAddress: address || 'Adresse ikke oplyst',
+          contractorEmail: email,
+          contractorPhone: phone,
+          title: offer.title,
+          acceptedAtIso,
+          deadlineIso: evaluation.effectiveDeadlineIso,
+          earlyStartRequested: offer.early_start_requested,
+          earlyStartAcknowledged: offer.early_start_acknowledged,
+        });
+      })()
+    : buildWithdrawalNoticeAndModelFormDa({
+        contractorName: offer.contractor_name,
+        cvrNumber: offer.cvr_number,
+        contractorAddress: address || 'Adresse ikke oplyst',
+        contractorEmail: email,
+        contractorPhone: phone,
+        title: offer.title,
+        acceptedAtIso: null,
+        deadlineIso: null,
+        earlyStartRequested: offer.early_start_requested,
+        earlyStartAcknowledged: offer.early_start_acknowledged,
+      });
+
+  const isExpired = Boolean(
+    offer.expires_at && Date.parse(toIsoString(offer.expires_at)) <= Date.now(),
+  );
 
   return NextResponse.json({
     ok: true,
-    offer,
+    offer: {
+      ...offer,
+      line_items_json: buildCustomerFacingLineItems(
+        offer.line_items_json,
+        offer.total_inc_vat_dkk,
+        offer.vat_rate,
+      ),
+    },
+    isExpired,
+    trader: { address: address ?? null, email, phone },
     acceptCtaLabel: FORMAL_OFFER_ACCEPT_CTA_LABEL,
     complaintBodies,
     withdrawal,
@@ -282,6 +309,18 @@ export async function POST(
     });
     if (!existing) {
       return jsonError('Formal offer not found', 404);
+    }
+    const amountCheck = reconcileQuoteAmounts({
+      baseExVatDkk: existing.base_ex_vat_dkk,
+      vatRate: existing.vat_rate,
+      totalIncVatDkk: existing.total_inc_vat_dkk,
+      lineItems: existing.line_items_json,
+    });
+    if (!amountCheck.ok) {
+      return jsonError(
+        `Offer amounts do not reconcile and cannot be accepted: ${amountCheck.issues.map((issue) => issue.message).join('; ')}`,
+        409,
+      );
     }
     if (
       body.expectedTotalIncVatDkk !== undefined &&

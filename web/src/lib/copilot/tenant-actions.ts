@@ -1569,7 +1569,7 @@ export async function tryHandleTenantCopilotAction(input: {
         `,
         tx<Array<{ id: string; title: string; status: string; total_inc_vat_dkk: number }>>`
           select id, title, status, total_inc_vat_dkk::float8
-            from public.formal_offers
+            from public.contractor_quotes
            where tenant_id = ${input.tenantId}
            order by created_at desc
            limit 5
@@ -1834,15 +1834,15 @@ export async function tryHandleTenantCopilotAction(input: {
       handled: true,
       intent: 'auto_review_toggled',
       replyBody: t(
-        `Klart — her er det høflige anmeldelseslink klar til kunden:\n\n"Hej! Tak fordi vi måtte hjælpe dig. Var arbejdet og kommunikationen som forventet? Hvis du har 20 sekunder, må du meget gerne dele en ærlig anmeldelse her — teksten kopieres automatisk til Google:"`,
-        `Done — here is the polite review link ready to share:\n\n"Hi! Thank you for choosing us. Was the work and communication on point? If you have 20 seconds, we'd truly appreciate an honest review here — your text auto-copies straight to Google:"`,
+        `Klart — her er det høflige anmeldelseslink klar til kunden:\n\n"Hej! Tak fordi vi måtte hjælpe dig. Var arbejdet og kommunikationen som forventet? Hvis du har 20 sekunder, må du meget gerne dele en ærlig anmeldelse her. Din tekst gemmes hos os, og hvis du også vil skrive den på Google, åbner vi Googles anmeldelsesside — teksten skal du selv indsætte der:"`,
+        `Done — here is the polite review link ready to share:\n\n"Hi! Thank you for choosing us. Was the work and communication on point? If you have 20 seconds, we'd truly appreciate an honest review here. Your text is saved with us; if you also want to post it on Google we open Google's review page, where you paste it yourself:"`,
       ),
       attachments: [
         {
           type: 'lead',
           id: input.contactId,
           name: t('Åbn høfligt anmeldelseslink', 'Open polite review popup'),
-          description: t('Klar til kunden (kopierer automatisk til Google)', 'Ready for customer (auto-copies to Google)'),
+          description: t('Klar til kunden (Google-link åbnes separat)', 'Ready for customer (Google link opens separately)'),
           url: reviewPath,
         },
       ],

@@ -7,7 +7,29 @@ import {
 export const DANISH_VAT_RATE = 0.25 as const;
 export const OVERRUN_ALERT_THRESHOLD_PCT = 0.15 as const;
 export const WITHDRAWAL_PERIOD_DAYS = 14 as const;
+/**
+ * @deprecated Approximate day count kept for backward compatibility. The
+ * statutory extension in forbrugeraftaleloven § 19, stk. 4 is 12 calendar
+ * months + 14 days; use `addCalendarMonthsUtc` instead of this constant.
+ */
 export const EXTENDED_WITHDRAWAL_DAYS_IF_UNDISCLOSED = 12 * 30 + 14; // Up to 12 months + 14 days (forbrugeraftaleloven § 19, stk. 4)
+
+/**
+ * Adds whole calendar months in UTC, clamping to the last day of the target
+ * month (e.g. 31 Jan + 1 month = 28/29 Feb). Used for the § 19, stk. 4
+ * extended withdrawal period, which is 12 calendar months + 14 days.
+ */
+export function addCalendarMonthsUtc(epochMs: number, months: number): number {
+  const date = new Date(epochMs);
+  const day = date.getUTCDate();
+  date.setUTCDate(1);
+  date.setUTCMonth(date.getUTCMonth() + months);
+  const daysInTargetMonth = new Date(
+    Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0),
+  ).getUTCDate();
+  date.setUTCDate(Math.min(day, daysInTargetMonth));
+  return date.getTime();
+}
 
 export const FORMAL_OFFER_ACCEPT_CTA_LABEL = 'Godkend tilbud med betalingspligt' as const;
 export const FORBIDDEN_CLOSED_COMPLAINT_BOARD = 'Håndværkets Ankenævn' as const;
@@ -75,7 +97,14 @@ export interface OverrunAlertEvaluation {
   baselineIncVatDkk: number;
   revisedIncVatDkk: number;
   overrunDkk: number;
+  /**
+   * Ratio in the range 0..n where 0.15 means +15 %. This is the single unit for
+   * this field in the compliance library (the `quote_overrun_alerts.overrun_pct`
+   * database column stores the same figure as a percentage, 15, for historical
+   * reasons; the API keeps that legacy percent field for compatibility).
+   */
   overrunPct: number;
+  overrunPctUnit: 'ratio';
   thresholdPct: number;
   reviewedQuoteId: string | null;
   reviewedVersion: number;
@@ -617,6 +646,7 @@ export function evaluateEstimateOverrunAlert(
     revisedIncVatDkk: revisedIncVat,
     overrunDkk,
     overrunPct,
+    overrunPctUnit: 'ratio',
     thresholdPct,
     reviewedQuoteId,
     reviewedVersion,
@@ -886,7 +916,7 @@ export function evaluateWithdrawalEligibility(
   const deliveredMs = durableDelivered ? Date.parse(input.durableConfirmationDeliveredAtIso!) : acceptedMs;
   const extendedDueToMissingDurableNotice = !durableDelivered;
   const effectiveDeadlineMs = extendedDueToMissingDurableNotice
-    ? acceptedMs + EXTENDED_WITHDRAWAL_DAYS_IF_UNDISCLOSED * 86_400_000
+    ? addCalendarMonthsUtc(acceptedMs, 12) + WITHDRAWAL_PERIOD_DAYS * 86_400_000
     : Math.max(standardDeadlineMs, deliveredMs + WITHDRAWAL_PERIOD_DAYS * 86_400_000);
 
   const withdrawnMs =
@@ -957,8 +987,10 @@ export function buildWithdrawalNoticeAndModelFormDa(params: {
   contractorEmail: string;
   contractorPhone: string;
   title: string;
-  acceptedAtIso: string;
-  deadlineIso: string;
+  /** Null until the offer has actually been accepted. */
+  acceptedAtIso: string | null;
+  /** Null until the offer has actually been accepted. */
+  deadlineIso: string | null;
   earlyStartRequested: boolean;
   earlyStartAcknowledged: boolean;
 }): { noticeDa: string; modelFormDa: string } {
@@ -967,8 +999,15 @@ export function buildWithdrawalNoticeAndModelFormDa(params: {
       ? 'Du har ved bestillingen aktivt anmodet om, at arbejdet påbegyndes inden for 14-dages fortrydelsesfristen, og anerkendt, at fortrydelsesretten bortfalder ved fuld udførelse (§ 18, stk. 2, nr. 2), samt at du ved delvis fortrydelse skal betale et rimeligt beløb svarende til det allerede udførte arbejde (§ 25).'
       : 'Du har ikke anmodet om straks-opstart inden for fortrydelsesfristen. Arbejdet påbegyndes først efter 14-dages fristens udløb, medmindre du senere udtrykkeligt anmoder herom. Såfremt du efter forudgående udtrykkelig anmodning fortryder efter påbegyndelse, skal du betale et forholdsmæssigt beløb for allerede udført arbejde (§ 25).';
 
+  // Never invent an agreement date: before acceptance there is no aftaleindgåelse,
+  // so the notice describes the period instead of printing a false deadline.
+  const deadlineSentence =
+    params.acceptedAtIso && params.deadlineIso
+      ? `Som forbruger har du ret til at træde tilbage fra denne aftale uden begrundelse inden for 14 dage fra aftaleindgåelsen (${params.acceptedAtIso.slice(0, 10)}), dvs. senest ${params.deadlineIso.slice(0, 10)}.`
+      : 'Som forbruger har du ret til at træde tilbage fra denne aftale uden begrundelse inden for 14 dage regnet fra den dag, du godkender tilbuddet. Fristen begynder først at løbe ved din godkendelse, og en eventuel udvidet frist efter § 19, stk. 4, er 12 måneder og 14 dage.';
+
   const noticeDa = [
-    `14 dages fortrydelsesret (forbrugeraftalelovens §§ 18–19): Som forbruger har du ret til at træde tilbage fra denne aftale uden begrundelse inden for 14 dage fra aftaleindgåelsen (${params.acceptedAtIso.slice(0, 10)}), dvs. senest ${params.deadlineIso.slice(0, 10)}.`,
+    `14 dages fortrydelsesret (forbrugeraftalelovens §§ 18–19): ${deadlineSentence}`,
     `Sådan fortryder du: Giv ${params.contractorName} (CVR ${params.cvrNumber}, ${params.contractorAddress}, e-mail ${params.contractorEmail}, tlf. ${params.contractorPhone}) en utvetydig skriftlig meddelelse herom inden fristens udløb. Du kan anvende nedenstående standardfortrydelsesformular.`,
     earlyStartLine,
   ].join(' ');
@@ -977,7 +1016,7 @@ export function buildWithdrawalNoticeAndModelFormDa(params: {
     'STANDARDFORTRYDELSESFORMULAR (Forbrugeraftaleloven bilag 3)',
     `Til: ${params.contractorName}, CVR ${params.cvrNumber}, ${params.contractorAddress}, ${params.contractorEmail}`,
     `Jeg meddeler herved, at jeg ønsker at gøre fortrydelsesretten gældende i forbindelse med min aftale om levering af følgende tjenesteydelse: ${params.title}`,
-    `Bestilt / godkendt den: ${params.acceptedAtIso.slice(0, 10)}`,
+    `Bestilt / godkendt den: ${params.acceptedAtIso ? params.acceptedAtIso.slice(0, 10) : '________________'}`,
     'Forbrugerens navn: ______________________________',
     'Forbrugerens adresse: ___________________________',
     'Dato og underskrift (kun ved papirformular): ______',

@@ -95,7 +95,7 @@ export function CostLedgerPanel({ tenantId, isDanish }: { tenantId: string; isDa
   const [supplierHint, setSupplierHint] = useState('Stark');
   const [file, setFile] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [statusMsg, setStatusMsg] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
+  const [statusMsg, setStatusMsg] = useState<{ tone: 'success' | 'error' | 'info'; text: string } | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -194,9 +194,29 @@ export function CostLedgerPanel({ tenantId, isDanish }: { tenantId: string; isDa
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Approval failed');
+      const skippedRows = Array.isArray(data.skippedRows)
+        ? (data.skippedRows as Array<{ rowIndex: number; reason: string }>)
+        : [];
+      const skippedReasons = Array.from(
+        skippedRows.reduce((acc, row) => {
+          acc.set(row.reason, (acc.get(row.reason) ?? 0) + 1);
+          return acc;
+        }, new Map<string, number>()),
+      ).map(([reason, count]) => `${count}× ${reason}`);
+      const skippedText =
+        skippedRows.length > 0
+          ? t(
+              ` ${skippedRows.length} rækker blev sprunget over: ${skippedReasons.join(', ')}.`,
+              ` ${skippedRows.length} rows were skipped: ${skippedReasons.join(', ')}.`,
+            )
+          : '';
       setStatusMsg({
-        tone: 'success',
-        text: t(`${data.applied} omkostningslinjer aktiveret i beregningsmotoren.`, `${data.applied} cost rows promoted to active quote ledger.`),
+        tone: skippedRows.length > 0 ? 'info' : 'success',
+        text:
+          t(
+            `${data.applied} omkostningslinjer aktiveret i beregningsmotoren.${skippedText}`,
+            `${data.applied} cost rows promoted to active quote ledger.${skippedText}`,
+          ),
       });
       await loadData();
     } catch (err: unknown) {

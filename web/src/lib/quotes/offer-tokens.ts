@@ -17,9 +17,27 @@ function computeSignature(encoded: string): string {
     .slice(0, 32);
 }
 
+export const DEFAULT_FORMAL_OFFER_TOKEN_TTL_SECONDS = 30 * 24 * 3600;
+
+/**
+ * Aligns the link lifetime with the offer's own validity deadline instead of a
+ * fixed 30 days. A missing/invalid deadline keeps the 30-day default.
+ */
+export function computeFormalOfferTokenTtlSeconds(
+  expiresAt: string | null | undefined,
+  nowMs: number = Date.now(),
+): number {
+  if (!expiresAt) return DEFAULT_FORMAL_OFFER_TOKEN_TTL_SECONDS;
+  const expiresMs = Date.parse(expiresAt);
+  if (!Number.isFinite(expiresMs)) return DEFAULT_FORMAL_OFFER_TOKEN_TTL_SECONDS;
+  const remainingSeconds = Math.floor((expiresMs - nowMs) / 1000);
+  if (remainingSeconds <= 0) return 60; // expired offer: keep link viewable briefly
+  return Math.max(60, Math.min(remainingSeconds, 365 * 24 * 3600));
+}
+
 /**
  * Mint an HMAC-SHA256 signed token bound to tenant, contact, quote, and version.
- * Default expiry: 30 days.
+ * Default expiry: 30 days (or the offer validity when supplied).
  */
 export function signFormalOfferToken(
   input: {
@@ -28,7 +46,7 @@ export function signFormalOfferToken(
     quoteId: string;
     versionNumber: number;
   },
-  ttlSeconds: number = 30 * 24 * 3600,
+  ttlSeconds: number = DEFAULT_FORMAL_OFFER_TOKEN_TTL_SECONDS,
 ): string {
   const payload: FormalOfferTokenPayload = {
     tenantId: input.tenantId,

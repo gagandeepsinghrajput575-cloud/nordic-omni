@@ -546,26 +546,59 @@ export async function approveStagedCostDocument(input: {
 }) {
   return withUser(input.userId, async (tx) => {
     const rows = await tx`
-      select id, target_table, normalized_json, review_status, validation_errors
+      select id, row_index, target_table, normalized_json, review_status, validation_errors
         from public.cost_ingestion_rows
        where tenant_id = ${input.tenantId} and document_id = ${input.documentId}
        order by row_index asc
     `;
     let applied = 0;
     let skipped = 0;
+    const skippedRows: Array<{
+      rowIndex: number;
+      targetTable: string;
+      reason: string;
+      validationErrors: unknown[];
+    }> = [];
 
     for (const row of rows) {
+      const rowIndex = Number(row.row_index);
       const errs = Array.isArray(row.validation_errors) ? row.validation_errors : [];
       if (errs.length > 0) {
         skipped += 1;
+        skippedRows.push({
+          rowIndex,
+          targetTable: String(row.target_table),
+          reason: 'validation_errors',
+          validationErrors: errs,
+        });
         continue;
       }
       if (row.review_status === 'needs_review' && !input.includeFlaggedRows) {
         skipped += 1;
+        skippedRows.push({
+          rowIndex,
+          targetTable: String(row.target_table),
+          reason: 'needs_review',
+          validationErrors: [],
+        });
         continue;
       }
 
       const data = row.normalized_json as Record<string, unknown>;
+      if (
+        row.target_table !== 'supplier_materials' &&
+        row.target_table !== 'labor_roles' &&
+        row.target_table !== 'fleet_cost_profiles'
+      ) {
+        skipped += 1;
+        skippedRows.push({
+          rowIndex,
+          targetTable: String(row.target_table),
+          reason: 'unsupported_target_table',
+          validationErrors: [],
+        });
+        continue;
+      }
       if (row.target_table === 'supplier_materials') {
         const basis = typeof data.cost_basis === 'string' ? data.cost_basis : 'unknown';
         const isUnverified =
@@ -574,6 +607,12 @@ export async function approveStagedCostDocument(input: {
           basis === 'unknown';
         if (isUnverified && !input.allowUnverifiedGrossList) {
           skipped += 1;
+          skippedRows.push({
+            rowIndex,
+            targetTable: String(row.target_table),
+            reason: 'unverified_cost_basis',
+            validationErrors: [],
+          });
           continue;
         }
 
@@ -667,6 +706,6 @@ export async function approveStagedCostDocument(input: {
       `;
     }
 
-    return { applied, skipped };
+    return { applied, skipped, skippedRows };
   });
 }

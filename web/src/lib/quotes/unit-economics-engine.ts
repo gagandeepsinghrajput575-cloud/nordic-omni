@@ -2072,6 +2072,8 @@ export function computeUnitEconomicsQuote(
     (l) => !l.catalogItemId || l.catalogItemId === template.catalog_item_id,
   );
   let rawSellMidExVat = baseSellMidExVat;
+  // A learned calibration may never push the sell price below the direct COGS
+  // floor (that would sell at a loss); when it does, we clamp and flag it.
   if (matchingLessons.length > 0) {
     const totalPct = clamp(
       matchingLessons.reduce((acc, l) => acc + finiteOr(l.adjustmentPct, 0), 0),
@@ -2083,13 +2085,15 @@ export function computeUnitEconomicsQuote(
       -50000,
       150000,
     );
-    const calibrated = Math.max(0, baseSellMidExVat * (1 + totalPct) + totalFixed);
+    const rawCalibrated = Math.max(0, baseSellMidExVat * (1 + totalPct) + totalFixed);
+    const calibrated = Math.max(totalCogs, rawCalibrated);
+    const flooredAtCogs = rawCalibrated < totalCogs;
     const delta = round2(calibrated - baseSellMidExVat);
     if (delta !== 0) {
       lineItems.push({
         kind: 'overhead',
         code: 'learned_pricing_calibration',
-        label: `Priskalibrering fra ${matchingLessons.length} læring(er): ${matchingLessons.map((l) => l.correctionRule).join(' · ').slice(0, 140)}`,
+        label: `Priskalibrering fra ${matchingLessons.length} læring(er): ${matchingLessons.map((l) => l.correctionRule).join(' · ').slice(0, 140)}${flooredAtCogs ? ' (justeret op til kostpris)' : ''}`,
         quantity: 1,
         unit: 'kalibrering',
         unitCostExVatDkk: delta,
@@ -2105,7 +2109,7 @@ export function computeUnitEconomicsQuote(
 
   const sellMidExVat = Math.max(template.min_charge_ex_vat_dkk, rawSellMidExVat);
   const band = clamp(finiteOr(profile.uncertainty_band_pct, 0.10), 0.02, 0.40);
-  const sellMinExVat = Math.max(template.min_charge_ex_vat_dkk * 0.9, sellMidExVat * (1 - band));
+  const sellMinExVat = Math.max(template.min_charge_ex_vat_dkk, sellMidExVat * (1 - band));
   const sellMaxExVat = sellMidExVat * (1 + band);
   const projectedGrossProfit = sellMidExVat - totalCogs;
 
@@ -2132,7 +2136,7 @@ export function computeUnitEconomicsQuote(
     Math.ceil((effectiveSiteHours * 1.15 || hoursMax) / billablePerDay),
   );
   const curingAndLeadDays = template.curing_days_base + template.lead_time_days_base;
-  const calendarDaysMin = Math.max(1, siteDaysMin + template.curing_days_base);
+  const calendarDaysMin = Math.max(1, siteDaysMin + curingAndLeadDays);
   const calendarDaysMax = Math.max(
     calendarDaysMin,
     siteDaysMax + curingAndLeadDays + Math.ceil(siteDaysMax * 0.15),
@@ -2250,7 +2254,7 @@ export function computeUnitEconomicsQuote(
   });
 
   const contingencyPct = contingencyPolicy.appliedContingencyPct;
-  const contingencyMinIncVat = Math.round(sellIncVatMid * contingencyPolicy.policyMinPct);
+  const contingencyMinIncVat = Math.round(sellIncVatMin * contingencyPct);
   const contingencyMaxIncVat = Math.round(sellIncVatMax * contingencyPct);
 
   const riskFactors: ComputedRiskFactor[] = template.risk_adders.map((adder) => ({
