@@ -1,5 +1,6 @@
 'use client';
 
+import { TranslatableText } from '@/components/portal/TranslatableText';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
@@ -11,6 +12,8 @@ import {
   Image as ImageIcon,
   ListChecks,
   Loader2,
+  Mic,
+  MicOff,
   Paperclip,
   RefreshCw,
   SlidersHorizontal,
@@ -22,7 +25,14 @@ import {
   X,
 } from 'lucide-react';
 import type { AgencyClientMessage, ChatState } from '@/contracts/schemas';
+import { useEffectiveDanish } from '@/lib/i18n/LocaleContext';
 import { SPRING, SPRING_SOFT, springFor } from '@/lib/motion/springs';
+import {
+  enqueueQueuedMessage,
+  parseQueuedMessages,
+  serializeQueuedMessages,
+  type QueuedMessage,
+} from '@/components/portal/offline-queue';
 
 interface PipelineCustomerOption {
   id: string;
@@ -38,9 +48,12 @@ interface ClientDirectChatPanelProps {
   pipelineCustomers?: PipelineCustomerOption[];
   compact?: boolean;
   isDanish?: boolean;
+  initialDraft?: string;
   initialMessages: AgencyClientMessage[];
   initialState: ChatState;
 }
+
+const OFFLINE_QUEUE_PREFIX = 'omni_portal_offline_queue:';
 
 const clockOf = (iso: string): string => {
   const date = new Date(iso);
@@ -120,6 +133,17 @@ function AnimatedAssistantCore({
   );
 }
 
+interface SpeechRecognitionLike {
+  lang: string;
+  interimResults: boolean;
+  maxAlternatives: number;
+  onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+
 /**
  * Animated client AI Assistant chat workspace.
  * Uses theme CSS tokens so it adapts cleanly to all 6 studio palettes and dark/light modes.
@@ -132,26 +156,32 @@ export function ClientDirectChatPanel({
   pipelineCustomers = [],
   compact = false,
   isDanish = true,
+  initialDraft = '',
   initialMessages,
   initialState,
 }: ClientDirectChatPanelProps) {
   const reduceMotion = Boolean(useReducedMotion());
-  const t = useCallback((da: string, en: string) => (isDanish ? da : en), [isDanish]);
+  const effectiveDanish = useEffectiveDanish(isDanish);
+  const t = useCallback((da: string, en: string) => (effectiveDanish ? da : en), [effectiveDanish]);
   const [selectedContactId, setSelectedContactId] = useState<string | null>(contactId);
   const [selectedContactName, setSelectedContactName] = useState<string | null>(contactName);
   const [messages, setMessages] = useState<AgencyClientMessage[]>(initialMessages);
   const [state, setState] = useState<ChatState>(initialState);
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft] = useState(initialDraft);
   const [pending, setPending] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [thinking, setThinking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isOffline, setIsOffline] = useState(false);
-  const [offlineQueue, setOfflineQueue] = useState<string[]>([]);
+  const [offlineQueue, setOfflineQueue] = useState<QueuedMessage[]>([]);
+  const queueKey = `${OFFLINE_QUEUE_PREFIX}${tenantId}`;
   const endRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const [mentionIndex, setMentionIndex] = useState(0);
+  const [listening, setListening] = useState(false);
+  const [voiceSupported, setVoiceSupported] = useState(false);
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
 
   const mentionMatch = draft.match(/(?:^|\s)@([^\s@]*)$/);
   const mentionQuery = mentionMatch ? mentionMatch[1].toLowerCase() : null;
@@ -208,14 +238,60 @@ export function ClientDirectChatPanel({
     };
   }, []);
 
+  // Restore unsent messages for this workspace after a reload.
+  useEffect(() => {
+    try {
+      setOfflineQueue(parseQueuedMessages(window.localStorage.getItem(queueKey)));
+    } catch {
+      setOfflineQueue([]);
+    }
+  }, [queueKey]);
+
+  const writeQueue = useCallback((next: QueuedMessage[]) => {
+    try {
+      if (next.length === 0) window.localStorage.removeItem(queueKey);
+      else window.localStorage.setItem(queueKey, serializeQueuedMessages(next));
+    } catch {
+      // Storage may be blocked; the in-memory queue still works for this tab.
+    }
+  }, [queueKey]);
+
+  const enqueueMessage = useCallback((entry: QueuedMessage) => {
+    setOfflineQueue((current) => {
+      const next = enqueueQueuedMessage(current, entry);
+      if (next !== current) writeQueue(next);
+      return next;
+    });
+  }, [writeQueue]);
+
+  const shiftQueue = useCallback(() => {
+    setOfflineQueue((current) => {
+      const next = current.slice(1);
+      writeQueue(next);
+      return next;
+    });
+  }, [writeQueue]);
+
+  useEffect(() => {
+    const win: Window & {
+      SpeechRecognition?: new () => SpeechRecognitionLike;
+      webkitSpeechRecognition?: new () => SpeechRecognitionLike;
+    } = window;
+    setVoiceSupported(Boolean(win.SpeechRecognition || win.webkitSpeechRecognition));
+    return () => recognitionRef.current?.stop();
+  }, []);
+
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: 'end', behavior: reduceMotion ? 'auto' : 'smooth' });
   }, [messages.length, thinking, reduceMotion]);
 
   const sendMessageText = useCallback(
-    async (rawText: string) => {
+    async (rawText: string, queuedContactId?: string | null) => {
       const body = rawText.trim();
       if (!body || pending || uploading) return;
+      // A queued message keeps the contact it was written for, even if the
+      // user has selected someone else in the meantime.
+      let targetContactId = queuedContactId !== undefined ? queuedContactId : selectedContactId;
 
       setPending(true);
       setThinking(true);
@@ -238,7 +314,7 @@ export function ClientDirectChatPanel({
       setDraft('');
 
       try {
-        let resolvedContactId = selectedContactId;
+        let resolvedContactId = targetContactId;
         if (!resolvedContactId && pipelineCustomers.length > 0) {
           const atMatch = body.match(/@([A-Za-zÀ-ÖØ-öø-ÿ0-9._ -]{2,40})/);
           if (atMatch) {
@@ -255,6 +331,7 @@ export function ClientDirectChatPanel({
           }
         }
         const contactId = resolvedContactId;
+        targetContactId = contactId;
         const response = await fetch('/api/portal/chat', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -281,7 +358,7 @@ export function ClientDirectChatPanel({
         const networkDown = typeof window !== 'undefined' && !window.navigator.onLine;
         if (networkDown || cause instanceof TypeError) {
           setIsOffline(true);
-          setOfflineQueue((q) => (q.includes(body) ? q : [...q, body]));
+          enqueueMessage({ body, contactId: targetContactId });
           setError(null);
         } else {
           setDraft(body);
@@ -292,7 +369,7 @@ export function ClientDirectChatPanel({
         setThinking(false);
       }
     },
-    [pending, uploading, tenantId, selectedContactId, t],
+    [pending, uploading, tenantId, selectedContactId, pipelineCustomers, t, enqueueMessage],
   );
 
   const send = useCallback(() => sendMessageText(draft), [draft, sendMessageText]);
@@ -301,9 +378,9 @@ export function ClientDirectChatPanel({
     if (isOffline || pending || uploading || offlineQueue.length === 0) return;
     const next = offlineQueue[0];
     if (!next) return;
-    setOfflineQueue((q) => q.slice(1));
-    void sendMessageText(next);
-  }, [isOffline, pending, uploading, offlineQueue, sendMessageText]);
+    shiftQueue();
+    void sendMessageText(next.body, next.contactId);
+  }, [isOffline, pending, uploading, offlineQueue, sendMessageText, shiftQueue]);
 
   const handleFileUpload = useCallback(
     async (fileList: FileList | null) => {
@@ -353,6 +430,35 @@ export function ClientDirectChatPanel({
     },
     [pending, uploading, tenantId, selectedContactId, draft, t],
   );
+
+  function toggleVoiceInput() {
+    const win: Window & {
+      SpeechRecognition?: new () => SpeechRecognitionLike;
+      webkitSpeechRecognition?: new () => SpeechRecognitionLike;
+    } = window;
+    const Recognition = win.SpeechRecognition || win.webkitSpeechRecognition;
+    if (!Recognition) return;
+    if (listening) {
+      recognitionRef.current?.stop();
+      setListening(false);
+      return;
+    }
+    const recognition = new Recognition();
+    recognition.lang = effectiveDanish ? 'da-DK' : 'en-GB';
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+    recognition.onresult = (event) => {
+      const transcript = event.results[0]?.[0]?.transcript?.trim();
+      if (transcript) {
+        setDraft((current) => [current.trim(), transcript].filter(Boolean).join(' ').slice(0, 1600));
+      }
+    };
+    recognition.onerror = () => setListening(false);
+    recognition.onend = () => setListening(false);
+    recognitionRef.current = recognition;
+    setListening(true);
+    recognition.start();
+  }
 
   const canSend = !pending && !uploading && draft.trim().length > 0;
 
@@ -574,7 +680,7 @@ export function ClientDirectChatPanel({
                         {isCopilot ? t('Assistent', 'Assistant') : t('Team', 'Team')}
                       </p>
                     ) : null}
-                    <p className="whitespace-pre-wrap text-[13px] leading-relaxed">{message.body}</p>
+                    <p className="whitespace-pre-wrap text-[13px] leading-relaxed"><TranslatableText text={message.body} /></p>
 
                     {attachments.length > 0 ? (
                       <div className="mt-2.5 flex flex-wrap gap-1.5">
@@ -666,8 +772,14 @@ export function ClientDirectChatPanel({
             <WifiOff size={14} className="shrink-0 text-[var(--danger)]" aria-hidden />
             <span>
               {offlineQueue.length > 0
-                ? `${offlineQueue.length} unsent message${offlineQueue.length === 1 ? '' : 's'} saved locally (weak/no signal).`
-                : 'No signal detected — messages will queue until connection returns.'}
+                ? t(
+                    `${offlineQueue.length} usendt${offlineQueue.length === 1 ? '' : 'e'} besked${offlineQueue.length === 1 ? '' : 'er'} gemt lokalt (svagt/intet signal).`,
+                    `${offlineQueue.length} unsent message${offlineQueue.length === 1 ? '' : 's'} saved locally (weak/no signal).`,
+                  )
+                : t(
+                    'Intet signal — beskeder sættes i kø, til forbindelsen vender tilbage.',
+                    'No signal detected — messages will queue until connection returns.',
+                  )}
             </span>
           </span>
           {offlineQueue.length > 0 ? (
@@ -677,13 +789,13 @@ export function ClientDirectChatPanel({
               onClick={() => {
                 const next = offlineQueue[0];
                 if (!next) return;
-                setOfflineQueue((q) => q.slice(1));
-                void sendMessageText(next);
+                shiftQueue();
+                void sendMessageText(next.body, next.contactId);
               }}
               className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[var(--accent-line)] bg-[var(--accent-soft)] px-3 text-[12px] font-medium text-[var(--accent-primary)]"
             >
               <RefreshCw size={13} aria-hidden />
-              Retry now
+              {t('Prøv igen nu', 'Retry now')}
             </button>
           ) : null}
         </div>
@@ -748,6 +860,22 @@ export function ClientDirectChatPanel({
               className="rounded-full border border-[var(--border-subtle)] bg-[var(--panel)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--text)] transition-colors hover:border-[var(--accent-primary)] disabled:opacity-50"
             >
               {t('Lav tilbud', 'Build quote')}
+            </button>
+            <button
+              type="button"
+              disabled={pending || uploading}
+              onClick={() => {
+                setDraft(
+                  t(
+                    'Hjælp mig med at blive bedre: gennemgå denne sag (kunde, samtale og noter) og svar konkret: 1) hvad gik godt, 2) hvad kunne håndteres bedre – citér den præcise vending, 3) den bedre formulering eller det spørgsmål jeg burde have stillet, 4) om det påvirker tilbuddet/prisen, 5) om det bør blive en fast regel (og foreslå reglen). Vær konkret og kort.',
+                    'Help me get better: review this case (customer, conversation and notes) and answer concretely: 1) what went well, 2) what could have been handled better – quote the exact turn, 3) the better wording or question I should have asked, 4) whether it affects the quote/price, 5) whether it should become a standing rule (and propose it). Be specific and brief.',
+                  ),
+                );
+                textareaRef.current?.focus();
+              }}
+              className="rounded-full border border-[var(--accent-line)] bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--accent-primary)] transition-colors hover:border-[var(--accent-primary)] disabled:opacity-50"
+            >
+              {t('Hjælp mig med at blive bedre', 'Help me get better')}
             </button>
             <Link
               href={`/portal/leads/${selectedContactId}`}
@@ -829,6 +957,22 @@ export function ClientDirectChatPanel({
           >
             {t('Tjek opsætning', 'Check setup')}
           </motion.button>
+          <button
+            type="button"
+            disabled={pending || uploading}
+            onClick={() => {
+              setDraft(
+                t(
+                  'Hjælp mig med at blive bedre: gennemgå min seneste samtale og svar konkret: 1) hvad gik godt, 2) hvad kunne håndteres bedre – citér den præcise vending, 3) den bedre formulering eller det spørgsmål jeg burde have stillet, 4) om det påvirker tilbuddet/prisen, 5) om det bør blive en fast regel (og foreslå reglen). Vær konkret og kort.',
+                  'Help me get better: review my latest conversation and answer concretely: 1) what went well, 2) what could have been handled better – quote the exact turn, 3) the better wording or question I should have asked, 4) whether it affects the quote/price, 5) whether it should become a standing rule (and propose it). Be specific and brief.',
+                ),
+              );
+              textareaRef.current?.focus();
+            }}
+            className="min-h-[34px] rounded-full border border-[var(--accent-line)] bg-[var(--accent-soft)] px-3 py-1 text-[12px] font-medium text-[var(--accent-primary)] transition-colors hover:border-[var(--accent-primary)] disabled:opacity-50"
+          >
+            {t('Hjælp mig med at blive bedre', 'Help me get better')}
+          </button>
         </div>
         ) : null}
 
@@ -898,6 +1042,31 @@ export function ClientDirectChatPanel({
               <Paperclip size={16} aria-hidden />
             )}
           </motion.button>
+          {voiceSupported ? (
+            <button
+              type="button"
+              onClick={toggleVoiceInput}
+              disabled={pending || uploading}
+              className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-colors disabled:opacity-50 ${
+                listening
+                  ? 'bg-[var(--danger-soft)] text-[var(--danger)]'
+                  : 'text-[var(--text-muted)] hover:bg-[var(--surface-raised)] hover:text-[var(--text)]'
+              }`}
+              aria-label={
+                listening
+                  ? t('Stop stemmeinput', 'Stop voice input')
+                  : t('Tal i stedet for at skrive', 'Speak instead of typing')
+              }
+              aria-pressed={listening}
+              title={
+                listening
+                  ? t('Lytter… tryk for at stoppe', 'Listening… tap to stop')
+                  : t('Hurtig stemmenote', 'Quick voice note')
+              }
+            >
+              {listening ? <MicOff size={16} aria-hidden /> : <Mic size={16} aria-hidden />}
+            </button>
+          ) : null}
           <textarea
             ref={textareaRef}
             value={draft}

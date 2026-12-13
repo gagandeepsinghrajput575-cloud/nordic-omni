@@ -53,14 +53,69 @@ export async function resolveTenant(
 
 // --- Route-handler variants (no redirects; return null so callers can 401) -----
 
+/**
+ * The LOCAL_VIEWER_NO_AUTH session exists only to render the portal locally
+ * without credentials. It must never write: every mutation path rejects it.
+ */
+export function isReadOnlySession(session: Pick<SessionUser, 'isLocalViewerFallback'> | null): boolean {
+  return Boolean(session?.isLocalViewerFallback);
+}
+
 export async function apiSession(): Promise<SessionUser | null> {
   const session = await getSession();
-  if (!session || session.mustChangePassword) return null;
+  if (!session || session.mustChangePassword || isReadOnlySession(session)) return null;
+  return session;
+}
+
+/**
+ * Pure authorization check for formal offer and other sensitive mutations.
+ * Rejects unauthenticated callers and read-only LOCAL_VIEWER_NO_AUTH fallback sessions.
+ */
+export function authorizeAuthenticatedMutation(
+  session: SessionUser | null,
+  tenantId: string,
+): { ok: true; session: SessionUser } | { ok: false; status: 401 | 403; error: string } {
+  if (!session || session.mustChangePassword || session.isLocalViewerFallback) {
+    return {
+      ok: false,
+      status: 401,
+      error: 'Authenticated owner or agency session is required for this action',
+    };
+  }
+  if (!session.isAgency && !session.tenantIds.includes(tenantId)) {
+    return {
+      ok: false,
+      status: 403,
+      error: 'Forbidden: workspace mismatch',
+    };
+  }
+  return { ok: true, session };
+}
+
+/**
+ * Authenticated session guard for write/mutation endpoints (such as formal offer
+ * creation, publication, overrun alerts, and completion). Strictly rejects
+ * read-only LOCAL_VIEWER_NO_AUTH fallback sessions.
+ */
+export async function apiMutationSession(): Promise<SessionUser | null> {
+  const session = await apiSession();
+  if (!session || session.isLocalViewerFallback) return null;
   return session;
 }
 
 export async function apiRequireAgency(): Promise<SessionUser | null> {
   const session = await apiSession();
+  if (!session || !session.isAgency) return null;
+  return session;
+}
+
+/**
+ * Authenticated agency-only guard for write/mutation endpoints (such as telephony
+ * number provisioning, DID assignment, acoustic profiles, and dispatch). Strictly
+ * rejects read-only LOCAL_VIEWER_NO_AUTH fallback sessions.
+ */
+export async function apiRequireAgencyMutation(): Promise<SessionUser | null> {
+  const session = await apiMutationSession();
   if (!session || !session.isAgency) return null;
   return session;
 }

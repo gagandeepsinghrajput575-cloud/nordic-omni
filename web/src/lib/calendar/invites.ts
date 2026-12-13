@@ -22,31 +22,87 @@ import { env } from '@/lib/env';
 const MAX_ENTRIES = 500;
 /** Links stay valid for a month after creation: long enough to add the event. */
 const TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const BOOKING_TOKEN_TTL_MS = TTL_MS;
+const FEED_TOKEN_TTL_MS = TTL_MS;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function secret(): string {
   return process.env.SESSION_SECRET || env.SESSION_SECRET;
 }
 
-function sign(bookingId: string): string {
-  return createHmac('sha256', secret()).update(bookingId).digest('hex').slice(0, 16);
+function signPayload(payload: string): string {
+  return createHmac('sha256', secret()).update(payload).digest('hex');
 }
 
-/** `bookingId.sig` — short enough to sit inside one GSM SMS segment. */
-export function signBookingToken(bookingId: string): string {
-  return `${bookingId}.${sign(bookingId)}`;
+function expiryPart(expiresAtMs: number): string {
+  return Math.floor(expiresAtMs / 1000).toString(36);
 }
 
-export function verifyBookingToken(token: string): string | null {
-  const dot = token.lastIndexOf('.');
-  if (dot <= 0) return null;
-  const bookingId = token.slice(0, dot);
-  const provided = token.slice(dot + 1);
+/**
+ * `bookingId.expiry.sig` for the public invitation link.
+ *
+ * The expiry is inside the signed payload, so it cannot be stripped or extended
+ * by editing the URL, and the durable PostgreSQL fallback in the invite route is
+ * protected by the same check as the in-memory cache.
+ */
+export function signBookingToken(
+  bookingId: string,
+  ttlMs = BOOKING_TOKEN_TTL_MS,
+  nowMs = Date.now(),
+): string {
+  const expiry = expiryPart(nowMs + ttlMs);
+  const payload = `${bookingId}.${expiry}`;
+  return `${payload}.${signPayload(`booking:${payload}`).slice(0, 16)}`;
+}
+
+export function verifyBookingToken(token: string, nowMs = Date.now()): string | null {
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+  const [bookingId, expiryRaw, provided] = parts;
   if (!/^[a-z0-9-]{1,64}$/i.test(bookingId)) return null;
+  if (!/^[0-9a-z]{1,13}$/.test(expiryRaw)) return null;
   if (!/^[0-9a-f]{16}$/.test(provided)) return null;
-  const expectedBuffer = Buffer.from(sign(bookingId), 'utf8');
+  const expiresAtMs = Number.parseInt(expiryRaw, 36) * 1000;
+  if (!Number.isFinite(expiresAtMs) || expiresAtMs <= nowMs) return null;
+  const expectedBuffer = Buffer.from(signPayload(`booking:${bookingId}.${expiryRaw}`).slice(0, 16), 'utf8');
   const providedBuffer = Buffer.from(provided, 'utf8');
   if (expectedBuffer.length !== providedBuffer.length) return null;
   return timingSafeEqual(expectedBuffer, providedBuffer) ? bookingId : null;
+}
+
+/**
+ * Signed, tenant-scoped capability for the `webcal://` ICS feed.
+ *
+ * A calendar client subscribes with a plain GET and never carries the session
+ * cookie, so the feed link itself must authenticate. The token binds exactly one
+ * tenant and expires; it is never a general session.
+ */
+export function signCalendarFeedToken(
+  tenantId: string,
+  ttlMs = FEED_TOKEN_TTL_MS,
+  nowMs = Date.now(),
+): string {
+  const expiry = expiryPart(nowMs + ttlMs);
+  const payload = `${tenantId}.${expiry}`;
+  return `${payload}.${signPayload(`feed:${payload}`).slice(0, 32)}`;
+}
+
+export function verifyCalendarFeedToken(
+  token: string,
+  nowMs = Date.now(),
+): { tenantId: string; expiresAtMs: number } | null {
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+  const [tenantId, expiryRaw, provided] = parts;
+  if (!UUID_RE.test(tenantId)) return null;
+  if (!/^[0-9a-z]{1,13}$/.test(expiryRaw)) return null;
+  if (!/^[0-9a-f]{32}$/.test(provided)) return null;
+  const expiresAtMs = Number.parseInt(expiryRaw, 36) * 1000;
+  if (!Number.isFinite(expiresAtMs) || expiresAtMs <= nowMs) return null;
+  const expectedBuffer = Buffer.from(signPayload(`feed:${tenantId}.${expiryRaw}`).slice(0, 32), 'utf8');
+  const providedBuffer = Buffer.from(provided, 'utf8');
+  if (expectedBuffer.length !== providedBuffer.length) return null;
+  return timingSafeEqual(expectedBuffer, providedBuffer) ? { tenantId, expiresAtMs } : null;
 }
 
 export interface CachedInvite {

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, Suspense } from 'react';
+import React, { useEffect, useState, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import {
   AlertCircle,
@@ -75,6 +75,39 @@ function UploadContent() {
   const [safetyWarnings, setSafetyWarnings] = useState<SafetyGateWarning[]>([]);
   const [error, setError] = useState<string | null>(null);
 
+  const [priorNote, setPriorNote] = useState('');
+  const [projectSize, setProjectSize] = useState('');
+  const [finish, setFinish] = useState('');
+
+  useEffect(() => {
+    if (!token) return;
+    try {
+      const fromSession = sessionStorage.getItem(`estimate-context:${token}`);
+      if (fromSession) {
+        setPriorNote(fromSession);
+        return;
+      }
+    } catch {}
+    try {
+      const handoffKey = `estimate-context-handoff:${token}`;
+      const raw = localStorage.getItem(handoffKey);
+      if (raw) {
+        localStorage.removeItem(handoffKey);
+        const parsed = JSON.parse(raw) as { note?: string; expiresAt?: number };
+        if (
+          typeof parsed.note === 'string' &&
+          parsed.note.trim() &&
+          (typeof parsed.expiresAt !== 'number' || parsed.expiresAt > Date.now())
+        ) {
+          setPriorNote(parsed.note);
+          try {
+            sessionStorage.setItem(`estimate-context:${token}`, parsed.note);
+          } catch {}
+        }
+      }
+    } catch {}
+  }, [token]);
+
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!e.target.files) return;
     const selected = Array.from(e.target.files);
@@ -106,11 +139,21 @@ function UploadContent() {
       const collectedRecapture: RecaptureChecklistItem[] = [];
       const collectedWarnings: SafetyGateWarning[] = [];
 
+      const trimmedDesc = description.trim();
+      const trimmedPrior = priorNote.trim();
+      const submittedDescription = trimmedDesc
+        ? trimmedPrior && !trimmedDesc.includes(trimmedPrior)
+          ? `${trimmedDesc}\n\nFra chat: ${trimmedPrior}`
+          : trimmedDesc
+        : trimmedPrior;
+
       for (const file of files) {
         const formData = new FormData();
         formData.append('token', token);
         formData.append('file', file);
-        formData.append('description', description);
+        formData.append('description', submittedDescription);
+        formData.append('projectSize', projectSize);
+        formData.append('finish', finish);
 
         const res = await fetch('/api/media/upload', {
           method: 'POST',
@@ -272,6 +315,24 @@ function UploadContent() {
           </p>
         </div>
 
+        {priorNote && <section className="rounded-xl border border-[var(--line)] p-4 text-sm">
+          <p className="font-semibold">Din seneste chatbesked</p>
+          <p className="mt-1 whitespace-pre-wrap break-words">{priorNote}</p>
+        </section>}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="text-sm font-medium">Cirka størrelse
+            <select className="input mt-1 w-full" value={projectSize} onChange={(event) => setProjectSize(event.target.value)}>
+              <option value="">Ved ikke endnu</option><option value="small">Lille</option><option value="medium">Mellem</option><option value="large">Stor</option>
+            </select>
+          </label>
+          <label className="text-sm font-medium">Ønsket finish
+            <select className="input mt-1 w-full" value={finish} onChange={(event) => setFinish(event.target.value)}>
+              <option value="">Ved ikke endnu</option><option value="standard">Standard</option><option value="mid">Mellem</option><option value="premium">Premium</option>
+            </select>
+          </label>
+        </div>
+        <p className="text-sm leading-relaxed">Vælg 3–4 billeder eller film 30–45 sekunder. Fortæl, mens du peger: vis rummet fra døren, vis arbejdsområdet tæt på, og vis adgangsvejen, hvis det er relevant.</p>
+
         {/* Prominent Pre-Upload Privacy & AI Disclosure Banner BEFORE file selection */}
         <section
           aria-label="Privatliv og AI-oplysning før upload"
@@ -279,10 +340,10 @@ function UploadContent() {
         >
           <div className="flex items-center gap-2 font-semibold text-[var(--text)]">
             <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden />
-            <span>Vigtig privatlivs- og AI-oplysning før du vælger filer</span>
+            <span>Privat til vurdering af opgaven</span>
           </div>
           <p className="text-[var(--text-secondary)] leading-relaxed">
-            <strong className="text-[var(--text)]">Undlad at filme eller fotografere:</strong>{' '}
+            Billeder og video bruges til at vurdere din opgave og er ikke godkendt til markedsføring. <strong className="text-[var(--text)]">Undlad at filme eller fotografere:</strong>{' '}
             personer, børn, medicin/recepter, ID-kort, kørekort eller personlige papirer og dokumenter.
           </p>
           <p className="text-[var(--text-secondary)] leading-relaxed">

@@ -55,6 +55,25 @@ export async function workspaceControlsAction(_prev: ActionState, formData: Form
   } catch (error) { return failure(error); }
 }
 
+export async function setWorkspaceTypeFormAction(formData: FormData): Promise<void> {
+  const { session } = await agencyScope();
+  const parsed = z.object({
+    tenantId: idSchema,
+    workspaceType: z.enum(['demo', 'client']),
+  }).safeParse({
+    tenantId: formData.get('tenantId'),
+    workspaceType: formData.get('workspaceType'),
+  });
+  if (!parsed.success) return;
+  const tenant = await getTenantFacts(session.userId, parsed.data.tenantId);
+  if (!tenant) return;
+  const status = tenant.status === 'paused' ? 'paused' : 'active';
+  const receptionMode = tenant.reception_mode === 'human_forward' || tenant.reception_mode === 'hybrid' ? tenant.reception_mode : 'voice_ai';
+  await setWorkspaceControls(session.userId, tenant.id, status, receptionMode, tenant.flynumber_did ?? null, parsed.data.workspaceType);
+  refresh(tenant.id);
+  revalidatePath(`/showcase/${tenant.slug}`);
+}
+
 export async function provisionMemberAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const { session } = await agencyScope();
   const parsed = z.object({

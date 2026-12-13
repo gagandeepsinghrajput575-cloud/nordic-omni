@@ -110,7 +110,10 @@ export const InboundWebhookPayloadSchema = z.discriminatedUnion('action', [
   z.object({
     action: z.literal('inbound_customer_message'),
     tenantId: Uuid,
-    platform: z.enum(['sms', 'messenger', 'instagram', 'whatsapp', 'web_chat']).default('sms'),
+    platform: z.enum(['sms', 'messenger', 'instagram', 'whatsapp', 'email', 'web_chat']).default('sms'),
+    externalAccountId: z.string().trim().min(1).max(120).optional(),
+    verifyToken: z.string().min(16).max(512).optional(),
+    projectId: Uuid.optional(),
     senderPhone: Phone.optional(),
     externalUserId: z.string().min(2).max(120).optional(),
     senderName: z.string().min(1).max(120).optional(),

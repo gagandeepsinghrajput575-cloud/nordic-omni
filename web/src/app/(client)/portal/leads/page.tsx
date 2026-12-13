@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Plus, TrendingUp, Users, CheckCircle, Clock } from 'lucide-react';
@@ -7,13 +8,16 @@ import { getTenantFacts, listContacts } from '@/lib/db/queries';
 import { PageHeader } from '@/components/ui/feedback';
 import { buttonClass } from '@/components/ui/form';
 import { CallerDirectory } from '@/components/portal/CallerDirectory';
-import { getServerLocale } from '@/lib/i18n/server';
+import { getPortalMetadataContext, getServerLocale } from '@/lib/i18n/server';
+import { formatDkk } from '@/lib/i18n/format';
 import { isFeatureEnabled } from '@/lib/features/provisioning';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'Callers' };
 
-const dkk = (value: number) => value.toLocaleString('da-DK', { maximumFractionDigits: 0 });
+export async function generateMetadata(): Promise<Metadata> {
+  const { locale } = await getPortalMetadataContext();
+  return { title: locale === 'da' ? 'Kunder' : 'Callers' };
+}
 
 export default async function PortalLeadsPage() {
   const session = await requireUser();
@@ -29,6 +33,7 @@ export default async function PortalLeadsPage() {
   const locale = await getServerLocale(tenant.default_language === 'da-DK' ? 'da' : 'en');
   const isDanish = locale === 'da';
   const t = (da: string, en: string) => (isDanish ? da : en);
+  const dkk = (value: number) => formatDkk(value, isDanish ? 'da' : 'en');
 
   // Compute pipeline intelligence metrics
   const totalPipelineValue = contacts.reduce((sum, c) => sum + (c.estimated_value_dkk || 0), 0);

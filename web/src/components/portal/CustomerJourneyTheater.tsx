@@ -1,7 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { motion, useReducedMotion } from 'framer-motion';
+import { useFocusTrap } from '@/components/ui/overlay';
 import {
   ArrowLeft,
   ArrowRight,
@@ -10,16 +11,15 @@ import {
   ExternalLink,
   Pause,
   Play,
-  Sparkles,
   X,
 } from 'lucide-react';
 import {
-  EASE_EXIT,
   SPRING,
   SPRING_SOFT,
   springFor,
   staggerFor,
 } from '@/lib/motion/springs';
+import { buttonClass } from '@/components/ui/form';
 import {
   GLASS_SUBTLE_STYLE,
   GLASS_SURFACE_STYLE,
@@ -54,6 +54,7 @@ export interface CustomerJourneyTheaterProps {
   isDanish: boolean;
   onClose: () => void;
   onTryLiveDemo: () => void;
+  demoActionLabel?: string;
   onSwitchToOwner: () => void;
 }
 
@@ -63,6 +64,7 @@ export function CustomerJourneyTheater({
   isDanish,
   onClose,
   onTryLiveDemo,
+  demoActionLabel,
   onSwitchToOwner,
 }: CustomerJourneyTheaterProps) {
   const reduceMotion = Boolean(useReducedMotion());
@@ -424,9 +426,13 @@ export function CustomerJourneyTheater({
   }, [onClose, scenes.length, index, activeBeat, jumpToScene]);
 
   const progressPct = ((index + 1) / scenes.length) * 100;
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(dialogRef, true, onClose);
 
   return (
     <motion.div
+      ref={dialogRef}
+      tabIndex={-1}
       initial={reduceMotion ? false : { opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={reduceMotion ? undefined : { opacity: 0 }}
@@ -453,10 +459,9 @@ export function CustomerJourneyTheater({
         </div>
 
         {/* Header */}
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-3.5">
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-3">
           <div className="flex items-center gap-2.5">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent-line)] bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent-primary)]">
-              <Sparkles size={11} aria-hidden />
+            <span className="inline-flex items-center rounded-md border border-[var(--accent-line)] bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--accent-primary)]">
               {t('Kundens rejse', 'Customer Journey')}
             </span>
             <span className="text-[12.5px] font-medium text-[var(--text-muted)]">{tenantName}</span>
@@ -466,7 +471,7 @@ export function CustomerJourneyTheater({
             <button
               type="button"
               onClick={onSwitchToOwner}
-              className="hidden h-8 items-center rounded-full border border-[var(--border-subtle)] bg-[var(--surface-raised)]/80 px-3 text-[11.5px] font-medium text-[var(--text-muted)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--text)] sm:inline-flex"
+              className="hidden min-h-[44px] items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-raised)] px-3 text-[12px] font-medium text-[var(--text-muted)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--text)] sm:inline-flex"
             >
               {t('Se ejer-guide', 'Switch to owner guide')}
             </button>
@@ -474,7 +479,7 @@ export function CustomerJourneyTheater({
               type="button"
               onClick={onClose}
               aria-label={t('Luk', 'Close')}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--surface-raised)] hover:text-[var(--text)]"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-raised)] hover:text-[var(--text)]"
             >
               <X size={16} />
             </button>
@@ -491,9 +496,9 @@ export function CustomerJourneyTheater({
                   key={scene.id}
                   type="button"
                   onClick={() => jumpToScene(idx, 0, true)}
-                  className={`min-h-[36px] shrink-0 snap-start rounded-full border px-3.5 py-1.5 text-[12px] font-medium transition-all ${
+                  className={`min-h-[40px] shrink-0 snap-start rounded-full border px-3.5 py-1.5 text-[12px] font-medium transition-colors ${
                     isCurrent
-                      ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)] text-[var(--accent-primary)] shadow-sm'
+                      ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)] text-[var(--accent-primary)]'
                       : 'border-[var(--border-subtle)] bg-[var(--panel)]/70 text-[var(--text-muted)] hover:border-[var(--accent-line)] hover:text-[var(--text)]'
                   }`}
                 >
@@ -520,12 +525,10 @@ export function CustomerJourneyTheater({
         <div className="grid flex-1 grid-cols-1 overflow-y-auto overscroll-contain lg:grid-cols-[1fr_1.15fr]">
           {/* Left: Clean Headline, 3 Clickable Steps & 1 Clear Customer Benefit */}
           <div className="order-2 flex flex-col justify-between border-t border-[var(--border-subtle)] p-4 sm:p-6 lg:order-1 lg:border-r lg:border-t-0 lg:p-8">
-            <AnimatePresence mode="wait">
               <motion.div
                 key={activeScene.id}
                 initial={reduceMotion ? false : { opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={reduceMotion ? undefined : { opacity: 0, y: -8, transition: EASE_EXIT }}
                 transition={springFor(reduceMotion, SPRING_SOFT)}
                 className="space-y-4"
               >
@@ -571,9 +574,9 @@ export function CustomerJourneyTheater({
                         >
                           <div
                             style={GLASS_SUBTLE_STYLE}
-                            className={`rounded-xl border px-3.5 py-2.5 transition-all ${
+                            className={`rounded-xl border px-3.5 py-2.5 transition-colors ${
                               isBeatActive
-                                ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)] shadow-sm'
+                                ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)]'
                                 : 'border-[var(--border-subtle)] hover:border-[var(--accent-line)]'
                             }`}
                           >
@@ -613,7 +616,6 @@ export function CustomerJourneyTheater({
                   </div>
                 </div>
               </motion.div>
-            </AnimatePresence>
 
             {/* Scene Navigation & Actions */}
             <div className="mt-6 space-y-4 pt-4">
@@ -625,7 +627,7 @@ export function CustomerJourneyTheater({
                       type="button"
                       onClick={() => jumpToScene(idx, 0, true)}
                       aria-label={scene.act}
-                      className={`h-2 rounded-full transition-all ${
+                      className={`h-2 rounded-full transition-[width,background-color] ${
                         idx === index
                           ? 'w-7 bg-[var(--accent-primary)]'
                           : 'w-2 bg-[var(--border-control)] hover:bg-[var(--text-muted)]'
@@ -643,7 +645,7 @@ export function CustomerJourneyTheater({
                     }}
                     aria-label={playing ? t('Pause', 'Pause') : t('Fortsæt afspilning', 'Resume auto-play')}
                     title={playing ? t('Pause', 'Pause') : t('Fortsæt afspilning', 'Resume auto-play')}
-                    className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)]/80 text-[var(--text)] transition-colors hover:border-[var(--accent-primary)] sm:h-9 sm:w-9"
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)] text-[var(--text)] transition-colors hover:border-[var(--accent-primary)]"
                   >
                     {playing ? <Pause size={15} /> : <Play size={15} />}
                   </button>
@@ -657,9 +659,9 @@ export function CustomerJourneyTheater({
                         jumpToScene(Math.max(0, index - 1), 2, true);
                       }
                     }}
-                    className="inline-flex h-10 items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)]/80 px-3.5 text-[12px] font-medium text-[var(--text)] disabled:opacity-40 sm:h-9 sm:px-3"
+                    className={`${buttonClass('secondary', 'sm')} !min-h-[44px]`}
                   >
-                    <ArrowLeft size={13} />
+                    <ArrowLeft size={13} aria-hidden />
                     {t('Tilbage', 'Back')}
                   </button>
                   <button
@@ -671,12 +673,12 @@ export function CustomerJourneyTheater({
                         jumpToScene(index + 1 < scenes.length ? index + 1 : 0, 0, true);
                       }
                     }}
-                    className="btn btn-accent h-10 rounded-xl px-4 text-[12px] sm:h-9 sm:px-3.5"
+                    className={`${buttonClass('primary', 'sm')} !min-h-[44px]`}
                   >
                     {index === scenes.length - 1 && activeBeat === 2
                       ? t('Start forfra', 'Replay')
                       : t('Næste', 'Next')}
-                    <ArrowRight size={13} />
+                    <ArrowRight size={13} aria-hidden />
                   </button>
                 </div>
               </div>
@@ -685,17 +687,17 @@ export function CustomerJourneyTheater({
                 <button
                   type="button"
                   onClick={onTryLiveDemo}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)]/80 px-3.5 text-[12px] font-medium text-[var(--text)] transition-colors hover:border-[var(--accent-primary)]"
+                  className={`${buttonClass('secondary', 'sm')} !min-h-[44px]`}
                 >
                   <ExternalLink size={13} className="text-[var(--accent-primary)]" />
-                  {t(`Prøv rigtig AI-demo for ${tenantSlug}`, 'Try real live AI voice room')}
+                  {demoActionLabel ?? t(`Prøv rigtig AI-demo for ${tenantSlug}`, 'Try real live AI voice room')}
                 </button>
               </div>
             </div>
           </div>
 
           {/* Right: Multi-Beat Glassy Animated Video Stage */}
-          <div className="order-1 lg:order-2">
+          <div className="order-1 min-w-0 overflow-hidden lg:order-2">
             <CustomerJourneyVideoStage
               sceneId={activeScene.id}
               sceneIndex={index}

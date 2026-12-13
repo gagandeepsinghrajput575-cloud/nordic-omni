@@ -1,4 +1,5 @@
-import { withPublicContact } from '@/lib/db/client';
+import type postgres from 'postgres';
+import { jsonb, withPublicContact } from '@/lib/db/client';
 import type { CatalogItem } from '@/lib/estimation';
 
 export interface ChatContactContext {
@@ -169,7 +170,7 @@ export async function appendChatMessage({
       values (
         ${tenantId}, ${contactId}, ${channel}::channel_type,
         ${direction}, ${sender}, ${content.slice(0, 8000)},
-        ${JSON.stringify(metadata)}::jsonb
+        ${jsonb(metadata as postgres.JSONValue)}::jsonb
       )
       returning id, created_at
     `;
@@ -187,10 +188,14 @@ export async function mergeContactMemory(
   await withPublicContact(contactId, async (tx) => {
     await tx`
       update contacts
-         set shared_memory_summary = left(
-               concat_ws(E'\n', nullif(shared_memory_summary, ''), ${clean}::text),
-               12000
-             ),
+         set shared_memory_summary = case
+               when position(${clean}::text in coalesce(shared_memory_summary, '')) > 0
+                 then shared_memory_summary
+               else right(
+                 concat_ws(E'\n', nullif(shared_memory_summary, ''), ${clean}::text),
+                 12000
+               )
+             end,
              updated_at = now()
        where id = ${contactId} and tenant_id = ${tenantId}
     `;
@@ -211,20 +216,31 @@ export async function updateChatContactState(
     'closed_won',
     'closed_lost',
   ]);
-  if (!stage || !allowed.has(stage)) return;
+  const validStage = stage && allowed.has(stage) ? stage : null;
   const score = leadScore === null ? null : Math.max(0, Math.min(100, Math.round(leadScore)));
+  if (!validStage && score === null) return;
+
   await withPublicContact(contactId, async (tx) => {
+    if (!validStage) {
+      await tx`
+        update contacts
+           set lead_score = coalesce(${score}, lead_score),
+               updated_at = now()
+         where id = ${contactId} and tenant_id = ${tenantId}
+      `;
+      return;
+    }
     await tx`
       update contacts
          set pipeline_stage = case
                when pipeline_stage in ('closed_won', 'closed_lost') then pipeline_stage
-               when ${stage}::pipeline_stage = 'dire_escalated' then 'dire_escalated'::pipeline_stage
+               when ${validStage}::pipeline_stage = 'dire_escalated' then 'dire_escalated'::pipeline_stage
                when pipeline_stage in ('booked', 'dire_escalated') then pipeline_stage
                when pipeline_stage = 'qualified'
-                and ${stage}::pipeline_stage in ('new_lead', 'contacted') then pipeline_stage
+                and ${validStage}::pipeline_stage in ('new_lead', 'contacted') then pipeline_stage
                when pipeline_stage = 'contacted'
-                and ${stage}::pipeline_stage = 'new_lead' then pipeline_stage
-               else ${stage}::pipeline_stage
+                and ${validStage}::pipeline_stage = 'new_lead' then pipeline_stage
+               else ${validStage}::pipeline_stage
              end,
              lead_score = coalesce(${score}, lead_score),
              updated_at = now()

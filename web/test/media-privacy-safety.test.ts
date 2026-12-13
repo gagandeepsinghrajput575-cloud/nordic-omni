@@ -640,9 +640,12 @@ test('VAL-MEDIA-001: Upload route and persisted inspection link Pass 2 evidence 
       return;
     }
 
+    // Unique per run: a leftover contact from an earlier failed run would otherwise
+    // collide with the (tenant_id, phone_number) unique constraint and mask the test.
+    const contactAPhone = `+4599${String(Date.now()).slice(-6)}`;
     const [contactA] = await adminSql`
       insert into public.contacts (tenant_id, full_name, phone_number, preferred_channel)
-      values (${tenantAId}, 'Test Media Pass1', '+4599001122', 'whatsapp')
+      values (${tenantAId}, 'Test Media Pass1', ${contactAPhone}, 'whatsapp')
       returning id
     `;
     contactAId = contactA.id as string;

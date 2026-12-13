@@ -11,6 +11,7 @@ import {
   listExpiredUnheldMediaFilesRecord,
   runPrivacyRetentionPurgeRecord,
 } from '@/lib/db/trusted-records';
+import { purgeExpiredMessageContent } from './messages-purge';
 
 export const dynamic = 'force-dynamic';
 
@@ -126,11 +127,23 @@ export async function POST(request: Request): Promise<Response> {
 
     const purge = await runPrivacyRetentionPurgeRecord(asOfIso, failedMediaIds, failedCallIds);
 
+    // The SQL purge anonymizes call_logs only; verbatim conversation text lives
+    // in `messages` and must be redacted in the same pass.
+    let messagesRedacted = 0;
+    let messagesError: string | null = null;
+    try {
+      messagesRedacted = await purgeExpiredMessageContent(asOfIso);
+    } catch (error: unknown) {
+      messagesError = error instanceof Error ? error.message : 'message_redaction_failed';
+    }
+
     return NextResponse.json({
       ok: true,
       ...purge,
       files_unlinked: filesUnlinked,
       recordings_unlinked: recordingsUnlinked,
+      messages_redacted: messagesRedacted,
+      ...(messagesError ? { messages_error: messagesError } : {}),
       file_errors: fileErrors,
     });
   } catch (error: unknown) {

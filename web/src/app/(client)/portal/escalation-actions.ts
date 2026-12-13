@@ -1,7 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { requireUser } from '@/lib/auth/guard';
+import { isReadOnlySession, requireUser } from '@/lib/auth/guard';
 import { resolvePortalTenant } from '@/lib/auth/portal-context';
 import { withUser } from '@/lib/db/client';
 
@@ -9,6 +9,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 export async function resolveEscalationAction(formData: FormData): Promise<void> {
   const session = await requireUser();
+  if (isReadOnlySession(session)) return;
   const { tenantId } = await resolvePortalTenant(session);
   const escalationId = String(formData.get('escalationId') || '').trim();
   if (!tenantId || !UUID_RE.test(escalationId)) return;

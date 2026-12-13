@@ -10,7 +10,7 @@ import {
   findTelephonyNumberByE164Db,
 } from "@/lib/db/telephony";
 import { isRecord, jsonError, readJson, readString } from "@/lib/api-utils";
-import { apiSession } from "@/lib/auth/guard";
+import { apiMutationSession } from "@/lib/auth/guard";
 import { env } from "@/lib/env";
 import { WebhookReceiver } from "livekit-server-sdk";
 
@@ -29,7 +29,7 @@ export const maxDuration = 30;
  * gateway must join.
  */
 export async function POST(request: Request): Promise<Response> {
-  const sessionUser = await apiSession();
+  const sessionUser = await apiMutationSession();
   const authHeader = request.headers.get("authorization");
   let body: Record<string, unknown>;
 

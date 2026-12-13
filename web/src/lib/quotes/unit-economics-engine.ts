@@ -2,6 +2,7 @@ import {
   listActiveQuoteLessonsRecord,
   loadTenantCostLedgerRecord,
 } from '@/lib/db/trusted-records';
+import { resolveTrustedVisualScopeValue } from '@/lib/identity/customer-linking';
 import type {
   BuildingType,
   ComputedRiskFactor,
@@ -1755,7 +1756,7 @@ export function computeUnitEconomicsQuote(
   const video = input.videoInspection ?? null;
 
   const rawScope =
-    input.scopeValue ?? video?.estimated_scope_value ?? template.default_scope_value;
+    input.scopeValue ?? resolveTrustedVisualScopeValue(video) ?? template.default_scope_value;
   const scope =
     template.pricing_unit === 'fixed' || template.pricing_unit === 'callout'
       ? 1

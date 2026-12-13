@@ -1,3 +1,4 @@
+import type { ComponentPropsWithoutRef } from 'react';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 import type { CSSProperties, ReactNode } from 'react';
@@ -5,11 +6,10 @@ import type { CSSProperties, ReactNode } from 'react';
 /** Tailwind-aware class merge. Every primitive takes className last. */
 export function cn(...inputs: ClassValue[]) { return twMerge(clsx(inputs)); }
 
-export function Card({ children, className, interactive = false }: {
-  children: ReactNode; className?: string; interactive?: boolean;
-}) {
+export function Card({ children, className, interactive = false, ...props }:
+  ComponentPropsWithoutRef<'div'> & { interactive?: boolean }) {
   return (
-    <div className={cn('surface min-w-0', interactive && 'card-interactive', className)}>
+    <div {...props} className={cn('surface min-w-0', interactive && 'card-interactive', className)}>
       {children}
     </div>
   );

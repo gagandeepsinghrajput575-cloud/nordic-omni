@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { apiSession } from '@/lib/auth/guard';
+import { apiMutationSession, apiSession, authorizeAuthenticatedMutation } from '@/lib/auth/guard';
 import { jsonError, readJson } from '@/lib/api-utils';
 import {
   getTenantTelephonyConfig,
@@ -61,8 +61,10 @@ export async function GET(request: Request): Promise<Response> {
  * logs the outcome in `call_transfers`, and updates `call_logs.status`.
  */
 export async function POST(request: Request): Promise<Response> {
-  const session = await apiSession();
-  if (!session) return jsonError('Unauthorized', 401);
+  const rawSession = await apiMutationSession();
+  if (!rawSession) {
+    return jsonError('Unauthorized: authenticated owner or agency session required', 401);
+  }
 
   const parsed = TransferBodySchema.safeParse(await readJson(request));
   if (!parsed.success) {
@@ -70,9 +72,11 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const { tenantId, roomName, callLogId, contactId, participantIdentity, reason } = parsed.data;
-  if (!session.isAgency && !session.tenantIds.includes(tenantId)) {
-    return jsonError('Forbidden: workspace access required', 403);
+  const auth = authorizeAuthenticatedMutation(rawSession, tenantId);
+  if (!auth.ok) {
+    return jsonError(auth.error, auth.status);
   }
+  const session = auth.session;
 
   const config = await getTenantTelephonyConfig(session.userId, tenantId).catch(() => null);
   if (!config) return jsonError('Workspace not found', 404);

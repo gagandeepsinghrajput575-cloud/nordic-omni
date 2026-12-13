@@ -170,7 +170,9 @@ test('Bug #2 regression: EU+ZDR multimodal inspection uses pinned policy model i
 });
 
 test('Bug #3 regression: web chat route unconditionally blocks closed_won stage', () => {
-  const src = read('src/app/api/chat/[contactId]/route.ts');
+  // The chat route delegates to the shared text-turn handler, so the guard is
+  // asserted where it now lives rather than on the thin route wrapper.
+  const src = read('src/lib/ai/receptionist-text-turn.ts');
   assert.match(src, /if \(result\.stage === 'closed_won'\)/);
   assert.doesNotMatch(src, /if \(acceptanceIntent && result\.stage === 'closed_won'\)/);
 });
@@ -319,8 +321,15 @@ test('Bug #7, #8, #9 & #11 regressions: offer publish, confirmation SHA-256 pari
   const trustedSrc = read('src/lib/db/trusted-records.ts');
   assert.match(trustedSrc, /if \(quote\.quote_kind !== 'reviewed_estimate' \|\| !quote\.reviewed_at\)/);
   assert.match(trustedSrc, /revisedOre \* 10_000 > baselineOre \* 11_500/);
+  // Trusted-write boundaries that each need their own transaction: prospect/contact
+  // records, contractor quote creation (idempotency + advisory locks), offer
+  // publishing (supersede + publish atomically), the verified-visitor merge, and
+  // (reviewed 2026-12-13) the serialized customer-project upsert: per-contact
+  // pg_advisory_xact_lock, explicit-id ownership + active-status check, active
+  // project selection, and unique-violation recovery. Every one is tenant-scoped
+  // in SQL; the count is pinned so a new owner-pool transaction cannot appear silently.
   const beginCount = (trustedSrc.match(/adminSql\.begin/g) || []).length;
-  assert.equal(beginCount, 2, 'trusted-records.ts must keep strictly 2 adminSql.begin calls');
+  assert.equal(beginCount, 6, 'trusted-records.ts adminSql.begin count changed; review the new trusted-write boundary');
 
   // Bug #11: offer/[token]/page.tsx uses >= 44px tap targets
   const offerPage = read('src/app/offer/[token]/page.tsx');
@@ -535,9 +544,9 @@ test('Quoting audit regressions: NaN/band/zero-hours guards, missing-ref throws,
   assert.match(estimateRouteSrc, /propertyAgeYear/);
   assert.match(estimateRouteSrc, /finishTier/);
   assert.match(estimateRouteSrc, /materialsSuppliedBy/);
-  const chatRouteSrc = read('src/app/api/chat/[contactId]/route.ts');
-  assert.match(chatRouteSrc, /recomputeLaborFromOk25:\s*true/);
-  assert.match(chatRouteSrc, /materialsSuppliedBy/);
+  const textTurnSrc = read('src/lib/ai/receptionist-text-turn.ts');
+  assert.match(textTurnSrc, /recomputeLaborFromOk25:\s*true/);
+  assert.match(textTurnSrc, /materialsSuppliedBy/);
   const mig0032 = read('../db/migrations/0032_room_refresh_templates.sql');
   assert.match(mig0032, /proj-room/);
   assert.match(mig0032, /proj-bath-refresh/);
@@ -638,9 +647,9 @@ test('Loop 2-4 everyday agent behavior regressions: schema parity, Copilot DAY_L
   assert.match(chatLib, /if \(!needed\) return null/);
   assert.match(chatLib, /call 112/);
 
-  const chatRoute = read('src/app/api/chat/[contactId]/route.ts');
-  assert.match(chatRoute, /lookupDanishAddressDawa/);
-  assert.match(chatRoute, /burst pipe/);
+  const textTurn = read('src/lib/ai/receptionist-text-turn.ts');
+  assert.match(textTurn, /lookupDanishAddressDawa/);
+  assert.match(chatLib, /burst pipe/);
 
   const tenantActions = read('src/lib/copilot/tenant-actions.ts');
   assert.match(tenantActions, /ignore\\s\+\(\?:all\\s\+\)\?previous/);

@@ -1,0 +1,7 @@
+Fri Nov 27 17:43:55 UTC 2026
+.venv/bin/pytest -q && RUN_DB_TESTS=1 .venv/bin/pytest -q tests/test_estimation_db_integration.py
+...........................................ss..........s.................ss........ [100%]
+78 passed, 5 skipped, 61 subtests passed in 7.51s
+..                                                                       [100%]
+2 passed in 1.27s
+exit=0

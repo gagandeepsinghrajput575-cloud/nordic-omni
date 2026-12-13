@@ -1,0 +1,795 @@
+Fri Nov 27 17:52:19 UTC 2026
+The files belonging to this database system will be owned by user "gaganrajput11".
+This user must also own the server process.
+
+The database cluster will be initialized with locale "C.UTF-8".
+The default database encoding has accordingly been set to "UTF8".
+The default text search configuration will be set to "english".
+
+Data page checksums are disabled.
+
+creating directory /tmp/quoting-v2-pg.Pv2gtw/data ... ok
+creating subdirectories ... ok
+selecting dynamic shared memory implementation ... posix
+selecting default "max_connections" ... 100
+selecting default "shared_buffers" ... 128MB
+selecting default time zone ... Asia/Kolkata
+creating configuration files ... ok
+running bootstrap script ... ok
+performing post-bootstrap initialization ... ok
+syncing data to disk ... ok
+
+Success. You can now start the database server using:
+
+    /Users/gaganrajput11/Applications/Postgres.app/Contents/Versions/17/bin/pg_ctl -D /tmp/quoting-v2-pg.Pv2gtw/data -l logfile start
+
+waiting for server to start.... done
+server started
+Applying db/migrations/0001_baseline.sql
+CREATE EXTENSION
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+CREATE TABLE
+CREATE INDEX
+CREATE TABLE
+CREATE INDEX
+CREATE TABLE
+CREATE TABLE
+CREATE INDEX
+CREATE TABLE
+CREATE INDEX
+psql:db/migrations/0001_baseline.sql:142: NOTICE:  constraint "fk_tenant_members_tenant" of relation "tenant_members" does not exist, skipping
+ALTER TABLE
+ALTER TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE INDEX
+CREATE TABLE
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+CREATE TABLE
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+CREATE TABLE
+CREATE INDEX
+CREATE INDEX
+CREATE TABLE
+CREATE INDEX
+CREATE TABLE
+CREATE INDEX
+DO
+GRANT
+GRANT
+GRANT
+ALTER DEFAULT PRIVILEGES
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+psql:db/migrations/0001_baseline.sql:347: NOTICE:  policy "users_self_read" for relation "users" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0001_baseline.sql:351: NOTICE:  policy "users_self_update" for relation "users" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0001_baseline.sql:355: NOTICE:  policy "users_agency_insert" for relation "users" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0001_baseline.sql:359: NOTICE:  policy "sessions_own" for relation "sessions" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0001_baseline.sql:364: NOTICE:  policy "agency_members_read" for relation "agency_members" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0001_baseline.sql:368: NOTICE:  policy "tenant_members_read" for relation "tenant_members" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0001_baseline.sql:372: NOTICE:  policy "tenant_members_agency_write" for relation "tenant_members" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0001_baseline.sql:377: NOTICE:  policy "tenants_read" for relation "tenants" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0001_baseline.sql:381: NOTICE:  policy "tenants_client_update" for relation "tenants" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0001_baseline.sql:386: NOTICE:  policy "tenants_agency_insert" for relation "tenants" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0001_baseline.sql:390: NOTICE:  policy "tenants_agency_delete" for relation "tenants" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0001_baseline.sql:397: NOTICE:  policy "agent_config_client_read" for relation "tenant_agent_config" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0001_baseline.sql:401: NOTICE:  policy "agent_config_agency_write" for relation "tenant_agent_config" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0001_baseline.sql:406: NOTICE:  policy "agent_history_read" for relation "agent_config_history" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0001_baseline.sql:410: NOTICE:  policy "agent_history_agency_write" for relation "agent_config_history" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0001_baseline.sql:415: NOTICE:  policy "contacts_read" for relation "contacts" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0001_baseline.sql:419: NOTICE:  policy "contacts_write" for relation "contacts" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0001_baseline.sql:423: NOTICE:  policy "contacts_update" for relation "contacts" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0001_baseline.sql:428: NOTICE:  policy "contacts_delete" for relation "contacts" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0001_baseline.sql:432: NOTICE:  policy "messages_read" for relation "messages" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0001_baseline.sql:436: NOTICE:  policy "messages_write" for relation "messages" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0001_baseline.sql:440: NOTICE:  policy "call_logs_read" for relation "call_logs" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0001_baseline.sql:444: NOTICE:  policy "call_logs_write" for relation "call_logs" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0001_baseline.sql:448: NOTICE:  policy "call_logs_update" for relation "call_logs" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0001_baseline.sql:453: NOTICE:  policy "ui_events_read" for relation "ui_command_events" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0001_baseline.sql:457: NOTICE:  policy "ui_events_write" for relation "ui_command_events" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0001_baseline.sql:462: NOTICE:  policy "knowledge_read" for relation "knowledge_items" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0001_baseline.sql:466: NOTICE:  policy "knowledge_agency_write" for relation "knowledge_items" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+CREATE FUNCTION
+psql:db/migrations/0001_baseline.sql:491: NOTICE:  trigger "trg_touch_users" for relation "users" does not exist, skipping
+psql:db/migrations/0001_baseline.sql:491: NOTICE:  trigger "trg_touch_tenants" for relation "tenants" does not exist, skipping
+psql:db/migrations/0001_baseline.sql:491: NOTICE:  trigger "trg_touch_tenant_agent_config" for relation "tenant_agent_config" does not exist, skipping
+psql:db/migrations/0001_baseline.sql:491: NOTICE:  trigger "trg_touch_contacts" for relation "contacts" does not exist, skipping
+psql:db/migrations/0001_baseline.sql:491: NOTICE:  trigger "trg_touch_call_logs" for relation "call_logs" does not exist, skipping
+psql:db/migrations/0001_baseline.sql:491: NOTICE:  trigger "trg_touch_knowledge_items" for relation "knowledge_items" does not exist, skipping
+DO
+INSERT 0 3
+INSERT 0 1
+INSERT 0 2
+INSERT 0 2
+INSERT 0 2
+INSERT 0 4
+INSERT 0 4
+INSERT 0 1
+INSERT 0 4
+INSERT 0 1
+Applying db/migrations/0002_contact_identity.sql
+BEGIN
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+COMMIT
+Applying db/migrations/0003_knowledge_priority.sql
+BEGIN
+ALTER TABLE
+CREATE INDEX
+COMMIT
+Applying db/migrations/0004_call_recording.sql
+BEGIN
+ALTER TABLE
+psql:db/migrations/0004_call_recording.sql:26: NOTICE:  constraint "call_logs_recording_status_check" of relation "call_logs" does not exist, skipping
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+CREATE INDEX
+COMMIT
+Applying db/migrations/0005_fix_seed_danish.sql
+BEGIN
+UPDATE 1
+COMMIT
+Applying db/migrations/0006_seed_client_one_dansk_byg.sql
+BEGIN
+UPDATE 1
+UPDATE 1
+UPDATE 1
+DELETE 2
+INSERT 0 3
+UPDATE 1
+UPDATE 1
+UPDATE 1
+UPDATE 1
+COMMIT
+Applying db/migrations/0007_estimates_and_inspections.sql
+BEGIN
+CREATE TABLE
+CREATE INDEX
+CREATE INDEX
+CREATE TABLE
+CREATE INDEX
+CREATE INDEX
+UPDATE 1
+ALTER TABLE
+ALTER TABLE
+psql:db/migrations/0007_estimates_and_inspections.sql:62: NOTICE:  policy "project_estimates_read" for relation "project_estimates" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0007_estimates_and_inspections.sql:65: NOTICE:  policy "inspection_requests_read" for relation "inspection_requests" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+COMMIT
+Applying db/migrations/0008_sip_inbound_routing.sql
+BEGIN
+CREATE INDEX
+CREATE INDEX
+UPDATE 1
+COMMIT
+Applying db/migrations/0009_unique_contact_phone.sql
+BEGIN
+DROP INDEX
+CREATE INDEX
+COMMIT
+Applying db/migrations/0010_ai_brain_chat_escalation.sql
+ALTER TYPE
+CREATE TABLE
+CREATE INDEX
+CREATE TABLE
+CREATE INDEX
+ALTER TABLE
+CREATE INDEX
+CREATE TABLE
+CREATE INDEX
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+psql:db/migrations/0010_ai_brain_chat_escalation.sql:81: NOTICE:  policy "knowledge_sources_agency" for relation "knowledge_sources" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0010_ai_brain_chat_escalation.sql:86: NOTICE:  policy "knowledge_bundles_agency" for relation "knowledge_bundles" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0010_ai_brain_chat_escalation.sql:91: NOTICE:  policy "escalations_read" for relation "conversation_escalations" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0010_ai_brain_chat_escalation.sql:105: NOTICE:  trigger "trg_touch_knowledge_sources" for relation "knowledge_sources" does not exist, skipping
+psql:db/migrations/0010_ai_brain_chat_escalation.sql:105: NOTICE:  trigger "trg_touch_knowledge_bundles" for relation "knowledge_bundles" does not exist, skipping
+psql:db/migrations/0010_ai_brain_chat_escalation.sql:105: NOTICE:  trigger "trg_touch_conversation_escalations" for relation "conversation_escalations" does not exist, skipping
+DO
+GRANT
+Applying db/migrations/0011_escalation_resolution.sql
+BEGIN
+psql:db/migrations/0011_escalation_resolution.sql:3: NOTICE:  policy "escalations_member_update" for relation "conversation_escalations" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+COMMIT
+Applying db/migrations/0012_agency_control_plane.sql
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+COMMENT
+CREATE FUNCTION
+psql:db/migrations/0012_agency_control_plane.sql:32: NOTICE:  trigger "trg_agency_tenant_controls" for relation "tenants" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+psql:db/migrations/0012_agency_control_plane.sql:37: NOTICE:  policy "tenant_members_agency_update" for relation "tenant_members" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0012_agency_control_plane.sql:40: NOTICE:  policy "tenant_members_agency_delete" for relation "tenant_members" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+CREATE TABLE
+ALTER TABLE
+psql:db/migrations/0012_agency_control_plane.sql:51: NOTICE:  policy "user_security_read" for relation "user_security" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0012_agency_control_plane.sql:54: NOTICE:  policy "user_security_agency_insert" for relation "user_security" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0012_agency_control_plane.sql:57: NOTICE:  policy "user_security_agency_update" for relation "user_security" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+ALTER TABLE
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE TABLE
+CREATE INDEX
+CREATE TABLE
+CREATE INDEX
+CREATE TABLE
+CREATE INDEX
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+psql:db/migrations/0012_agency_control_plane.sql:162: NOTICE:  policy "webhook_endpoints_agency" for relation "webhook_endpoints" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0012_agency_control_plane.sql:165: NOTICE:  policy "webhook_events_agency" for relation "webhook_events" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0012_agency_control_plane.sql:168: NOTICE:  policy "webhook_deliveries_agency" for relation "webhook_deliveries" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+psql:db/migrations/0012_agency_control_plane.sql:249: NOTICE:  trigger "trg_webhook_contacts" for relation "contacts" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+psql:db/migrations/0012_agency_control_plane.sql:252: NOTICE:  trigger "trg_webhook_calls" for relation "call_logs" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+psql:db/migrations/0012_agency_control_plane.sql:255: NOTICE:  trigger "trg_webhook_escalations" for relation "conversation_escalations" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+psql:db/migrations/0012_agency_control_plane.sql:266: NOTICE:  trigger "trg_touch_webhook_endpoints" for relation "webhook_endpoints" does not exist, skipping
+psql:db/migrations/0012_agency_control_plane.sql:266: NOTICE:  trigger "trg_touch_webhook_deliveries" for relation "webhook_deliveries" does not exist, skipping
+DO
+GRANT
+GRANT
+Applying db/migrations/0013_public_contact_rls_and_tenant_integrity.sql
+BEGIN
+CREATE FUNCTION
+CREATE FUNCTION
+REVOKE
+REVOKE
+GRANT
+GRANT
+psql:db/migrations/0013_public_contact_rls_and_tenant_integrity.sql:25: NOTICE:  policy "contacts_public_read" for relation "contacts" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0013_public_contact_rls_and_tenant_integrity.sql:28: NOTICE:  policy "contacts_public_update" for relation "contacts" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0013_public_contact_rls_and_tenant_integrity.sql:33: NOTICE:  policy "tenants_public_read" for relation "tenants" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0013_public_contact_rls_and_tenant_integrity.sql:36: NOTICE:  policy "agent_config_public_read" for relation "tenant_agent_config" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0013_public_contact_rls_and_tenant_integrity.sql:39: NOTICE:  policy "knowledge_public_read" for relation "knowledge_items" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0013_public_contact_rls_and_tenant_integrity.sql:43: NOTICE:  policy "messages_public_read" for relation "messages" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0013_public_contact_rls_and_tenant_integrity.sql:46: NOTICE:  policy "messages_public_write" for relation "messages" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0013_public_contact_rls_and_tenant_integrity.sql:50: NOTICE:  policy "escalations_public_read" for relation "conversation_escalations" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0013_public_contact_rls_and_tenant_integrity.sql:53: NOTICE:  policy "escalations_public_write" for relation "conversation_escalations" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0013_public_contact_rls_and_tenant_integrity.sql:56: NOTICE:  policy "escalations_public_notification_update" for relation "conversation_escalations" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+CREATE FUNCTION
+psql:db/migrations/0013_public_contact_rls_and_tenant_integrity.sql:88: NOTICE:  trigger "trg_immutable_tenant" for relation "tenant_members" does not exist, skipping
+psql:db/migrations/0013_public_contact_rls_and_tenant_integrity.sql:88: NOTICE:  trigger "trg_immutable_tenant" for relation "tenant_agent_config" does not exist, skipping
+psql:db/migrations/0013_public_contact_rls_and_tenant_integrity.sql:88: NOTICE:  trigger "trg_immutable_tenant" for relation "agent_config_history" does not exist, skipping
+psql:db/migrations/0013_public_contact_rls_and_tenant_integrity.sql:88: NOTICE:  trigger "trg_immutable_tenant" for relation "contacts" does not exist, skipping
+psql:db/migrations/0013_public_contact_rls_and_tenant_integrity.sql:88: NOTICE:  trigger "trg_immutable_tenant" for relation "messages" does not exist, skipping
+psql:db/migrations/0013_public_contact_rls_and_tenant_integrity.sql:88: NOTICE:  trigger "trg_immutable_tenant" for relation "call_logs" does not exist, skipping
+psql:db/migrations/0013_public_contact_rls_and_tenant_integrity.sql:88: NOTICE:  trigger "trg_immutable_tenant" for relation "ui_command_events" does not exist, skipping
+psql:db/migrations/0013_public_contact_rls_and_tenant_integrity.sql:88: NOTICE:  trigger "trg_immutable_tenant" for relation "knowledge_items" does not exist, skipping
+psql:db/migrations/0013_public_contact_rls_and_tenant_integrity.sql:88: NOTICE:  trigger "trg_immutable_tenant" for relation "project_estimates" does not exist, skipping
+psql:db/migrations/0013_public_contact_rls_and_tenant_integrity.sql:88: NOTICE:  trigger "trg_immutable_tenant" for relation "inspection_requests" does not exist, skipping
+psql:db/migrations/0013_public_contact_rls_and_tenant_integrity.sql:88: NOTICE:  trigger "trg_immutable_tenant" for relation "knowledge_sources" does not exist, skipping
+psql:db/migrations/0013_public_contact_rls_and_tenant_integrity.sql:88: NOTICE:  trigger "trg_immutable_tenant" for relation "knowledge_bundles" does not exist, skipping
+psql:db/migrations/0013_public_contact_rls_and_tenant_integrity.sql:88: NOTICE:  trigger "trg_immutable_tenant" for relation "conversation_escalations" does not exist, skipping
+DO
+ALTER TABLE
+ALTER TABLE
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+COMMIT
+Applying db/migrations/0014_recording_path_guard.sql
+BEGIN
+CREATE FUNCTION
+psql:db/migrations/0014_recording_path_guard.sql:26: NOTICE:  trigger "trg_guard_call_recording_path" for relation "call_logs" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+COMMIT
+Applying db/migrations/0015_credential_and_tenant_column_isolation.sql
+BEGIN
+REVOKE
+GRANT
+GRANT
+REVOKE
+REVOKE
+REVOKE
+CREATE FUNCTION
+psql:db/migrations/0015_credential_and_tenant_column_isolation.sql:46: NOTICE:  trigger "trg_guard_tenant_agency_columns" for relation "tenants" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+COMMIT
+Applying db/migrations/0016_webhooks_and_subaccount_provisioning.sql
+BEGIN
+CREATE TABLE
+CREATE INDEX
+CREATE TABLE
+CREATE INDEX
+CREATE INDEX
+ALTER TABLE
+ALTER TABLE
+psql:db/migrations/0016_webhooks_and_subaccount_provisioning.sql:42: NOTICE:  policy "webhooks_manage" for relation "public.webhooks" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0016_webhooks_and_subaccount_provisioning.sql:55: NOTICE:  policy "scoped_webhook_deliveries_read" for relation "public.scoped_webhook_deliveries" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0016_webhooks_and_subaccount_provisioning.sql:69: NOTICE:  policy "scoped_webhook_deliveries_append" for relation "public.scoped_webhook_deliveries" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+CREATE FUNCTION
+psql:db/migrations/0016_webhooks_and_subaccount_provisioning.sql:99: NOTICE:  trigger "guard_webhook_identity" for relation "public.webhooks" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+psql:db/migrations/0016_webhooks_and_subaccount_provisioning.sql:105: NOTICE:  trigger "touch_webhooks" for relation "public.webhooks" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+CREATE FUNCTION
+psql:db/migrations/0016_webhooks_and_subaccount_provisioning.sql:130: NOTICE:  trigger "guard_webhook_delivery_scope" for relation "public.scoped_webhook_deliveries" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+REVOKE
+GRANT
+GRANT
+GRANT
+REVOKE
+REVOKE
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+REVOKE
+REVOKE
+REVOKE
+REVOKE
+REVOKE
+REVOKE
+GRANT
+GRANT
+GRANT
+GRANT
+COMMIT
+Applying db/migrations/0017_phone_normalization_parity.sql
+BEGIN
+DROP INDEX
+CREATE INDEX
+DROP INDEX
+CREATE INDEX
+COMMIT
+Applying db/migrations/0018_calendar_booking_gateway.sql
+BEGIN
+CREATE TABLE
+CREATE INDEX
+CREATE INDEX
+CREATE TABLE
+CREATE INDEX
+CREATE INDEX
+ALTER TABLE
+ALTER TABLE
+psql:db/migrations/0018_calendar_booking_gateway.sql:82: NOTICE:  policy "calendar_slot_holds_read" for relation "public.calendar_slot_holds" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0018_calendar_booking_gateway.sql:90: NOTICE:  policy "calendar_slot_holds_write" for relation "public.calendar_slot_holds" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0018_calendar_booking_gateway.sql:98: NOTICE:  policy "calendar_slot_holds_update" for relation "public.calendar_slot_holds" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0018_calendar_booking_gateway.sql:110: NOTICE:  policy "calendar_bookings_read" for relation "public.calendar_bookings" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0018_calendar_booking_gateway.sql:118: NOTICE:  policy "calendar_bookings_write" for relation "public.calendar_bookings" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0018_calendar_booking_gateway.sql:126: NOTICE:  policy "calendar_bookings_update" for relation "public.calendar_bookings" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0018_calendar_booking_gateway.sql:140: NOTICE:  trigger "calendar_slot_holds_tenant_immutable" for relation "public.calendar_slot_holds" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+psql:db/migrations/0018_calendar_booking_gateway.sql:145: NOTICE:  trigger "calendar_bookings_tenant_immutable" for relation "public.calendar_bookings" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+CREATE FUNCTION
+psql:db/migrations/0018_calendar_booking_gateway.sql:165: NOTICE:  trigger "calendar_slot_holds_transition" for relation "public.calendar_slot_holds" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+GRANT
+GRANT
+COMMIT
+Applying db/migrations/0019_agency_client_chat.sql
+BEGIN
+DO
+CREATE TABLE
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+CREATE TABLE
+CREATE INDEX
+CREATE INDEX
+psql:db/migrations/0019_agency_client_chat.sql:112: NOTICE:  constraint "agency_client_messages_delegation_fk" of relation "agency_client_messages" does not exist, skipping
+ALTER TABLE
+ALTER TABLE
+CREATE TABLE
+CREATE INDEX
+CREATE TABLE
+CREATE FUNCTION
+psql:db/migrations/0019_agency_client_chat.sql:175: NOTICE:  trigger "agency_client_messages_role_guard" for relation "agency_client_messages" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+CREATE FUNCTION
+psql:db/migrations/0019_agency_client_chat.sql:190: NOTICE:  trigger "agency_client_messages_immutable" for relation "agency_client_messages" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+CREATE FUNCTION
+psql:db/migrations/0019_agency_client_chat.sql:210: NOTICE:  trigger "copilot_delegations_transition" for relation "copilot_delegations" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+psql:db/migrations/0019_agency_client_chat.sql:216: NOTICE:  trigger "agency_client_messages_tenant_immutable" for relation "agency_client_messages" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+psql:db/migrations/0019_agency_client_chat.sql:221: NOTICE:  trigger "copilot_delegations_tenant_immutable" for relation "copilot_delegations" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+psql:db/migrations/0019_agency_client_chat.sql:226: NOTICE:  trigger "copilot_mutations_tenant_immutable" for relation "copilot_mutations" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+psql:db/migrations/0019_agency_client_chat.sql:243: NOTICE:  policy "agency_client_messages_read" for relation "agency_client_messages" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0019_agency_client_chat.sql:250: NOTICE:  policy "agency_client_messages_write" for relation "agency_client_messages" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0019_agency_client_chat.sql:257: NOTICE:  policy "copilot_delegations_read" for relation "copilot_delegations" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0019_agency_client_chat.sql:264: NOTICE:  policy "copilot_delegations_write" for relation "copilot_delegations" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0019_agency_client_chat.sql:271: NOTICE:  policy "copilot_delegations_update" for relation "copilot_delegations" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0019_agency_client_chat.sql:282: NOTICE:  policy "copilot_mutations_read" for relation "copilot_mutations" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0019_agency_client_chat.sql:289: NOTICE:  policy "copilot_mutations_write" for relation "copilot_mutations" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0019_agency_client_chat.sql:296: NOTICE:  policy "copilot_mutations_update" for relation "copilot_mutations" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0019_agency_client_chat.sql:307: NOTICE:  policy "agency_client_chat_state_read" for relation "agency_client_chat_state" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0019_agency_client_chat.sql:314: NOTICE:  policy "agency_client_chat_state_write" for relation "agency_client_chat_state" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0019_agency_client_chat.sql:321: NOTICE:  policy "agency_client_chat_state_update" for relation "agency_client_chat_state" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+GRANT
+GRANT
+GRANT
+GRANT
+COMMIT
+Applying db/migrations/0020_universal_inbound_gateway.sql
+BEGIN
+CREATE TABLE
+CREATE INDEX
+CREATE INDEX
+CREATE TABLE
+CREATE INDEX
+ALTER TABLE
+ALTER TABLE
+psql:db/migrations/0020_universal_inbound_gateway.sql:60: NOTICE:  policy "webhook_api_keys_agency" for relation "webhook_api_keys" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0020_universal_inbound_gateway.sql:66: NOTICE:  policy "webhook_inbound_receipts_agency" for relation "webhook_inbound_receipts" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+GRANT
+GRANT
+GRANT
+COMMIT
+Applying db/migrations/0021_client_feature_provisioning.sql
+BEGIN
+ALTER TABLE
+GRANT
+GRANT
+CREATE FUNCTION
+COMMIT
+Applying db/migrations/0022_media_and_reviews.sql
+BEGIN
+ALTER TABLE
+CREATE TABLE
+CREATE INDEX
+CREATE INDEX
+CREATE TABLE
+CREATE INDEX
+CREATE INDEX
+ALTER TABLE
+ALTER TABLE
+psql:db/migrations/0022_media_and_reviews.sql:41: NOTICE:  policy "contact_media_tenant_isolation" for relation "public.contact_media" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0022_media_and_reviews.sql:55: NOTICE:  policy "google_reviews_tenant_isolation" for relation "public.google_reviews" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0022_media_and_reviews.sql:69: NOTICE:  trigger "contact_media_tenant_immutable" for relation "public.contact_media" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+psql:db/migrations/0022_media_and_reviews.sql:74: NOTICE:  trigger "google_reviews_tenant_immutable" for relation "public.google_reviews" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+GRANT
+GRANT
+GRANT
+UPDATE 1
+COMMIT
+Applying db/migrations/0023_check2_commercial_polish.sql
+BEGIN
+CREATE TABLE
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+DO
+CREATE TABLE
+psql:db/migrations/0023_check2_commercial_polish.sql:45: NOTICE:  column "attachments" of relation "client_chat_messages" already exists, skipping
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+psql:db/migrations/0023_check2_commercial_polish.sql:51: NOTICE:  policy "followup_sequences_tenant_isolation" for relation "public.followup_sequences" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0023_check2_commercial_polish.sql:64: NOTICE:  policy "client_chat_messages_tenant_isolation" for relation "public.client_chat_messages" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0023_check2_commercial_polish.sql:78: NOTICE:  trigger "followup_sequences_tenant_immutable" for relation "public.followup_sequences" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+psql:db/migrations/0023_check2_commercial_polish.sql:83: NOTICE:  trigger "client_chat_messages_tenant_immutable" for relation "public.client_chat_messages" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+GRANT
+GRANT
+COMMIT
+Applying db/migrations/0025_contact_workflows.sql
+BEGIN
+DO
+CREATE FUNCTION
+REVOKE
+psql:db/migrations/0025_contact_workflows.sql:28: NOTICE:  trigger "cancel_followups_on_reply" for relation "public.messages" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+CREATE FUNCTION
+COMMIT
+Applying db/migrations/0026_telephony_transfer_and_numbers.sql
+BEGIN
+psql:db/migrations/0026_telephony_transfer_and_numbers.sql:16: NOTICE:  column "record_calls" of relation "tenants" already exists, skipping
+ALTER TABLE
+ALTER TABLE
+CREATE TABLE
+CREATE INDEX
+CREATE INDEX
+CREATE TABLE
+CREATE INDEX
+CREATE INDEX
+ALTER TABLE
+ALTER TABLE
+psql:db/migrations/0026_telephony_transfer_and_numbers.sql:89: NOTICE:  policy "telephony_numbers_agency" for relation "public.telephony_numbers" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0026_telephony_transfer_and_numbers.sql:101: NOTICE:  policy "call_transfers_read" for relation "public.call_transfers" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0026_telephony_transfer_and_numbers.sql:109: NOTICE:  policy "call_transfers_write" for relation "public.call_transfers" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:db/migrations/0026_telephony_transfer_and_numbers.sql:118: NOTICE:  trigger "call_transfers_tenant_immutable" for relation "public.call_transfers" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+psql:db/migrations/0026_telephony_transfer_and_numbers.sql:123: NOTICE:  trigger "trg_touch_telephony_numbers" for relation "public.telephony_numbers" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+CREATE FUNCTION
+GRANT
+GRANT
+GRANT
+GRANT
+INSERT 0 1
+COMMIT
+Applying db/migrations/0027_enterprise_unit_economics_and_video.sql
+BEGIN
+CREATE TABLE
+CREATE INDEX
+CREATE TABLE
+CREATE INDEX
+CREATE TABLE
+CREATE INDEX
+CREATE TABLE
+CREATE INDEX
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE INDEX
+ALTER TABLE
+ALTER TABLE
+psql:db/migrations/0027_enterprise_unit_economics_and_video.sql:293: NOTICE:  trigger "tenant_economic_profiles_tenant_immutable" for relation "public.tenant_economic_profiles" does not exist, skipping
+psql:db/migrations/0027_enterprise_unit_economics_and_video.sql:293: NOTICE:  policy "tenant_economic_profiles_read" for relation "public.tenant_economic_profiles" does not exist, skipping
+psql:db/migrations/0027_enterprise_unit_economics_and_video.sql:293: NOTICE:  policy "tenant_economic_profiles_write" for relation "public.tenant_economic_profiles" does not exist, skipping
+psql:db/migrations/0027_enterprise_unit_economics_and_video.sql:293: NOTICE:  trigger "tenant_cost_documents_tenant_immutable" for relation "public.tenant_cost_documents" does not exist, skipping
+psql:db/migrations/0027_enterprise_unit_economics_and_video.sql:293: NOTICE:  policy "tenant_cost_documents_read" for relation "public.tenant_cost_documents" does not exist, skipping
+psql:db/migrations/0027_enterprise_unit_economics_and_video.sql:293: NOTICE:  policy "tenant_cost_documents_write" for relation "public.tenant_cost_documents" does not exist, skipping
+psql:db/migrations/0027_enterprise_unit_economics_and_video.sql:293: NOTICE:  trigger "cost_ingestion_rows_tenant_immutable" for relation "public.cost_ingestion_rows" does not exist, skipping
+psql:db/migrations/0027_enterprise_unit_economics_and_video.sql:293: NOTICE:  policy "cost_ingestion_rows_read" for relation "public.cost_ingestion_rows" does not exist, skipping
+psql:db/migrations/0027_enterprise_unit_economics_and_video.sql:293: NOTICE:  policy "cost_ingestion_rows_write" for relation "public.cost_ingestion_rows" does not exist, skipping
+psql:db/migrations/0027_enterprise_unit_economics_and_video.sql:293: NOTICE:  trigger "supplier_materials_tenant_immutable" for relation "public.supplier_materials" does not exist, skipping
+psql:db/migrations/0027_enterprise_unit_economics_and_video.sql:293: NOTICE:  policy "supplier_materials_read" for relation "public.supplier_materials" does not exist, skipping
+psql:db/migrations/0027_enterprise_unit_economics_and_video.sql:293: NOTICE:  policy "supplier_materials_write" for relation "public.supplier_materials" does not exist, skipping
+psql:db/migrations/0027_enterprise_unit_economics_and_video.sql:293: NOTICE:  trigger "labor_roles_tenant_immutable" for relation "public.labor_roles" does not exist, skipping
+psql:db/migrations/0027_enterprise_unit_economics_and_video.sql:293: NOTICE:  policy "labor_roles_read" for relation "public.labor_roles" does not exist, skipping
+psql:db/migrations/0027_enterprise_unit_economics_and_video.sql:293: NOTICE:  policy "labor_roles_write" for relation "public.labor_roles" does not exist, skipping
+psql:db/migrations/0027_enterprise_unit_economics_and_video.sql:293: NOTICE:  trigger "fleet_cost_profiles_tenant_immutable" for relation "public.fleet_cost_profiles" does not exist, skipping
+psql:db/migrations/0027_enterprise_unit_economics_and_video.sql:293: NOTICE:  policy "fleet_cost_profiles_read" for relation "public.fleet_cost_profiles" does not exist, skipping
+psql:db/migrations/0027_enterprise_unit_economics_and_video.sql:293: NOTICE:  policy "fleet_cost_profiles_write" for relation "public.fleet_cost_profiles" does not exist, skipping
+psql:db/migrations/0027_enterprise_unit_economics_and_video.sql:293: NOTICE:  trigger "subcontractor_rates_tenant_immutable" for relation "public.subcontractor_rates" does not exist, skipping
+psql:db/migrations/0027_enterprise_unit_economics_and_video.sql:293: NOTICE:  policy "subcontractor_rates_read" for relation "public.subcontractor_rates" does not exist, skipping
+psql:db/migrations/0027_enterprise_unit_economics_and_video.sql:293: NOTICE:  policy "subcontractor_rates_write" for relation "public.subcontractor_rates" does not exist, skipping
+psql:db/migrations/0027_enterprise_unit_economics_and_video.sql:293: NOTICE:  trigger "trade_job_templates_tenant_immutable" for relation "public.trade_job_templates" does not exist, skipping
+psql:db/migrations/0027_enterprise_unit_economics_and_video.sql:293: NOTICE:  policy "trade_job_templates_read" for relation "public.trade_job_templates" does not exist, skipping
+psql:db/migrations/0027_enterprise_unit_economics_and_video.sql:293: NOTICE:  policy "trade_job_templates_write" for relation "public.trade_job_templates" does not exist, skipping
+psql:db/migrations/0027_enterprise_unit_economics_and_video.sql:293: NOTICE:  trigger "quote_calculations_tenant_immutable" for relation "public.quote_calculations" does not exist, skipping
+psql:db/migrations/0027_enterprise_unit_economics_and_video.sql:293: NOTICE:  policy "quote_calculations_read" for relation "public.quote_calculations" does not exist, skipping
+DO
+INSERT 0 1
+INSERT 0 4
+INSERT 0 1
+INSERT 0 9
+INSERT 0 5
+INSERT 0 8
+UPDATE 1
+COMMIT
+Fri Nov 27 17:52:29 UTC 2026

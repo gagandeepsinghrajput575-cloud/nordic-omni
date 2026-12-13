@@ -8,12 +8,16 @@ import { jsonError } from '@/lib/api-utils';
 
 export const dynamic = 'force-dynamic';
 
+// Strict RFC 4122 shape: the old loose character-class check accepted 36
+// dashes, which then reached PostgreSQL as an invalid uuid and produced a 500.
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
 ): Promise<Response> {
   const { id } = await params;
-  if (!/^[0-9a-f-]{36}$/i.test(id)) {
+  if (!UUID_RE.test(id)) {
     return jsonError('Invalid media ID', 400);
   }
 

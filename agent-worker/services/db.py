@@ -166,13 +166,54 @@ class Database:
         return dict(row) if row else None
 
     async def get_or_create_inbound_contact(
-        self, *, tenant_id: str, phone: str, language: str = "da"
+        self,
+        *,
+        tenant_id: str,
+        phone: str,
+        language: str = "da",
+        isolate_existing_history: bool = False,
     ) -> Optional[dict[str, Any]]:
         normalized = normalize_phone(phone)
         if not normalized:
             return None
         existing = await self.get_contact_by_phone(tenant_id, normalized)
         if existing:
+            if not isolate_existing_history:
+                return existing
+            # Shared household/business numbers: if an existing contact already has
+            # prior conversation history, messages, or a saved name, do NOT mix a new
+            # unverified PSTN caller into that lead. Create an isolated unverified
+            # inbound contact (phone_number=NULL) until identity is verified.
+            prior_summary = str(existing.get("shared_memory_summary") or "").strip()
+            has_prior_history = bool(
+                (existing.get("full_name") or "").strip()
+                or (prior_summary and prior_summary != "Indgående telefonopkald")
+            )
+            if not has_prior_history:
+                msg_count = await self.pool.fetchval(
+                    "SELECT count(*) FROM messages WHERE tenant_id = $1 AND contact_id = $2",
+                    tenant_id,
+                    existing["id"],
+                )
+                has_prior_history = bool(msg_count and int(msg_count) > 0)
+            if not has_prior_history:
+                return existing
+            isolated = await self.pool.fetchrow(
+                """
+                INSERT INTO contacts (
+                  tenant_id, phone_number, preferred_language, preferred_channel,
+                  pipeline_stage, lead_score, shared_memory_summary
+                ) VALUES ($1, NULL, $2, 'voice_inbound'::channel_type, 'new_lead', 50, $3)
+                RETURNING *
+                """,
+                tenant_id,
+                "da" if language.startswith("da") else "en",
+                f"[unverified_caller_id:{normalized}] Indgående telefonopkald (delt/tidligere nummer — afventer verificering)",
+            )
+            if isolated:
+                result = dict(isolated)
+                result["_unverified_phone_caller"] = True
+                return result
             return existing
         row = await self.pool.fetchrow(
             f"""
@@ -604,28 +645,143 @@ class Database:
     async def request_inspection(
         self, *, tenant_id: str, contact_id: str, call_log_id: str,
         requested_time_text: str, address: str, notes: str, status: str = "requested",
+        project_id: Optional[str] = None,
     ) -> None:
-        """Record interest without pretending a calendar booking was confirmed."""
+        """Record or update a single pending inspection request per project without duplicating."""
+        clean_time = (requested_time_text or "").strip()
+        clean_address = (address or "").strip()
+        clean_notes = (notes or "").strip()
         async with self.pool.acquire() as conn:
             async with conn.transaction():
-                inspection_insert = await conn.execute(
-                    """
-                    INSERT INTO inspection_requests (
-                      tenant_id, contact_id, call_log_id, requested_time_text,
-                      address, notes, status
+                resolved_project_id = project_id
+                if resolved_project_id is None:
+                    # Prefer the contact's latest active project if migration 0042 is applied.
+                    # Isolate in a nested savepoint so pre-0042 schemas (missing customer_projects)
+                    # never put the outer transaction into an aborted state (25P02).
+                    try:
+                        async with conn.transaction():
+                            proj_row = await conn.fetchrow(
+                                """
+                                SELECT id::text AS id
+                                  FROM customer_projects
+                                 WHERE tenant_id = $1 AND contact_id = $2 AND status = 'active'
+                                 ORDER BY updated_at DESC, created_at DESC
+                                 LIMIT 1
+                                """,
+                                tenant_id,
+                                contact_id,
+                            )
+                            if proj_row and proj_row["id"]:
+                                resolved_project_id = str(proj_row["id"])
+                    except Exception:
+                        resolved_project_id = None
+
+                if resolved_project_id is not None:
+                    row = await conn.fetchrow(
+                        """
+                        INSERT INTO inspection_requests (
+                          tenant_id, contact_id, project_id, call_log_id, requested_time_text,
+                          address, notes, status
+                        )
+                        SELECT $1, $2, $3::uuid, $4, $5, $6, $7, $8
+                        WHERE EXISTS (
+                          SELECT 1 FROM contacts WHERE id = $2 AND tenant_id = $1
+                        )
+                          AND ($4::uuid IS NULL OR EXISTS (
+                            SELECT 1 FROM call_logs
+                            WHERE id = $4 AND tenant_id = $1 AND contact_id = $2
+                          ))
+                        ON CONFLICT (tenant_id, contact_id, project_id)
+                          WHERE status = 'requested' AND project_id IS NOT NULL
+                        DO UPDATE SET
+                          call_log_id = COALESCE(EXCLUDED.call_log_id, inspection_requests.call_log_id),
+                          requested_time_text = COALESCE(NULLIF(EXCLUDED.requested_time_text, ''), inspection_requests.requested_time_text),
+                          address = COALESCE(NULLIF(EXCLUDED.address, ''), inspection_requests.address),
+                          notes = CASE
+                            WHEN EXCLUDED.notes = '' THEN inspection_requests.notes
+                            WHEN inspection_requests.notes = '' THEN EXCLUDED.notes
+                            WHEN position(EXCLUDED.notes in inspection_requests.notes) > 0 THEN inspection_requests.notes
+                            ELSE left(inspection_requests.notes || E'\\n' || EXCLUDED.notes, 2000)
+                          END,
+                          updated_at = now()
+                        RETURNING id, (xmax = 0) AS inserted
+                        """,
+                        tenant_id, contact_id, resolved_project_id, call_log_id,
+                        clean_time, clean_address, clean_notes, status,
                     )
-                    SELECT $1,$2,$3,$4,$5,$6,$7
-                    WHERE EXISTS (
-                      SELECT 1 FROM contacts WHERE id = $2 AND tenant_id = $1
-                    )
-                      AND ($3::uuid IS NULL OR EXISTS (
-                        SELECT 1 FROM call_logs
-                        WHERE id = $3 AND tenant_id = $1 AND contact_id = $2
-                      ))
-                    """,
-                    tenant_id, contact_id, call_log_id, requested_time_text, address, notes, status,
-                )
-                if inspection_insert != "INSERT 0 1":
+                else:
+                    try:
+                        async with conn.transaction():
+                            row = await conn.fetchrow(
+                                """
+                                INSERT INTO inspection_requests (
+                                  tenant_id, contact_id, call_log_id, requested_time_text,
+                                  address, notes, status
+                                )
+                                SELECT $1, $2, $3, $4, $5, $6, $7
+                                WHERE EXISTS (
+                                  SELECT 1 FROM contacts WHERE id = $2 AND tenant_id = $1
+                                )
+                                  AND ($3::uuid IS NULL OR EXISTS (
+                                    SELECT 1 FROM call_logs
+                                    WHERE id = $3 AND tenant_id = $1 AND contact_id = $2
+                                  ))
+                                ON CONFLICT (tenant_id, contact_id)
+                                  WHERE status = 'requested' AND project_id IS NULL
+                                DO UPDATE SET
+                                  call_log_id = COALESCE(EXCLUDED.call_log_id, inspection_requests.call_log_id),
+                                  requested_time_text = COALESCE(NULLIF(EXCLUDED.requested_time_text, ''), inspection_requests.requested_time_text),
+                                  address = COALESCE(NULLIF(EXCLUDED.address, ''), inspection_requests.address),
+                                  notes = CASE
+                                    WHEN EXCLUDED.notes = '' THEN inspection_requests.notes
+                                    WHEN inspection_requests.notes = '' THEN EXCLUDED.notes
+                                    WHEN position(EXCLUDED.notes in inspection_requests.notes) > 0 THEN inspection_requests.notes
+                                    ELSE left(inspection_requests.notes || E'\\n' || EXCLUDED.notes, 2000)
+                                  END,
+                                  updated_at = now()
+                                RETURNING id, (xmax = 0) AS inserted
+                                """,
+                                tenant_id, contact_id, call_log_id,
+                                clean_time, clean_address, clean_notes, status,
+                            )
+                    except Exception as exc:
+                        sqlstate = getattr(exc, "sqlstate", None)
+                        if sqlstate not in ("42703", "42P10"):
+                            raise
+                        # Pre-0042 schema fallback (0041 partial unique index without project_id).
+                        row = await conn.fetchrow(
+                            """
+                            INSERT INTO inspection_requests (
+                              tenant_id, contact_id, call_log_id, requested_time_text,
+                              address, notes, status
+                            )
+                            SELECT $1, $2, $3, $4, $5, $6, $7
+                            WHERE EXISTS (
+                              SELECT 1 FROM contacts WHERE id = $2 AND tenant_id = $1
+                            )
+                              AND ($3::uuid IS NULL OR EXISTS (
+                                SELECT 1 FROM call_logs
+                                WHERE id = $3 AND tenant_id = $1 AND contact_id = $2
+                              ))
+                            ON CONFLICT (tenant_id, contact_id)
+                              WHERE status = 'requested'
+                            DO UPDATE SET
+                              call_log_id = COALESCE(EXCLUDED.call_log_id, inspection_requests.call_log_id),
+                              requested_time_text = COALESCE(NULLIF(EXCLUDED.requested_time_text, ''), inspection_requests.requested_time_text),
+                              address = COALESCE(NULLIF(EXCLUDED.address, ''), inspection_requests.address),
+                              notes = CASE
+                                WHEN EXCLUDED.notes = '' THEN inspection_requests.notes
+                                WHEN inspection_requests.notes = '' THEN EXCLUDED.notes
+                                WHEN position(EXCLUDED.notes in inspection_requests.notes) > 0 THEN inspection_requests.notes
+                                ELSE left(inspection_requests.notes || E'\\n' || EXCLUDED.notes, 2000)
+                              END,
+                              updated_at = now()
+                            RETURNING id, (xmax = 0) AS inserted
+                            """,
+                            tenant_id, contact_id, call_log_id,
+                            clean_time, clean_address, clean_notes, status,
+                        )
+                if not row:
                     raise RuntimeError("inspection contact/call is outside the worker tenant")
                 await conn.execute(
                     """
@@ -633,7 +789,13 @@ class Database:
                     VALUES ($1, 'INSPECTION_REQUESTED', $2::jsonb)
                     """,
                     tenant_id,
-                    json.dumps({"contactId": contact_id, "callLogId": call_log_id, "status": status}),
+                    json.dumps({
+                        "contactId": contact_id,
+                        "projectId": resolved_project_id,
+                        "callLogId": call_log_id,
+                        "status": status,
+                        "deduplicated": not bool(row["inserted"]),
+                    }),
                 )
 
     async def update_call_status(
@@ -693,6 +855,122 @@ class Database:
             json.dumps(turns),
             max(0, duration),
         )
+
+    async def persist_call_enquiry_summary(
+        self,
+        *,
+        tenant_id: str,
+        room_name: str,
+        summary_text: str,
+        scope_patch: dict[str, Any],
+        refusals: list[str],
+        recorded: bool = False,
+    ) -> None:
+        """Persist a concise, non-verbatim call enquiry note without storing transcript text.
+
+        - Preserves any existing call_logs.summary (e.g. transfer/escalation briefing).
+        - Appends the structured note to contacts.shared_memory_summary (deduplicated).
+        - Merges structured scope/refusals into the latest active customer_projects row
+          when migration 0042 is present (gracefully skipped on pre-0042 schemas).
+        """
+        clean_summary = (summary_text or "").strip()[:600]
+        if not clean_summary:
+            return
+        call = await self.pool.fetchrow(
+            """
+            SELECT id, contact_id
+              FROM call_logs
+             WHERE room_name = $1 AND tenant_id = $2
+             LIMIT 1
+            """,
+            room_name,
+            tenant_id,
+        )
+        if not call:
+            return
+
+        await self.pool.execute(
+            """
+            UPDATE call_logs
+               SET summary = COALESCE(NULLIF(trim(summary), ''), $3),
+                   updated_at = now()
+             WHERE id = $1 AND tenant_id = $2
+            """,
+            call["id"],
+            tenant_id,
+            clean_summary,
+        )
+
+        contact_id = call["contact_id"]
+        if not contact_id:
+            return
+
+        await self.pool.execute(
+            """
+            UPDATE contacts
+               SET shared_memory_summary = CASE
+                     WHEN shared_memory_summary IS NULL OR trim(shared_memory_summary) = '' THEN $3
+                     WHEN position($3 in shared_memory_summary) > 0 THEN shared_memory_summary
+                     ELSE left(shared_memory_summary || E'\n' || $3, 12000)
+                   END,
+                   updated_at = now()
+             WHERE id = $1 AND tenant_id = $2
+            """,
+            contact_id,
+            tenant_id,
+            clean_summary,
+        )
+
+        if scope_patch or refusals:
+            try:
+                proj = await self.pool.fetchrow(
+                    """
+                    SELECT id, current_scope_json, refusals_json
+                      FROM customer_projects
+                     WHERE tenant_id = $1 AND contact_id = $2 AND status = 'active'
+                     ORDER BY updated_at DESC, created_at DESC
+                     LIMIT 1
+                    """,
+                    tenant_id,
+                    contact_id,
+                )
+                if proj:
+                    existing_scope = proj["current_scope_json"]
+                    if isinstance(existing_scope, str):
+                        try:
+                            existing_scope = json.loads(existing_scope)
+                        except Exception:
+                            existing_scope = {}
+                    merged_scope = dict(existing_scope) if isinstance(existing_scope, dict) else {}
+                    merged_scope.update(scope_patch or {})
+
+                    existing_refusals = proj["refusals_json"]
+                    if isinstance(existing_refusals, str):
+                        try:
+                            existing_refusals = json.loads(existing_refusals)
+                        except Exception:
+                            existing_refusals = []
+                    merged_refusals = list(existing_refusals) if isinstance(existing_refusals, list) else []
+                    for r in refusals or []:
+                        if r and r not in merged_refusals:
+                            merged_refusals.append(r)
+
+                    await self.pool.execute(
+                        """
+                        UPDATE customer_projects
+                           SET current_scope_json = $3::jsonb,
+                               refusals_json = $4::jsonb,
+                               updated_at = now()
+                         WHERE id = $1 AND tenant_id = $2
+                        """,
+                        proj["id"],
+                        tenant_id,
+                        json.dumps(merged_scope),
+                        json.dumps(merged_refusals),
+                    )
+            except Exception:
+                # Gracefully skip on pre-0042 schemas without customer_projects.
+                pass
 
     async def emit_event(self, tenant_id: str, command_type: str, payload: dict[str, Any]) -> None:
         await self.pool.execute(
@@ -808,4 +1086,122 @@ class Database:
             tenant_id,
             json.dumps(turns),
             max(0, duration),
+        )
+
+    async def load_prospect_receptionist_memory(
+        self, *, session_id: str, tenant_id: str, tester_lead_id: str | None = None
+    ) -> dict[str, Any]:
+        if tester_lead_id:
+            value = await self.pool.fetchval(
+                """
+                SELECT lead.memory FROM public.receptionist_tester_leads lead
+                JOIN public.prospect_sessions session ON session.id = lead.session_id
+                WHERE session.id = $1::uuid AND session.tenant_id = $2::uuid
+                  AND lead.id = $3::uuid AND session.expires_at > now()
+                """, session_id, tenant_id, tester_lead_id,
+            )
+            return json.loads(value) if isinstance(value, str) else (value or {})
+        row = await self.pool.fetchrow(
+            """
+            SELECT receptionist_test_memory FROM public.prospect_sessions
+             WHERE id = $1::uuid AND tenant_id = $2::uuid AND expires_at > now()
+            """,
+            session_id,
+            tenant_id,
+        )
+        if not row:
+            return {}
+        value = row["receptionist_test_memory"]
+        return json.loads(value) if isinstance(value, str) else (value or {})
+
+    async def save_prospect_receptionist_memory(
+        self, *, session_id: str, tenant_id: str, scope: dict[str, Any], refusals: list[str],
+        tester_lead_id: str | None = None,
+        text_turn: dict[str, str] | None = None,
+    ) -> None:
+        if tester_lead_id:
+            await self.pool.execute(
+                """
+                UPDATE public.receptionist_tester_leads lead
+                   SET memory = jsonb_build_object(
+                         'scope', coalesce(lead.memory->'scope', '{}'::jsonb) || $4::jsonb,
+                         'refusals', (
+                           SELECT coalesce(jsonb_agg(DISTINCT topic), '[]'::jsonb)
+                           FROM jsonb_array_elements_text(
+                             coalesce(lead.memory->'refusals', '[]'::jsonb) || $5::jsonb
+                           ) AS topics(topic)
+                         )
+                       ),
+                       text_history = (
+                         SELECT coalesce(jsonb_agg(turn ORDER BY seq), '[]'::jsonb)
+                           FROM (
+                             SELECT turn, seq
+                               FROM jsonb_array_elements(lead.text_history || $6::jsonb)
+                                 WITH ORDINALITY AS turns(turn, seq)
+                              ORDER BY seq DESC LIMIT 60
+                           ) recent
+                       )
+                  FROM public.prospect_sessions session
+                 WHERE lead.session_id = session.id AND session.id = $1::uuid
+                   AND session.tenant_id = $2::uuid AND lead.id = $3::uuid
+                   AND session.expires_at > now()
+                """,
+                session_id, tenant_id, tester_lead_id,
+                json.dumps(scope), json.dumps(refusals), json.dumps([text_turn] if text_turn else []),
+            )
+            return
+        await self.pool.execute(
+            """
+            UPDATE public.prospect_sessions
+               SET receptionist_test_memory = jsonb_build_object(
+                     'scope', coalesce(receptionist_test_memory->'scope', '{}'::jsonb) || $3::jsonb,
+                     'refusals', (
+                       SELECT coalesce(jsonb_agg(DISTINCT topic), '[]'::jsonb)
+                         FROM jsonb_array_elements_text(
+                           coalesce(receptionist_test_memory->'refusals', '[]'::jsonb) || $4::jsonb
+                         ) AS topics(topic)
+                     )
+                   ),
+                   updated_at = now()
+             WHERE id = $1::uuid AND tenant_id = $2::uuid AND expires_at > now()
+            """,
+            session_id, tenant_id, json.dumps(scope), json.dumps(refusals),
+        )
+
+    async def save_tester_lead_voice_summary(
+        self, *, session_id: str, tenant_id: str, tester_lead_id: str, summary: dict[str, Any],
+    ) -> None:
+        await self.pool.execute(
+            """
+            UPDATE public.receptionist_tester_leads lead
+               SET voice_summary = $4::jsonb
+              FROM public.prospect_sessions session
+             WHERE lead.session_id = session.id AND session.id = $1::uuid
+               AND session.tenant_id = $2::uuid AND lead.id = $3::uuid
+               AND session.expires_at > now()
+            """,
+            session_id, tenant_id, tester_lead_id, json.dumps(summary, ensure_ascii=False),
+        )
+
+    async def save_prospect_test_summary(
+        self,
+        *,
+        session_id: str,
+        tenant_id: str,
+        summary: dict[str, Any],
+    ) -> None:
+        """Persist only 3 sanitized observed intake facts for a demo test call (no raw audio/transcript)."""
+        await self.pool.execute(
+            """
+            UPDATE public.prospect_sessions
+               SET test_call_summary_json = $3::jsonb,
+                   last_action = 'test_call_completed',
+                   updated_at = now()
+             WHERE id = $1::uuid
+               AND tenant_id = $2::uuid
+               AND expires_at > now()
+            """,
+            session_id,
+            tenant_id,
+            json.dumps(summary, ensure_ascii=False),
         )

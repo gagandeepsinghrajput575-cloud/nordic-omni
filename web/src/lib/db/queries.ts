@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import { withPublicContact, withUser } from '@/lib/db/client';
 
 /**
@@ -84,9 +85,13 @@ export interface TenantFacts {
   master_opt_out?: boolean;
   allowed_sender_emails?: string[];
   auto_review_enabled?: boolean;
+  google_review_url?: string | null;
 }
 
-export async function getTenantFacts(userId: string, tenantId: string): Promise<TenantFacts | null> {
+export const getTenantFacts = cache(async function getTenantFacts(
+  userId: string,
+  tenantId: string,
+): Promise<TenantFacts | null> {
   return withUser(userId, async (tx) => {
     const rows = await tx`
       select id, name, slug, owner_name, owner_phone, owner_email,
@@ -94,12 +99,13 @@ export async function getTenantFacts(userId: string, tenantId: string): Promise<
              active_broadcast_message, business_hours, pricing_catalog,
              status, workspace_type, reception_mode, telephony_mode::text as telephony_mode,
              enabled_features, master_opt_out, allowed_sender_emails,
-             coalesce(auto_review_enabled, false) as auto_review_enabled
+             coalesce(auto_review_enabled, false) as auto_review_enabled,
+             google_review_url
       from tenants where id = ${tenantId} limit 1
     `;
     return (rows[0] as unknown as TenantFacts) ?? null;
   });
-}
+});
 
 export async function updateTenantFeatures(
   userId: string,
@@ -122,7 +128,7 @@ export async function updateTenantFeatures(
                 default_language::text as default_language, flynumber_did,
                 active_broadcast_message, business_hours, pricing_catalog,
                 status, workspace_type, reception_mode, telephony_mode::text as telephony_mode,
-                enabled_features, master_opt_out, allowed_sender_emails
+                enabled_features, master_opt_out, allowed_sender_emails, google_review_url
     `;
     return (rows[0] as unknown as TenantFacts) ?? null;
   });
@@ -192,7 +198,10 @@ export async function searchContacts(
  * One contact, by id. RLS decides whether this caller is even visible, so no
  * tenant filter is written here — a cross-tenant id simply returns null.
  */
-export async function getContact(userId: string, contactId: string): Promise<ContactRow | null> {
+export const getContact = cache(async function getContact(
+  userId: string,
+  contactId: string,
+): Promise<ContactRow | null> {
   return withUser(userId, async (tx) => {
     const rows = await tx`
       select id, full_name, phone_number, email, pipeline_stage::text as pipeline_stage,
@@ -206,7 +215,7 @@ export async function getContact(userId: string, contactId: string): Promise<Con
     `;
     return (rows[0] as unknown as ContactRow) ?? null;
   });
-}
+});
 
 export interface CallLogRow {
   id: string;
@@ -774,3 +783,40 @@ export async function getTenantOverview(userId: string, tenantId: string): Promi
     return rows[0] as unknown as TenantOverview;
   });
 }
+
+export interface ShowcasePricingReviewSummary {
+  id: string;
+  tenant_id: string;
+  workspace_slug: string;
+  company_name: string;
+  prospect_name: string | null;
+  preferred_channel: 'sms' | 'call' | 'email';
+  contact_value: string;
+  preferred_time_window: string | null;
+  proposed_price_dkk: number;
+  negotiated: boolean;
+  request_type: 'standard_offer' | 'callback';
+  summary: string;
+  status: 'pending_review' | 'approved' | 'invoiced' | 'declined';
+  created_at: string;
+}
+
+export async function listShowcasePricingReviews(
+  userId: string,
+  limit = 20,
+): Promise<ShowcasePricingReviewSummary[]> {
+  return withUser(userId, async (tx) => {
+    const rows = await tx`
+      select id, tenant_id, workspace_slug, company_name, prospect_name,
+             preferred_channel, contact_value, preferred_time_window,
+             proposed_price_dkk, negotiated,
+             coalesce(request_type, 'standard_offer') as request_type,
+             summary, status, created_at
+        from public.showcase_pricing_reviews
+       order by created_at desc
+       limit ${limit}
+    `;
+    return rows as unknown as ShowcasePricingReviewSummary[];
+  });
+}
+

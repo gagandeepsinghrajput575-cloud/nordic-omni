@@ -1,0 +1,18 @@
+Fri Nov 27 17:54:14 UTC 2026
+BEGIN
+CREATE TABLE
+INSERT 0 1
+INSERT 0 1
+ step | channel | status  
+------+---------+---------
+    1 | sms     | pending
+(1 row)
+
+INSERT 0 1
+ step | channel | status 
+------+---------+--------
+    1 | sms     | sent
+(1 row)
+
+UPDATE 1
+ROLLBACK

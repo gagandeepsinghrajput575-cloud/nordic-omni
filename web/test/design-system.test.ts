@@ -215,7 +215,10 @@ test('one spring vocabulary is shared rather than re-declared per component', ()
   // Components import the preset instead of inventing a curve.
   assert.match(shell, /import \{[^}]*\bSPRING\b[^}]*\} from '@\/lib\/motion\/springs'/);
   // The route transition reuses the same presets rather than a local curve.
-  assert.match(shell, /pageIn\(reduceMotion\)/);
+  // The route stage deliberately starts visible (initial={false}) so a slow or
+  // failed hydration can never leave the server-rendered main at opacity 0;
+  // client-side navigation still animates through the shared pageRest preset.
+  assert.match(shell, /initial={false}/);
   assert.match(shell, /pageRest\(reduceMotion\)/);
   assert.match(shell, /const NAV_SPRING = SPRING;/);
   assert.match(read('src/components/ui/Tabs.tsx'), /from '@\/lib\/motion\/springs'/);

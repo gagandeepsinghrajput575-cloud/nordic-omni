@@ -6,7 +6,7 @@ import {
   prettyDanishNumber,
 } from '@/lib/data';
 import { jsonError, readJson, readString } from '@/lib/api-utils';
-import { apiRequireAgency } from '@/lib/auth/guard';
+import { apiRequireAgency, apiRequireAgencyMutation } from '@/lib/auth/guard';
 import { listTenants } from '@/lib/db/queries';
 import {
   createTelephonyNumberDb,
@@ -103,8 +103,8 @@ export async function GET(): Promise<Response> {
 }
 
 export async function PUT(request: Request): Promise<Response> {
-  const session = await apiRequireAgency();
-  if (!session) return jsonError('Unauthorized: Agency staff required', 401);
+  const session = await apiRequireAgencyMutation();
+  if (!session) return jsonError('Unauthorized: Authenticated agency staff required', 401);
 
   const body = await readJson(request);
   const id = readString(body, 'id').trim();
@@ -165,8 +165,8 @@ export async function PUT(request: Request): Promise<Response> {
 }
 
 export async function POST(request: Request): Promise<Response> {
-  const session = await apiRequireAgency();
-  if (!session) return jsonError('Unauthorized: Agency staff required', 401);
+  const session = await apiRequireAgencyMutation();
+  if (!session) return jsonError('Unauthorized: Authenticated agency staff required', 401);
 
   const body = await readJson(request);
   const rawE164 = readString(body, 'e164').trim();

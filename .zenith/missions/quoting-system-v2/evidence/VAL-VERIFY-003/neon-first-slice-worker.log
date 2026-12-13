@@ -1,0 +1,6 @@
+Fri Nov 27 18:40:05 UTC 2026
+.venv/bin/pytest -q
+...........................................ss.............s.................ss..... [ 96%]
+...                                                                      [100%]
+81 passed, 5 skipped, 61 subtests passed in 4.12s
+exit=0

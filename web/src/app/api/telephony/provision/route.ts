@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { apiRequireAgency } from '@/lib/auth/guard';
+import { apiRequireAgencyMutation } from '@/lib/auth/guard';
 import { jsonError, readJson } from '@/lib/api-utils';
 import { getTenantFacts } from '@/lib/db/queries';
 import { updateTelephonyNumberDb } from '@/lib/db/telephony';
@@ -20,8 +20,8 @@ const ProvisionSchema = z.object({
  * the returned trunk/rule IDs into `telephony_numbers`.
  */
 export async function POST(request: Request): Promise<Response> {
-  const session = await apiRequireAgency();
-  if (!session) return jsonError('Unauthorized: Agency staff required', 401);
+  const session = await apiRequireAgencyMutation();
+  if (!session) return jsonError('Unauthorized: Authenticated agency staff required', 401);
 
   const parsed = ProvisionSchema.safeParse(await readJson(request));
   if (!parsed.success) {

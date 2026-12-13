@@ -1,0 +1,10 @@
+   ▲ Next.js 15.5.29
+   - Local:        http://127.0.0.1:3319
+   - Network:      http://127.0.0.1:3319
+
+ ✓ Starting...
+ ✓ Ready in 11.1s
+ ○ Compiling /api/health ...
+ ✓ Compiled /api/health in 2.7s (434 modules)
+ GET /api/health 503 in 3135ms
+ GET /api/health 503 in 53ms

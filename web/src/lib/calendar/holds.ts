@@ -33,6 +33,13 @@ import type {
 
 export const SLOT_HOLD_MS = 10 * 60 * 1000;
 
+/**
+ * Hard bound on the in-memory store. The SQL tables are the durable source of
+ * truth; this map only mirrors them for the preview and single-process paths,
+ * so it must not grow without limit as holds expire.
+ */
+export const SLOT_HOLD_MAX_ENTRIES = 2000;
+
 export interface CreateHoldInput {
   tenantId: string;
   contactId: string | null;
@@ -50,7 +57,7 @@ export interface HoldOutcome {
   ok: boolean;
   hold?: BookingHoldRecord;
   /** Machine-readable refusal so the route can pick a status code and copy. */
-  reason?: 'slot_taken' | 'hold_expired' | 'hold_not_found' | 'already_confirmed';
+  reason?: 'slot_taken' | 'hold_expired' | 'hold_not_found' | 'already_confirmed' | 'store_full';
 }
 
 /** Status as the world should see it, accounting for the clock. */
@@ -73,6 +80,20 @@ export function holdBlocksSlot(hold: BookingHoldRecord, now: Date): boolean {
 
 function overlaps(startA: number, endA: number, startB: number, endB: number): boolean {
   return startA < endB && startB < endA;
+}
+
+/**
+ * A claimed hold may only be trusted for the exact interval it was taken for.
+ * If the requested booking window differs in either boundary, the caller is
+ * trying to confirm a hold for one slot while booking another, so the overlap
+ * check must still consider the hold occupied.
+ */
+export function holdMatchesRequestedInterval(
+  hold: Pick<BookingHoldRecord, 'startIso' | 'endIso'>,
+  startIso: string,
+  endIso: string,
+): boolean {
+  return hold.startIso === startIso && hold.endIso === endIso;
 }
 
 /**
@@ -129,6 +150,36 @@ export class SlotHoldStore {
     return hold ? { ...hold } : undefined;
   }
 
+  /** Number of records currently retained (for bounding assertions). */
+  get size(): number {
+    return this.holds.size;
+  }
+
+  /**
+   * Drop records that no longer need to occupy memory: lapsed/released holds,
+   * and confirmed holds that a recorded booking already blocks. Active holds
+   * are never evicted, because evicting one would allow a double booking.
+   */
+  private prune(now: Date): void {
+    if (this.holds.size < SLOT_HOLD_MAX_ENTRIES) return;
+    const booked = new Set(
+      Array.from(this.bookings.values()).map((booking) => `${booking.startIso}|${booking.endIso}`),
+    );
+    for (const [id, hold] of this.holds) {
+      const status = effectiveStatus(hold, now);
+      // Lapsed and released holds never block anything: sweep all of them.
+      if (status === 'expired' || status === 'released') {
+        this.holds.delete(id);
+      } else if (
+        this.holds.size >= SLOT_HOLD_MAX_ENTRIES &&
+        status === 'confirmed' &&
+        booked.has(`${hold.startIso}|${hold.endIso}`)
+      ) {
+        this.holds.delete(id);
+      }
+    }
+  }
+
   /**
    * Take a hold if and only if the slot is still free.
    *
@@ -138,6 +189,10 @@ export class SlotHoldStore {
    */
   create(input: CreateHoldInput): HoldOutcome {
     const now = this.now();
+    this.prune(now);
+    if (this.holds.size >= SLOT_HOLD_MAX_ENTRIES) {
+      return { ok: false, reason: 'store_full' };
+    }
     const start = Date.parse(input.startIso);
     const end = Date.parse(input.endIso);
     if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) {

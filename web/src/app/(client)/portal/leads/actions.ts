@@ -4,11 +4,14 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { clientScope } from '@/lib/actions/scope';
+import { isReadOnlySession } from '@/lib/auth/guard';
 import {
   createContact,
   updateContact,
   DuplicateError,
 } from '@/lib/db/mutations';
+import { appendChatMessage } from '@/lib/db/chat';
+import { getContactTenantIdRecord } from '@/lib/db/trusted-records';
 import { dispatchWebhookEvent } from '@/lib/webhooks';
 import type { ActionState } from '@/lib/actions/types';
 
@@ -66,6 +69,9 @@ export async function createCallerAction(
   formData: FormData
 ): Promise<ActionState> {
   const { session, tenantId } = await clientScope();
+  if (isReadOnlySession(session)) {
+    return { ok: false, error: 'Read-only preview: sign in to create callers.' };
+  }
 
   const parsed = callerSchema.safeParse({
     fullName: formData.get('fullName'),
@@ -142,6 +148,9 @@ export async function updateCallerAction(
   formData: FormData
 ): Promise<ActionState> {
   const { session, tenantId } = await clientScope();
+  if (isReadOnlySession(session)) {
+    return { ok: false, error: 'Read-only preview: sign in to edit callers.' };
+  }
   const contactId = String(formData.get('contactId') ?? '');
   if (!contactId) return { ok: false, error: 'Missing caller.' };
 
@@ -198,6 +207,7 @@ export async function updateCallerAction(
  */
 export async function closeCallerAction(formData: FormData): Promise<void> {
   const { session, tenantId } = await clientScope();
+  if (isReadOnlySession(session)) return;
   const contactId = String(formData.get('contactId') ?? '');
   if (!contactId) return;
 
@@ -219,6 +229,9 @@ export async function moveCallerStageAction(
   nextStage: string,
 ): Promise<{ ok: boolean; error?: string }> {
   const { session, tenantId } = await clientScope();
+  if (isReadOnlySession(session)) {
+    return { ok: false, error: 'Read-only preview: sign in to move callers.' };
+  }
   if (!contactId || !stageEnum.safeParse(nextStage).success) {
     return { ok: false, error: 'Invalid stage.' };
   }
@@ -239,3 +252,29 @@ export async function moveCallerStageAction(
 }
 
 
+
+
+export async function sendCustomerChatMessage(
+  _previous: 'sent' | 'error' | null,
+  formData: FormData,
+): Promise<'sent' | 'error'> {
+  const { session, tenantId } = await clientScope();
+  const input = z.object({
+    contactId: z.string().uuid(),
+    message: z.string().trim().min(1).max(2000),
+  }).safeParse({ contactId: formData.get('contactId'), message: formData.get('message') });
+  if (!input.success || session.isLocalViewerFallback || session.mustChangePassword) return 'error';
+
+  const { contactId, message } = input.data;
+  try {
+    if (await getContactTenantIdRecord(contactId) !== tenantId) return 'error';
+    await appendChatMessage({
+      tenantId, contactId, content: message, channel: 'web_chat', direction: 'outbound', sender: 'owner',
+    });
+  } catch {
+    return 'error';
+  }
+  revalidatePath(`/portal/leads/${contactId}`);
+  revalidatePath(`/chat/${contactId}`);
+  return 'sent';
+}

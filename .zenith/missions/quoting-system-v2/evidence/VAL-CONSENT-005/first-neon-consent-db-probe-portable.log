@@ -1,0 +1,37 @@
+Fri Nov 27 18:40:39 UTC 2026
+Scratch-only copy of quote_consent_probe.sql with the UUID aggregate made portable
+BEGIN
+psql:/var/folders/kd/9gxp6yld08b_vf37sfgdvh3m0000gn/T/consent-probe-portable.dXqLmDVxU7:299: ERROR:  marketing_consent_revocations is append-only; suppressions cannot be mutated or deleted
+CONTEXT:  PL/pgSQL function public.guard_marketing_consent_revocations_immutable() line 3 at RAISE
+SQL statement "UPDATE ONLY "public"."marketing_consent_revocations" SET "grant_id" = NULL WHERE $1 OPERATOR(pg_catalog.=) "grant_id""
+SQL statement "WITH eligible AS (
+        SELECT g.id
+          FROM public.marketing_consent_grants g
+         WHERE GREATEST(g.granted_at, COALESCE(g.last_used_at, g.granted_at)) + INTERVAL '2 years' <= p_as_of
+           -- Never delete a grant that is still active (unrevoked) or referenced by active follow-ups.
+           AND EXISTS (
+               SELECT 1
+                 FROM public.marketing_consent_revocations r
+                WHERE r.tenant_id = g.tenant_id
+                  AND (
+                      r.grant_id = g.id
+                      OR (
+                          r.normalized_endpoint = g.normalized_endpoint
+                          AND (r.channel = g.channel OR r.channel = 'all')
+                          AND (r.purpose = g.purpose OR r.purpose = 'all')
+                          AND r.revoked_at >= g.granted_at
+                      )
+                  )
+           )
+           AND NOT EXISTS (
+               SELECT 1
+                 FROM public.followup_sequences f
+                WHERE f.consent_grant_id = g.id
+           )
+    )
+    DELETE FROM public.marketing_consent_grants g
+     USING eligible e
+     WHERE g.id = e.id"
+PL/pgSQL function public.purge_expired_consent_grants(timestamp with time zone) line 11 at SQL statement
+PL/pgSQL function inline_code_block line 277 at assignment
+exit=3

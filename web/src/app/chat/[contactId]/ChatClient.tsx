@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { CalendarCheck, MessageSquare, Phone, Send, ShieldCheck } from 'lucide-react';
 import { ThemeSwitcher } from '@/components/theme/ThemeSwitcher';
 import { BrandMark } from '@/components/ui/BrandMark';
@@ -11,15 +12,16 @@ import { Spinner } from '@/components/ui/SubmitButton';
 import { motion, useReducedMotion } from 'framer-motion';
 import { SPRING, bubbleIn, springFor } from '@/lib/motion/springs';
 
-interface InitialMessage { id: string; role: 'customer' | 'ai'; content: string; channel: string; createdAt: string }
-interface MaterialOption { tier: 'budget' | 'standard' | 'premium'; tierLabelDa: string; tierLabelEn: string; recommended?: boolean; brandsAndSpecsDa: string; brandsAndSpecsEn: string; relativePriceNoteDa: string; relativePriceNoteEn: string }
-interface EstimateView { minimum: number; maximum: number; midpoint: number; service: string; squareMeters: number | null; disclaimer: string; materialRecommendations?: MaterialOption[] }
+interface InitialMessage { id: string; role: 'customer' | 'ai' | 'owner'; content: string; channel: string; createdAt: string }
+interface EstimateView { minimum: number; maximum: number; service: string; disclaimer: string }
 interface UiMessage extends InitialMessage { estimate?: EstimateView; notice?: boolean }
 
-export function ChatClient({ contactId, contactName, tenantName, isDanish, initialMessages, autoReply }: {
+export function ChatClient({ contactId, contactName, tenantName, isDanish, initialMessages, autoReply, uploadToken }: {
+  uploadToken: string;
   contactId: string; contactName: string | null; tenantName: string; isDanish: boolean; initialMessages: InitialMessage[]; autoReply: boolean;
 }) {
   const reduceMotion = useReducedMotion();
+  const router = useRouter();
   const [messages, setMessages] = useState<UiMessage[]>(initialMessages);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
@@ -29,7 +31,21 @@ export function ChatClient({ contactId, contactName, tenantName, isDanish, initi
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const t = (da: string, en: string) => isDanish ? da : en;
   const hasHistory = initialMessages.length > 0;
-  const canSend = autoReply && !handedOver;
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') router.refresh();
+    }, 8000);
+    return () => window.clearInterval(timer);
+  }, [router]);
+
+  useEffect(() => {
+    setMessages((current) => {
+      const ids = new Set(current.map((message) => message.id));
+      const replies = initialMessages.filter((message) => message.role === 'owner' && !ids.has(message.id));
+      return replies.length ? [...current, ...replies].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)) : current;
+    });
+  }, [initialMessages]);
   const suggestions = isDanish
     ? ['Hvad er jeres åbningstider?', 'Kan I give et vejledende overslag?', 'Jeg vil gerne booke en tid.', 'Jeg vil gerne tale med en person.']
     : ['What are your opening hours?', 'Can you give a guide estimate?', 'I would like to book a time.', 'I would like to speak to a person.'];
@@ -50,7 +66,7 @@ export function ChatClient({ contactId, contactName, tenantName, isDanish, initi
 
   async function send(value: string) {
     const clean = value.trim();
-    if (!clean || sending || !canSend) return;
+    if (!clean || sending) return;
     setError('');
     setSending(true);
     setText('');
@@ -118,18 +134,39 @@ export function ChatClient({ contactId, contactName, tenantName, isDanish, initi
                 transition={{ ...springFor(reduceMotion, SPRING), delay: reduceMotion ? 0 : Math.min(index, 6) * 0.035 }}
               >
                 <Bubble role={message.role} channel={message.channel} notice={message.notice} isDanish={isDanish}>{message.content}</Bubble>
-                {message.estimate ? <EstimateCard estimate={message.estimate} isDanish={isDanish} /> : null}
+                {message.estimate ? (
+                  <>
+                    <EstimateCard estimate={message.estimate} />
+                    {index === messages.length - 1 && !handedOver && (
+                      <div className="flex flex-wrap gap-2">
+                        {[
+                          t('Det passer. Jeg vil gerne bede om en besigtigelse.', 'That fits. I’d like to request a site visit.'),
+                          t('Kan vi tilpasse omfanget?', 'Can we adjust the scope?'),
+                          t('Jeg er usikker og vil gerne tale med en person.', 'I’m unsure and would like to speak to someone.'),
+                        ].map((option) => <button key={option} type="button" disabled={sending} className="quick-action" onClick={() => void send(option)}>{option}</button>)}
+                      </div>
+                    )}
+                  </>
+                ) : null}
               </motion.div>
             ))}
             {sending ? <div className="flex items-center gap-2 px-1 text-[12px] text-[var(--muted)]"><Spinner className="h-3.5 w-3.5" />{t('Tænker…', 'Thinking…')}</div> : null}
             {error ? <p className="notice notice-danger" role="alert">{error}</p> : null}
           </div>
           <div className="border-t border-[var(--line)] p-3 sm:p-4">
-            {canSend ? <div className="mb-3 flex flex-wrap gap-1.5">{suggestions.map((suggestion) => <button key={suggestion} type="button" disabled={sending} onClick={() => void send(suggestion)} className="quick-action">{suggestion}</button>)}</div> : null}
+            {!handedOver ? <div className="mb-3 flex flex-wrap gap-1.5">{suggestions.map((suggestion) => <button key={suggestion} type="button" disabled={sending} onClick={() => void send(suggestion)} className="quick-action">{suggestion}</button>)}</div> : null}
+            {!handedOver && <Link href={`/media/upload?token=${encodeURIComponent(uploadToken)}`} className={buttonClass('secondary', 'sm', 'mb-2 min-h-11')} onClick={() => {
+              const note = [...messages].reverse().find((message) => message.role === 'customer' && message.channel === 'web_chat')?.content;
+              if (note) {
+                try { sessionStorage.setItem(`estimate-context:${uploadToken}`, note); } catch {}
+              }
+            }}>
+              {t('Tilføj private billeder eller video', 'Add private photos or video')}
+            </Link>}
             <div className="flex items-end gap-2">
               <label htmlFor="chat-message" className="sr-only">{t('Skriv en besked', 'Write a message')}</label>
-              <textarea ref={inputRef} id="chat-message" value={text} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void send(text); } }} rows={1} maxLength={700} disabled={!canSend} placeholder={canSend ? t('Skriv en kort besked…', 'Write a short message…') : t('Kontoret har overtaget samtalen', 'The office has taken over')} className="input max-h-32 min-h-11 flex-1 resize-none py-3" />
-              <button type="button" onClick={() => void send(text)} disabled={!text.trim() || sending || !canSend} aria-label={t('Send besked', 'Send message')} className={buttonClass('primary', 'md', 'icon-button h-11 w-11 shrink-0')}><Send size={17} /></button>
+              <textarea ref={inputRef} id="chat-message" value={text} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void send(text); } }} rows={1} maxLength={700} placeholder={t('Skriv en kort besked…', 'Write a short message…')} className="input max-h-32 min-h-11 flex-1 resize-none py-3" />
+              <button type="button" onClick={() => void send(text)} disabled={!text.trim() || sending} aria-label={t('Send besked', 'Send message')} className={buttonClass('primary', 'md', 'icon-button h-11 w-11 shrink-0')}><Send size={17} /></button>
             </div>
             <p className="mt-2.5 flex items-center justify-center gap-1.5 text-center text-[11px] leading-5 text-[var(--muted)]"><ShieldCheck size={12} className="shrink-0" aria-hidden />{t('AI-svar kan tage fejl. En skriftlig aftale gælder.', 'AI answers can be wrong. A written agreement governs.')}</p>
           </div>
@@ -139,13 +176,19 @@ export function ChatClient({ contactId, contactName, tenantName, isDanish, initi
   );
 }
 
-function Bubble({ role, channel, notice, isDanish, children }: { role: 'customer' | 'ai'; channel: string; notice?: boolean; isDanish: boolean; children: React.ReactNode }) {
+function Bubble({ role, channel, notice, isDanish, children }: { role: 'customer' | 'ai' | 'owner'; channel: string; notice?: boolean; isDanish: boolean; children: React.ReactNode }) {
   const isCustomer = role === 'customer';
   const fromCall = channel === 'voice_inbound' || channel === 'voice_instant_webrtc';
-  return <div className={`flex ${isCustomer ? 'justify-end' : 'justify-start'}`}><div className={`chat-bubble ${isCustomer ? 'chat-bubble-customer' : notice ? 'chat-bubble-notice' : 'chat-bubble-ai'}`}>{fromCall ? <span className="mb-1 flex items-center gap-1 text-[11px] text-[var(--muted)]"><Phone size={10} aria-hidden />{isDanish ? 'Telefon' : 'Phone'}</span> : null}<p className="whitespace-pre-wrap">{children}</p></div></div>;
+  return <div className={`flex ${isCustomer ? 'justify-end' : 'justify-start'}`}><div className={`chat-bubble ${isCustomer ? 'chat-bubble-customer' : notice ? 'chat-bubble-notice' : 'chat-bubble-ai'}`}>{fromCall ? <span className="mb-1 flex items-center gap-1 text-[11px] text-[var(--muted)]"><Phone size={10} aria-hidden />{isDanish ? 'Telefon' : 'Phone'}</span> : null}{role === 'owner' && <span className="mb-1 block text-xs text-[var(--muted)]">{isDanish ? 'Kontoret' : 'Office'}</span>}<p className="whitespace-pre-wrap">{children}</p></div></div>;
 }
 
-function EstimateCard({ estimate, isDanish }: { estimate: EstimateView; isDanish: boolean }) {
+function EstimateCard({ estimate }: { estimate: EstimateView }) {
   const format = (value: number) => `${Math.round(value).toLocaleString('da-DK')} DKK`;
-  return <div className="ml-1 max-w-[90%] space-y-3 rounded-xl border border-[var(--accent-line)] bg-[var(--accent-soft)] p-4"><div><div className="flex items-center gap-2 text-[12px] font-medium text-[var(--accent-primary)]"><CalendarCheck size={14} aria-hidden />{estimate.service}</div><p className="mt-2 text-[18px] font-semibold tabular-nums tracking-[-0.03em]">{format(estimate.minimum)} – {format(estimate.maximum)}</p></div>{estimate.materialRecommendations && estimate.materialRecommendations.length > 0 ? <div className="space-y-1.5 border-t border-[var(--line)] pt-2.5"><p className="text-[11px] font-semibold text-[var(--text)]">{isDanish ? 'Anbefalede materialepakker:' : 'Recommended material options:'}</p>{estimate.materialRecommendations.map((mat) => <div key={mat.tier} className="rounded-lg border border-[var(--line)] bg-[var(--bg)] p-2.5 text-[12px] leading-5"><p className="font-semibold text-[var(--text)]">{isDanish ? mat.tierLabelDa : mat.tierLabelEn} <span className="font-normal text-[var(--muted)]">· {isDanish ? mat.relativePriceNoteDa : mat.relativePriceNoteEn}</span></p><p className="mt-0.5 text-[var(--text-secondary)]">{isDanish ? mat.brandsAndSpecsDa : mat.brandsAndSpecsEn}</p></div>)}</div> : null}<p className="text-[12px] leading-5 text-[var(--text-secondary)]">{estimate.disclaimer}</p></div>;
+  return (
+    <div className="ml-1 max-w-[90%] space-y-2 rounded-xl border border-[var(--accent-line)] bg-[var(--accent-soft)] p-4">
+      <p className="flex items-center gap-2 text-sm font-medium"><CalendarCheck size={14} aria-hidden />{estimate.service}</p>
+      <p className="text-lg font-semibold tabular-nums">{format(estimate.minimum)} – {format(estimate.maximum)}</p>
+      <p className="text-sm leading-relaxed">{estimate.disclaimer}</p>
+    </div>
+  );
 }

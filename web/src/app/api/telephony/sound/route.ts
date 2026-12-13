@@ -1,6 +1,6 @@
 import { getAgencyWorkspace, getWorkspaceById, getWorkspaceBySlug } from '@/lib/data';
 import { jsonError, readJson, readNumber, readString } from '@/lib/api-utils';
-import { apiSession } from '@/lib/auth/guard';
+import { apiRequireAgencyMutation, apiSession } from '@/lib/auth/guard';
 import {
   DEFAULT_SOUND_PROFILE,
   getTenantSoundProfileDb,
@@ -71,10 +71,9 @@ export async function GET(request: Request): Promise<Response> {
 }
 
 export async function PUT(request: Request): Promise<Response> {
-  const session = await apiSession();
-  if (!session) return jsonError('Unauthorized', 401);
-  if (!session.isAgency) {
-    return jsonError('Forbidden: only agency staff may modify acoustic voice profiles', 403);
+  const session = await apiRequireAgencyMutation();
+  if (!session) {
+    return jsonError('Unauthorized: authenticated agency staff required to modify acoustic voice profiles', 401);
   }
 
   const body = await readJson(request);

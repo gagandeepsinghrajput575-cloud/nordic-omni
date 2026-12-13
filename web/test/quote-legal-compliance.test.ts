@@ -203,9 +203,9 @@ test('VAL-QUOTE-002: single 25% VAT calculation and stripping of internal COGS/m
   assert.match(quoteAssistantCode, /stripInternalLedgerKeys/);
   assert.doesNotMatch(quoteAssistantCode, /rawMinDkk:/);
 
-  const chatRouteCode = read('src/app/api/chat/[contactId]/route.ts');
-  assert.match(chatRouteCode, /sanitizePublicEstimatePayload/);
-  assert.match(chatRouteCode, /ensureChatComplianceReply/);
+  const textTurnCode = read('src/lib/ai/receptionist-text-turn.ts');
+  assert.match(textTurnCode, /sanitizePublicEstimatePayload/);
+  assert.match(textTurnCode, /ensureChatComplianceReply/);
 });
 
 test('VAL-QUOTE-003: +15% overrun alert evaluates strictly above 1.15x on reviewed estimate with idempotency', () => {

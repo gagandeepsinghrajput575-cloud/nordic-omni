@@ -3,6 +3,7 @@ import {
   listRecentContactMediaInspectionsRecord,
   recordBallparkQuoteEstimate,
 } from '@/lib/db/trusted-records';
+import { resolveTrustedVisualScopeValue } from '@/lib/identity/customer-linking';
 import { calculateEstimate, type CatalogItem } from '@/lib/estimation';
 import { scheduleFollowupSequenceAdmin } from '@/lib/followup/sequences';
 import {
@@ -123,7 +124,7 @@ export async function generateBallparkQuote(
 
   const unitEconomics = await tryCalculateTenantUnitEconomics(tenantId, {
     catalogItemId,
-    scopeValue: squareMeters ?? latestInspection?.estimated_scope_value ?? null,
+    scopeValue: squareMeters ?? resolveTrustedVisualScopeValue(latestInspection) ?? null,
     roundtripKm,
     isEmergency: Boolean(isEmergency || latestInspection?.active_emergency_detected),
     activeRiskKeys,

@@ -24,6 +24,11 @@ export async function POST(request: Request): Promise<Response> {
 
   const workspace = await getWorkspaceBySlug(slug);
   if (!workspace) return jsonError('Unknown workspace', 404);
+  // This unauthenticated save path belongs to the public showcase only. It must
+  // never write into a live client workspace's CRM.
+  if (workspace.kind !== 'demo') {
+    return jsonError('Call saving is only available in the demo workspace.', 403);
+  }
 
   const callerName = readString(body, 'callerName').trim().slice(0, 120) || undefined;
   const callerPhone = readString(body, 'callerPhone').trim().slice(0, 40) || undefined;

@@ -1,0 +1,15 @@
+2026-11-27T21:57:45Z
+{"status":"ok","checks":{"database":true,"livekit":true,"agent":true},"agent":"nordic-omni","at":"2026-11-27T21:57:45.558Z"}
+GET /api/health -> HTTP 200
+{"error":"Unauthorized: valid agency session or CRON_SECRET required"}
+POST /api/privacy/retention -> HTTP 401
+{"error":"Unauthorized"}
+POST /api/review/token -> HTTP 401
+{"error":"Unauthorized"}
+POST /api/quotes/offers -> HTTP 401
+{"error":"Invalid or expired review link"}
+GET /api/review/invalid-token -> HTTP 403
+{"error":"Invalid or expired formal offer link"}
+GET /api/quotes/offers/invalid-token -> HTTP 403
+{"error":"Unauthorized: authenticated session or signed opt-out token required"}
+POST /api/consent/opt-out -> HTTP 401

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { apiSession } from '@/lib/auth/guard';
+import { apiMutationSession, apiSession, authorizeAuthenticatedMutation } from '@/lib/auth/guard';
 import { jsonError, readJson } from '@/lib/api-utils';
 import {
   getContractorQuote,
@@ -13,6 +13,7 @@ import {
   createOrGetOverrunAlertRecord,
   OfferTransitionError,
   publishContractorQuoteRecord,
+  updateContractorQuoteDraftRecord,
 } from '@/lib/db/trusted-records';
 import {
   evaluateEstimateOverrunAlert,
@@ -29,7 +30,9 @@ const CreateQuoteSchema = z
     action: z.literal('create').default('create'),
     tenantId: z.string().uuid(),
     contactId: z.string().uuid(),
+    projectId: z.string().uuid().nullable().optional(),
     sourceEstimateId: z.string().uuid().nullable().optional(),
+    idempotencyKey: z.string().trim().min(1).max(200).nullable().optional(),
     quoteKind: z.enum(['reviewed_estimate', 'formal_offer']),
     tradeCategory: z.enum(['construction', 'technical_installation']).default('construction'),
     title: z.string().min(2).max(200),
@@ -41,6 +44,26 @@ const CreateQuoteSchema = z
     personalizedPricingDisclosed: z.boolean().optional(),
     baseExVatDkk: z.number().nonnegative(),
     vatRate: z.number().min(0).max(0.5).default(0.25),
+    totalIncVatDkk: z.number().nonnegative().optional(),
+    lineItems: z.array(z.record(z.string(), z.unknown())).optional(),
+    expiresAt: z.string().datetime({ offset: true }).nullable().optional(),
+  })
+  .strict();
+
+const UpdateQuoteSchema = z
+  .object({
+    action: z.literal('update'),
+    tenantId: z.string().uuid(),
+    quoteId: z.string().uuid(),
+    title: z.string().min(2).max(200).optional(),
+    scopeSummary: z.string().min(2).max(4000).optional(),
+    contractorName: z.string().max(200).optional(),
+    cvrNumber: z.string().max(32).optional(),
+    contractorContact: z.string().max(300).optional(),
+    paymentTerms: z.string().max(400).optional(),
+    personalizedPricingDisclosed: z.boolean().optional(),
+    baseExVatDkk: z.number().nonnegative().optional(),
+    vatRate: z.number().min(0).max(0.5).optional(),
     totalIncVatDkk: z.number().nonnegative().optional(),
     lineItems: z.array(z.record(z.string(), z.unknown())).optional(),
     expiresAt: z.string().datetime({ offset: true }).nullable().optional(),
@@ -82,6 +105,7 @@ const CompleteQuoteSchema = z
 
 const OffersPostSchema = z.discriminatedUnion('action', [
   CreateQuoteSchema,
+  UpdateQuoteSchema,
   PublishQuoteSchema,
   OverrunAlertSchema,
   CompleteQuoteSchema,
@@ -118,8 +142,10 @@ export async function GET(request: Request): Promise<Response> {
 }
 
 export async function POST(request: Request): Promise<Response> {
-  const session = await apiSession();
-  if (!session) return jsonError('Unauthorized', 401);
+  const session = await apiMutationSession();
+  if (!session) {
+    return jsonError('Unauthorized: authenticated owner or agency session required', 401);
+  }
 
   const raw = await readJson(request);
   const normalized = typeof raw.action === 'string' ? raw : { ...raw, action: 'create' };
@@ -129,8 +155,9 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const body = parsed.data;
-  if (!session.isAgency && !session.tenantIds.includes(body.tenantId)) {
-    return jsonError('Forbidden: workspace mismatch', 403);
+  const auth = authorizeAuthenticatedMutation(session, body.tenantId);
+  if (!auth.ok) {
+    return jsonError(auth.error, auth.status);
   }
 
   try {
@@ -138,7 +165,9 @@ export async function POST(request: Request): Promise<Response> {
       const quote = await createContractorQuoteRecord({
         tenantId: body.tenantId,
         contactId: body.contactId,
+        projectId: body.projectId ?? null,
         sourceEstimateId: body.sourceEstimateId ?? null,
+        idempotencyKey: body.idempotencyKey ?? null,
         quoteKind: body.quoteKind,
         tradeCategory: body.tradeCategory,
         title: body.title,
@@ -155,7 +184,32 @@ export async function POST(request: Request): Promise<Response> {
         reviewedByUserId: session.userId,
         expiresAt: body.expiresAt ?? null,
       });
-      return NextResponse.json({ ok: true, quote }, { status: 201 });
+      const idempotentReplay = Boolean(quote.idempotentReplay);
+      return NextResponse.json(
+        { ok: true, quote, idempotentReplay },
+        { status: idempotentReplay ? 200 : 201 },
+      );
+    }
+
+    if (body.action === 'update') {
+      const updated = await updateContractorQuoteDraftRecord({
+        tenantId: body.tenantId,
+        quoteId: body.quoteId,
+        reviewedByUserId: session.userId,
+        title: body.title,
+        scopeSummary: body.scopeSummary,
+        contractorName: body.contractorName,
+        cvrNumber: body.cvrNumber,
+        contractorContact: body.contractorContact,
+        paymentTerms: body.paymentTerms,
+        personalizedPricingDisclosed: body.personalizedPricingDisclosed,
+        baseExVatDkk: body.baseExVatDkk,
+        vatRate: body.vatRate,
+        totalIncVatDkk: body.totalIncVatDkk,
+        lineItems: body.lineItems,
+        expiresAt: body.expiresAt,
+      });
+      return NextResponse.json({ ok: true, quote: updated });
     }
 
     if (body.action === 'publish') {

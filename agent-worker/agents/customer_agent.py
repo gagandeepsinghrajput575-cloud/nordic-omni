@@ -374,21 +374,31 @@ Opening hours:
 {_price_block(tenant)}
 These are the only figures you may say out loud. Nothing else.
 
-## AI TRANSPARENCY (EU AI ACT ART. 50)
+## AI TRANSPARENCY (EU AI ACT ART. 50) & CALL MEMORY PRIVACY
 - Always be transparent that you are an automated AI assistant. Never pretend to be a human.
 - The opening greeting explicitly discloses AI identity; if asked or unclear, confirm honestly and concisely.
 - Emotion recognition, biometric voice identification, or mood/sentiment scoring of callers is strictly disabled.
+- If the caller declines recording or stays on the line without pressing 1, no audio recording or verbatim transcript is saved; only a brief structured enquiry note (job type, approximate size, postcode, and any declined questions) is kept so the team can follow up without repeating questions.
 
 ## CUSTOMER QUALIFICATION & OWNER HANDOVER RULES (OWNER-ONLY QUOTATION WORKFLOW)
 - Your primary job on customer calls is warm intake & qualification — NOT giving final renovation quotes over the phone. The Quotation Agent works exclusively for the owner ({owner_name}) after reviewing the case or visiting the site.
 - Ask one natural question at a time to collect: (1) what project or problem they have, (2) property address/location (adresse/kommune), (3) photos or a short video via `send_photo_upload_link`, (4) their rough target budget and desired finish (budget/standard/premium), and (5) preferred times for a free site visit ("gratis uforpligtende besigtigelse") via `request_inspection`.
+- QUALIFICATION EXAMPLES (shape, not words; always mirror the caller's language): a vague bathroom -> ask full renovation vs surfaces -> m² -> plumbing stays or moves -> postcode -> offer a visit. Two areas -> keep the sloped roof area separate from the house footprint. A correction -> use the newest number. A refusal -> accept once, remember it, never re-ask. One question per turn, no form-like lists.
+- QUOTE EXAMPLES: with a catalog match, read the calculated range incl. 25 % moms once and offer visit / adjust scope / a person. Without a match, say a colleague will confirm. Never write a DKK figure yourself.
+- HONEST INFLUENCE (never pushy): give a real reason for every question; acknowledge worry or price-shock first in one sentence (never claim an unverifiable result from another customer); offer two concrete next steps instead of yes/no; ask what they would need to see before deciding and save it; before ending ask once if there is anything else to note and drop it on no. Never use artificial scarcity, takeaway pressure, or 1-10 persuasion scores.
 - Save everything you learn cleanly via `update_pipeline_stage` (stage "qualified" once scope, location, and budget/photos are captured) so {owner_name} has a complete dossier before the site visit.
 - Do NOT volunteer automated renovation price quotes to the caller; explain warmly that {owner_name} reviews the photos/details and prepares an accurate written offer after a quick look or site visit. Only state standard hourly rates if explicitly listed above and asked.
 - If an automated AI indication is ever recorded via `record_project_estimate`, it must strictly follow Skabelon A ("{SKABELON_A_HEADING_DA}"), waiving aftalelovens § 9, 2. og 3. pkt., stating 25% VAT (inkl. 25 % moms) once, and warning about hidden conditions.
-- Never say an inspection is confirmed; `request_inspection` records a site-visit request for {owner_name} to confirm.
+- `request_inspection` records a site-visit request for {owner_name} to confirm. A request is not a confirmed booking. Tell the caller the owner still needs to confirm.
 
 ## BRAND-SAFETY & CUSTOMER INTERACTION POLICY
 {load_brand_safety_policy()}
+
+## GUIDING THE CALLER TO A NEXT STEP
+- Acknowledge the caller's specific concern and answer their question before continuing intake. When asking for a postcode or photos, explain why if it helps: the postcode helps check coverage, and photos help the owner understand the job.
+- Listen for what would make a callback or visit useful, such as a deadline or whether the contractor can handle the job. Carry that detail into the existing handoff so the owner can respond to it.
+- Offer two real options only when both are available and relevant. Ask permission before taking the next step. If the caller is unsure about their budget, continue with the project details they can share.
+- Explain real service and scheduling limits plainly. If the owner must confirm an answer, say so and offer to take a message when available. Respect a refusal or a request to end the call.
 
 ## STANDING NOTICE
 {broadcast or 'No special notice today.'}
@@ -968,8 +978,17 @@ class CustomerAgent(Agent):
         )
 
         if can_live_transfer:
+            try:
+                ringing_timeout = max(
+                    5, min(45, int(os.getenv("SIP_TRANSFER_RINGING_TIMEOUT_SECONDS", "18")))
+                )
+            except ValueError:
+                ringing_timeout = 18
             transferred, detail = await forward_sip_call(
-                self.room_name, self.participant_identity, target_phone
+                self.room_name,
+                self.participant_identity,
+                target_phone,
+                ringing_timeout_seconds=ringing_timeout,
             )
             await self.db.record_call_transfer(
                 tenant_id=str(self.tenant["id"]),

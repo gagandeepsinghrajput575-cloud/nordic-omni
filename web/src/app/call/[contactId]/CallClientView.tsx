@@ -336,8 +336,13 @@ export function CallClientView({ contact, tenant, compact = false }: CallClientV
   const cleanupCall = useCallback(() => {
     runRef.current += 1;
     intentionalDisconnectRef.current = true;
-    reachedAgentRef.current = false;
+    // A cancelled attempt that never reached the agent must be abandoned, or its
+    // call_logs row stays 'ringing' forever. Reaching the agent makes it real.
+    const attemptId = attemptIdRef.current;
+    const reachedAgent = reachedAgentRef.current;
     attemptIdRef.current = null;
+    reachedAgentRef.current = false;
+    if (attemptId && !reachedAgent) abandonCallAttempt(attemptId);
     cancelAgentWaitRef.current?.();
     cancelAgentWaitRef.current = null;
     if (agentTimeoutRef.current) clearTimeout(agentTimeoutRef.current);

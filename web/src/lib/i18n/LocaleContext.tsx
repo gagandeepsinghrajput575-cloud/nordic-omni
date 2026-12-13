@@ -2,6 +2,7 @@
 
 import {
   createContext,
+  startTransition,
   useCallback,
   useContext,
   useEffect,
@@ -58,8 +59,11 @@ export function LocaleProvider({
       if (normalized === locale) return;
       setLocaleState(normalized);
       persistLocale(normalized);
-      // Re-render Server Components with the updated omni_locale cookie.
-      router.refresh();
+      // Refresh Server Components in a non-blocking transition so rapid EN <-> DA
+      // switches stay responsive and preserve active Suspense trees and unsent drafts.
+      startTransition(() => {
+        router.refresh();
+      });
     },
     [locale, router],
   );
@@ -92,4 +96,13 @@ export function useLocale(): LocaleContextValue {
     };
   }
   return ctx;
+}
+
+/**
+ * Returns live client locale (`locale === 'da'`) when inside `LocaleProvider`,
+ * falling back to the server-provided `fallbackIsDanish` prop otherwise.
+ */
+export function useEffectiveDanish(fallbackIsDanish: boolean): boolean {
+  const ctx = useContext(LocaleContext);
+  return ctx ? ctx.locale === 'da' : fallbackIsDanish;
 }

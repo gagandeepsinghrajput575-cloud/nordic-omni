@@ -1,10 +1,14 @@
 import 'server-only';
 
-import { RoomServiceClient, SipClient } from 'livekit-server-sdk';
+import { AccessToken, RoomServiceClient, SipClient } from 'livekit-server-sdk';
 import { RoomAgentDispatch, RoomConfiguration } from '@livekit/protocol';
 import { env } from '@/lib/env';
 import { LIVEKIT_AGENT_NAME } from '@/lib/livekit/policy';
 import { normalizeE164 } from '@/lib/db/telephony';
+import {
+  interpretSipTransferStatus,
+  type SipTransferResponseLike,
+} from '@/lib/livekit/sip-transfer-status';
 
 /**
  * LiveKit SIP & Room control plane helper.
@@ -38,6 +42,50 @@ export interface SipTransferResult {
   participantIdentity: string | null;
   targetPhone: string;
   detail: string;
+}
+
+/**
+ * Issue the TransferSIPParticipant Twirp call ourselves.
+ *
+ * `SipClient.transferSipParticipant` resolves to `void` and throws away the
+ * response body, which carries the real `SIPTransferStatus`. Calling the same
+ * endpoint with the same room-admin + SIP-call grant gives us that status so a
+ * failed transfer is never recorded as confirmed.
+ */
+async function requestSipTransfer(
+  host: string,
+  roomName: string,
+  participantIdentity: string,
+  targetPhone: string,
+): Promise<SipTransferResponseLike | null> {
+  const token = new AccessToken(env.LIVEKIT_API_KEY, env.LIVEKIT_API_SECRET, { ttl: '2m' });
+  token.addGrant({ roomAdmin: true, room: roomName });
+  token.addSIPGrant({ call: true });
+  const jwt = await token.toJwt();
+
+  const response = await fetch(new URL('/twirp/livekit.SIP/TransferSIPParticipant', host), {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json;charset=UTF-8',
+      Authorization: `Bearer ${jwt}`,
+    },
+    body: JSON.stringify({
+      participantIdentity,
+      roomName,
+      transferTo: `tel:${targetPhone}`,
+      playDialtone: true,
+    }),
+    signal: AbortSignal.timeout(20_000),
+  });
+
+  if (!response.ok) {
+    const text = await response.text().catch(() => '');
+    throw new Error(
+      `LiveKit SIP transfer RPC failed (${response.status})${text ? `: ${text.slice(0, 200)}` : ''}`,
+    );
+  }
+
+  return (await response.json().catch(() => null)) as SipTransferResponseLike | null;
 }
 
 /**
@@ -96,17 +144,28 @@ export async function transferLiveSipCall(args: {
       identity = sipParticipant.identity;
     }
 
-    const sipClient = new SipClient(host, env.LIVEKIT_API_KEY, env.LIVEKIT_API_SECRET);
-    await sipClient.transferSipParticipant(args.roomName, identity, `tel:${normalized}`, {
-      playDialtone: true,
-    });
+    const transferResponse = await requestSipTransfer(host, args.roomName, identity, normalized);
+    const interpreted = interpretSipTransferStatus(transferResponse);
+
+    if (interpreted.outcome !== 'successful') {
+      // Never report a transfer as confirmed unless the SIP server said so. A
+      // failed/unconfirmed transfer is recorded as failed so the owner still
+      // gets the callback; an explicit SIP failure is not a callback fallback.
+      return {
+        ok: false,
+        status: 'failed',
+        participantIdentity: identity,
+        targetPhone: normalized,
+        detail: `${interpreted.detail} The owner must be called back.`,
+      };
+    }
 
     return {
       ok: true,
       status: 'confirmed',
       participantIdentity: identity,
       targetPhone: normalized,
-      detail: `SIP transfer confirmed by LiveKit to ${normalized}.`,
+      detail: `${interpreted.detail} Transfer target ${normalized}.`,
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : 'SIP transfer failed';

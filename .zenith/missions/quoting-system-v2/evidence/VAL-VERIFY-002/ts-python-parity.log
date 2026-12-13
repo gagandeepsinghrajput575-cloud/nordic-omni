@@ -1,0 +1,25 @@
+2026-11-27T21:53:30Z
+✔ Migration 0027 adds enterprise ledger tables cleanly with RLS (1.189125ms)
+✔ Unit-economics engine computes deterministic DKK, margin, hours, calendar days, and Kimi risk adders (10.29425ms)
+✔ Legacy calculateEstimate supports per_hour, callout, and vatIncluded flags without breaking (1.287916ms)
+✔ Danish supplier CSV, payroll CSV & price-delta detector parse deterministically without LLM math (1.448833ms)
+✔ VAL-COST-002: Wholesaler gross list prices and unknown bases never auto-promote as net costs (0.513833ms)
+✔ VAL-COST-001: OK25 compounded employer burden (40.76-41.48% / 50.0-50.7%) and 1,568h service vs project utilization (0.20625ms)
+✔ VAL-COST-003: Waste factors (1.10 standard vs 1.15 tile), overrides, and strict gross margin formula (0.314166ms)
+✔ VAL-COST-004: Property-age & work-scope contingency precedence across boundaries and model-floor guards (0.118625ms)
+✔ VAL-COST-005: Copenhagen vs Frederiksberg vs unsupported municipality access allowances (0.136834ms)
+✔ VAL-COST-006 & VAL-MEDIA-006: All 9 hidden defects, independent lead/PCB/PAH detection, stair & >1t gates (2.205791ms)
+✔ VAL-COST-007: Structured 3-section ledger keeps recommended reserves outside binding total unless adopted (0.630917ms)
+✔ VAL-VERIFY-002: Machine-verified zero-difference TypeScript/Python parity on shared fixture corpus (32.662416ms)
+✔ Video upload magic-byte detector validates MP4, MOV, WebM and blocks spoofing (0.146292ms)
+✔ Kimi K3.1 Pro prompt & multimodal video parts never delegate krone pricing (0.13575ms)
+✔ Live PostgreSQL Dansk Byg ledger computes realistic 2025-2026 Storkøbenhavn quotes across all 8 services (34.800667ms)
+ℹ tests 15
+ℹ suites 0
+ℹ pass 15
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 20450.319958
+EXIT=0

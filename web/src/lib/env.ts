@@ -61,6 +61,10 @@ const EnvSchema = z.object({
   VISION_AI_BASE_URL: z.string().url().optional(),
   VISION_AI_SECRET: z.string().min(16).optional(),
   VISION_AI_ALLOW_PRIVATE: z.enum(['true', 'false']).optional(),
+
+  // --- Danish Address API (Klimadatastyrelsen Adressevælger) -------------------
+  ADRESSEVAELGER_BASE_URL: z.string().url().optional(),
+  ADRESSEVAELGER_TOKEN: z.string().min(1).optional(),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

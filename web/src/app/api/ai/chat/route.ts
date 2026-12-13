@@ -1,4 +1,4 @@
-import { getHours, getKnowledge, getPortalWorkspace, getWorkspaceBySlug } from "@/lib/data";
+import { getHours, getKnowledge, getWorkspaceBySlug } from "@/lib/data";
 import { describeProviderError, streamReceptionistReply, type ReceptionistEvent } from "@/lib/ai/service";
 import { extractShowcaseLeadFromTurns } from "@/lib/ai/showcase-lead-extractor";
 import { isLanguage, isRecord, jsonError, readJson, readString } from "@/lib/api-utils";
@@ -38,7 +38,12 @@ export async function POST(request: Request): Promise<Response> {
   if (!chatLimiter.allow(`${clientIp}:${slug || "default"}`)) {
     return jsonError("Too many messages. Please wait a few minutes and try again.", 429);
   }
-  const workspace = slug ? await getWorkspaceBySlug(slug) : await getPortalWorkspace();
+  // Never fall back to "the first tenant": a public endpoint without a slug
+  // would leak one arbitrary client's facts to any caller.
+  if (!slug) {
+    return jsonError("workspaceSlug is required", 400);
+  }
+  const workspace = await getWorkspaceBySlug(slug);
   if (!workspace) {
     return jsonError("Unknown workspace for this showcase", 404);
   }

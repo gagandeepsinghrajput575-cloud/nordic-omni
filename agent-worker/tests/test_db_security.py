@@ -173,8 +173,13 @@ class DatabaseSecurityTests(unittest.IsolatedAsyncioTestCase):
                 requested_time_text="tirsdag", address="", notes="",
             )
         query, _ = self.pool.calls[0]
-        self.assertIn("WHERE id = $2 AND tenant_id = $1", query)
-        self.assertEqual(len(self.pool.calls), 1)
+        self.assertIn("WHERE tenant_id = $1 AND contact_id = $2", query)
+        # The tenant check moved into the INSERT itself: it only writes when the
+        # contact (and optional call log) belong to the worker tenant.
+        insert_query, _ = self.pool.calls[1]
+        self.assertIn("WHERE EXISTS", insert_query)
+        self.assertIn("tenant_id = $1", insert_query)
+        self.assertEqual(len(self.pool.calls), 2)
 
 
 if __name__ == "__main__":

@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
-import { SPRING, springFor } from '@/lib/motion/springs';
 import { GlidingTabSwitcher } from './GlidingTabSwitcher';
 import { tokenize } from './code-highlight';
 import {
@@ -123,7 +122,7 @@ export function DeveloperApiConsole({ className }: DeveloperApiConsoleProps) {
               // it is felt rather than watched.
               animate={copied && !reduceMotion ? { scale: [1, 1.2, 1] } : { scale: 1 }}
               transition={
-                reduceMotion ? { duration: 0 } : { ...springFor(reduceMotion, SPRING), duration: 0.2 }
+                reduceMotion ? { duration: 0 } : { type: 'tween', duration: 0.2 }
               }
               style={{ display: 'inline-flex' }}
               aria-hidden="true"

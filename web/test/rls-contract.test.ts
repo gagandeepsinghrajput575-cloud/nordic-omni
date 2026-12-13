@@ -34,15 +34,31 @@ test('owner-pool imports are limited to explicit infrastructure/trusted-write bo
   // external caller presents a credential, not a session, so the key lookup and
   // the tenant-existence check must run on the owner connection. Both files are
   // listed deliberately and are covered by their own assertions below.
+  //
+  // The prospect message-test route and its tester-lead store are also
+  // pre-identity: the only caller is a demo prospect holding a signed prospect
+  // session token, every query is filtered by that verified session_id, and the
+  // demo tables hold synthetic practice data rather than tenant customer records.
+  //
+  // Added 2026-12-13 and reviewed:
+  // - app/api/privacy/retention/messages-purge.ts: the 90-day retention redaction
+  //   is a system job with no session; it skips contacts under legal hold.
+  // - lib/calendar/feed.ts: the webcal ICS feed reads only AFTER the signed,
+  //   tenant-scoped feed token is verified, and is hard-scoped to that tenant
+  //   (the calendar client has no cookie; same pattern as the booking invite).
   assert.deepEqual(files.sort(), [
     'app/api/auth/login/route.ts',
     'app/api/health/route.ts',
     'app/api/livekit/abandon/route.ts',
     'app/api/livekit/token/route.ts',
+    'app/api/privacy/retention/messages-purge.ts',
+    'app/api/showcases/receptionist-message/route.ts',
     'app/api/v1/agency/webhook/route.ts',
     'lib/auth/session.ts',
+    'lib/calendar/feed.ts',
     'lib/db/client.ts',
     'lib/db/trusted-records.ts',
+    'lib/showcase/tester-leads.ts',
     'lib/webhooks/dispatcher.ts',
     'lib/webhooks/inbound-dispatch.ts',
   ]);
@@ -72,7 +88,11 @@ test('owner-pool imports are limited to explicit infrastructure/trusted-write bo
   assert.doesNotMatch(source('../src/lib/db/queries.ts'), /adminSql/);
   assert.doesNotMatch(source('../src/lib/ai/escalation.ts'), /adminSql/);
   assert.doesNotMatch(source('../src/lib/db/chat.ts'), /adminSql/);
-  assert.equal((source('../src/lib/db/trusted-records.ts').match(/adminSql\.begin/g) ?? []).length, 2);
+  // Six trusted-write transactions: records, quote creation, offer publishing,
+  // the verified-visitor merge, and (reviewed 2026-12-13) the serialized
+  // customer-project upsert. Pinned so a new owner-pool transaction must be
+  // reviewed rather than appearing silently.
+  assert.equal((source('../src/lib/db/trusted-records.ts').match(/adminSql\.begin/g) ?? []).length, 6);
 
   const chat = source('../src/lib/db/chat.ts');
   for (const functionName of [

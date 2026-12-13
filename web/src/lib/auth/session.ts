@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import { cookies } from 'next/headers';
 import { createHmac, timingSafeEqual } from 'crypto';
 import { adminSql } from '@/lib/db/client';
@@ -26,6 +27,8 @@ export interface SessionUser {
   isAgency: boolean;
   tenantIds: string[];
   mustChangePassword: boolean;
+  /** True when synthesized by LOCAL_VIEWER_NO_AUTH in local dev. Strictly read-only. */
+  isLocalViewerFallback?: boolean;
 }
 
 function sign(value: string): string {
@@ -82,11 +85,12 @@ export async function createSession(userId: string, userAgent?: string): Promise
   });
 }
 
-export async function getSession(): Promise<SessionUser | null> {
+async function readSession(): Promise<SessionUser | null> {
   const jar = await cookies();
   const raw = jar.get(SESSION_COOKIE)?.value;
   if (!raw) {
     if (
+      env.NODE_ENV !== 'production' &&
       process.env.LOCAL_VIEWER_NO_AUTH === '1' &&
       /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(process.env.NEXT_PUBLIC_APP_URL ?? '')
     ) {
@@ -106,6 +110,7 @@ export async function getSession(): Promise<SessionUser | null> {
           isAgency: true,
           tenantIds: [],
           mustChangePassword: false,
+          isLocalViewerFallback: true,
         };
       }
     }
@@ -158,6 +163,8 @@ export async function getSession(): Promise<SessionUser | null> {
   };
 }
 
+export const getSession = cache(readSession);
+
 export async function destroySession(): Promise<void> {
   const jar = await cookies();
   const raw = jar.get(SESSION_COOKIE)?.value;
@@ -172,10 +179,47 @@ export async function destroySession(): Promise<void> {
   jar.delete(SESSION_COOKIE);
 }
 
+/**
+ * Verifies a user's current password.
+ *
+ * This is only used by the forced password-change flow. The database function
+ * that stores the new hash cannot revoke sessions, so a successful verification
+ * also rotates the security version here: every other session for the user is
+ * deleted and the calling session is moved to the new version. It runs before
+ * the hash is written, so if the later write fails the caller stays signed in
+ * and everyone else stays signed out - the safe direction.
+ */
 export async function verifyUserPassword(userId: string, candidate: string): Promise<boolean> {
   const rows = await adminSql`select password_hash from users where id = ${userId}`;
   if (!rows[0]?.password_hash) return false;
-  return verifyPassword(candidate, rows[0].password_hash as string);
+  const valid = verifyPassword(candidate, rows[0].password_hash as string);
+  if (valid) await revokeOtherSessions(userId);
+  return valid;
+}
+
+async function revokeOtherSessions(userId: string): Promise<void> {
+  const jar = await cookies();
+  const raw = jar.get(SESSION_COOKIE)?.value;
+  const currentSessionId = raw ? decodeCookie(raw) : null;
+
+  // Bump the version so every session created before this point stops matching.
+  await adminSql`
+    insert into user_security (user_id, session_version, updated_at)
+    values (${userId}, 1, now())
+    on conflict (user_id) do update
+      set session_version = user_security.session_version + 1,
+          updated_at = now()
+  `;
+  const rows = await adminSql`select session_version from user_security where user_id = ${userId}`;
+  const version = (rows[0]?.session_version as number | undefined) ?? 0;
+
+  if (currentSessionId) {
+    // Keep the session that just proved the old password; revoke all the rest.
+    await adminSql`update sessions set session_version = ${version} where id = ${currentSessionId}`;
+    await adminSql`delete from sessions where user_id = ${userId} and id <> ${currentSessionId}`;
+  } else {
+    await adminSql`delete from sessions where user_id = ${userId}`;
+  }
 }
 
 /**
@@ -187,8 +231,12 @@ export function signMagicLoginToken(
   tenantSlug: string,
   ttlSeconds = 60 * 60 * 24,
 ): string {
-  const exp = Math.floor(Date.now() / 1000) + Math.max(60, Math.min(ttlSeconds, 60 * 60 * 24 * 7));
-  const payload = Buffer.from(JSON.stringify({ uid: userId, slug: tenantSlug, exp }), 'utf8').toString('base64url');
+  const now = Date.now();
+  const exp = Math.floor(now / 1000) + Math.max(60, Math.min(ttlSeconds, 60 * 60 * 24 * 7));
+  // `iat` (milliseconds) binds the link to the account's security state: every
+  // password change or session revocation moves `user_security.updated_at`, and
+  // redemption refuses a link issued before that point.
+  const payload = Buffer.from(JSON.stringify({ uid: userId, slug: tenantSlug, exp, iat: now }), 'utf8').toString('base64url');
   const mac = sign(`magic:${payload}`);
   return `${payload}.${mac}`;
 }
@@ -218,12 +266,13 @@ export async function redeemMagicLoginToken(
     return { ok: false, error: 'Invalid sign-in link.' };
   }
 
-  let parsed: { uid?: string; slug?: string; exp?: number };
+  let parsed: { uid?: string; slug?: string; exp?: number; iat?: number };
   try {
     parsed = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8')) as {
       uid?: string;
       slug?: string;
       exp?: number;
+      iat?: number;
     };
   } catch {
     return { ok: false, error: 'Malformed sign-in link.' };
@@ -232,6 +281,12 @@ export async function redeemMagicLoginToken(
   if (!parsed.uid || !parsed.slug || !parsed.exp || parsed.exp < Math.floor(Date.now() / 1000)) {
     return { ok: false, error: 'This sign-in link has expired. Ask your admin for a fresh link.' };
   }
+  // Links signed before issuance timestamps existed are rejected: they were
+  // replayable and could survive a password change or session revocation.
+  if (typeof parsed.iat !== 'number' || !Number.isFinite(parsed.iat)) {
+    return { ok: false, error: 'This sign-in link is no longer valid. Ask your admin for a fresh link.' };
+  }
+  const issuedAt = new Date(parsed.iat);
 
   const rows = await adminSql`
     select u.id
@@ -248,12 +303,27 @@ export async function redeemMagicLoginToken(
     return { ok: false, error: 'Account is no longer active for this workspace.' };
   }
 
-  await adminSql`
-    update user_security
-       set must_change_password = false, updated_at = now()
-     where user_id = ${parsed.uid}::uuid
-  `.catch(() => null);
+  // Consume the link atomically and bind it to the account's security state.
+  // `updated_at` moves on every session_version bump (password change or
+  // revocation), so a link issued earlier can never be redeemed afterwards;
+  // setting it to now() here also makes the link one-time.
+  const consumed = await adminSql`
+    insert into user_security (user_id, updated_at)
+    values (${parsed.uid}::uuid, now())
+    on conflict (user_id) do update
+      set updated_at = now()
+      where user_security.updated_at <= ${issuedAt}
+    returning user_id
+  `;
+  if (!consumed[0]) {
+    return {
+      ok: false,
+      error: 'This sign-in link has already been used or was revoked. Ask your admin for a fresh link.',
+    };
+  }
 
+  // Deliberately do NOT clear must_change_password: a magic link must never
+  // bypass the forced-password-change gate.
   await createSession(parsed.uid, userAgent);
   return { ok: true, userId: parsed.uid, tenantSlug: parsed.slug };
 }

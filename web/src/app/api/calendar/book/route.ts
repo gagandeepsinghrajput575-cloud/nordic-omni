@@ -20,10 +20,11 @@ import {
   danishBookingSms,
   type BookingEventDetails,
 } from '@/lib/calendar/formatters';
-import { SLOT_HOLDS } from '@/lib/calendar/holds';
-import { cacheInvite, signBookingToken } from '@/lib/calendar/invites';
+import { SLOT_HOLDS, holdMatchesRequestedInterval } from '@/lib/calendar/holds';
+import { cacheInvite, signBookingToken, signCalendarFeedToken } from '@/lib/calendar/invites';
 import {
   confirmAndInsertBookingAtomic,
+  findSlotHold,
   listBusyIntervals,
 } from '@/lib/db/calendar';
 import { getTenantFacts } from '@/lib/db/queries';
@@ -77,9 +78,37 @@ export async function POST(request: Request): Promise<Response> {
     return jsonError('Calendar availability is temporarily unavailable', 503);
   }
 
-  // Read-only hold expiry check before hitting PostgreSQL; do not mutate SLOT_HOLDS until DB commits.
+  // Read-only hold verification before hitting PostgreSQL; do not mutate
+  // SLOT_HOLDS until the DB commits. A hold is only valid for the exact interval
+  // it was taken for: otherwise a caller could hold 08:00–08:30 and book
+  // 08:00–09:00 while the overlap check thinks the hold covers the request.
   const hold = payload.holdId ? SLOT_HOLDS.find(payload.holdId) : undefined;
-  if (hold && hold.startIso === start.toISOString()) {
+  if (payload.holdId) {
+    const persistedHold = await findSlotHold(session.userId, tenantId, payload.holdId).catch(
+      () => null,
+    );
+    if (!persistedHold) {
+      return NextResponse.json(
+        { error: 'Holdet er udløbet eller findes ikke. Vælg et nyt tidspunkt.', reason: 'hold_expired' },
+        { status: 409 },
+      );
+    }
+    const startIso = start.toISOString();
+    const endIso = end.toISOString();
+    if (
+      !holdMatchesRequestedInterval(persistedHold, startIso, endIso) ||
+      (hold && !holdMatchesRequestedInterval(hold, startIso, endIso))
+    ) {
+      return NextResponse.json(
+        { error: 'Holdet passer ikke til det valgte tidspunkt. Vælg tiden igen.', reason: 'hold_mismatch' },
+        { status: 409 },
+      );
+    }
+  }
+
+  // Only discount the hold's own occupancy when it matches the request exactly;
+  // the overlap check below always runs on everything else.
+  if (hold && holdMatchesRequestedInterval(hold, start.toISOString(), end.toISOString())) {
     busy = busy.filter(
       (interval) =>
         !(interval.startUtc.getTime() === start.getTime() && interval.endUtc.getTime() === end.getTime()),
@@ -144,7 +173,9 @@ export async function POST(request: Request): Promise<Response> {
   const links = buildCalendarLinks({
     event,
     origin: SITE_ORIGIN,
-    feedPath: `/api/calendar/ics?tenantId=${encodeURIComponent(tenantId)}`,
+    // The webcal subscription is opened by a calendar client with no cookie, so
+    // the feed link carries a signed, expiring, tenant-scoped capability.
+    feedPath: `/api/calendar/ics?tenantId=${encodeURIComponent(tenantId)}&token=${signCalendarFeedToken(tenantId)}`,
     calcomLink: payload.calcomLink ?? `https://cal.com/${tenant?.slug ?? 'nordic-omni'}`,
     calcomSlot: {
       localDate,
@@ -272,7 +303,7 @@ export async function POST(request: Request): Promise<Response> {
       ...body,
       persisted: true,
       inviteUrl,
-      metrics: computeSmsMetrics(SMS_STORE),
+      metrics: computeSmsMetrics(SMS_STORE.filter((record) => record.workspaceId === tenantId)),
     },
     { status: 201 },
   );

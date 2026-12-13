@@ -1,0 +1,70 @@
+Fri Nov 27 18:25:01 UTC 2026
+c264ba61bb7cb63e9e8d67f64ec9b915e178b15912ea72026be12d4317e7f1fc  /var/folders/kd/9gxp6yld08b_vf37sfgdvh3m0000gn/T/neon-migration.GrJW6ydW9H
+BEGIN
+CREATE FUNCTION
+GRANT
+CREATE TABLE
+CREATE INDEX
+CREATE INDEX
+CREATE TABLE
+CREATE INDEX
+CREATE INDEX
+CREATE FUNCTION
+psql:/var/folders/kd/9gxp6yld08b_vf37sfgdvh3m0000gn/T/neon-migration.GrJW6ydW9H:159: NOTICE:  trigger "marketing_consent_grants_immutable" for relation "public.marketing_consent_grants" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+CREATE FUNCTION
+psql:/var/folders/kd/9gxp6yld08b_vf37sfgdvh3m0000gn/T/neon-migration.GrJW6ydW9H:174: NOTICE:  trigger "marketing_consent_revocations_immutable" for relation "public.marketing_consent_revocations" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+CREATE FUNCTION
+psql:/var/folders/kd/9gxp6yld08b_vf37sfgdvh3m0000gn/T/neon-migration.GrJW6ydW9H:198: NOTICE:  trigger "marketing_consent_grants_contact_scope" for relation "public.marketing_consent_grants" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+CREATE FUNCTION
+CREATE FUNCTION
+REVOKE
+REVOKE
+GRANT
+GRANT
+ALTER TABLE
+DO
+ALTER TABLE
+DO
+CREATE INDEX
+CREATE INDEX
+CREATE FUNCTION
+REVOKE
+psql:/var/folders/kd/9gxp6yld08b_vf37sfgdvh3m0000gn/T/neon-migration.GrJW6ydW9H:524: NOTICE:  trigger "followup_sequences_consent_guard" for relation "public.followup_sequences" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+CREATE FUNCTION
+REVOKE
+psql:/var/folders/kd/9gxp6yld08b_vf37sfgdvh3m0000gn/T/neon-migration.GrJW6ydW9H:563: NOTICE:  trigger "suppress_followups_on_revocation" for relation "public.marketing_consent_revocations" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+REVOKE
+REVOKE
+REVOKE
+REVOKE
+GRANT
+ALTER TABLE
+ALTER TABLE
+psql:/var/folders/kd/9gxp6yld08b_vf37sfgdvh3m0000gn/T/neon-migration.GrJW6ydW9H:943: NOTICE:  policy "marketing_consent_grants_tenant_read" for relation "public.marketing_consent_grants" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:/var/folders/kd/9gxp6yld08b_vf37sfgdvh3m0000gn/T/neon-migration.GrJW6ydW9H:952: NOTICE:  policy "marketing_consent_revocations_tenant_read" for relation "public.marketing_consent_revocations" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+REVOKE
+REVOKE
+GRANT
+GRANT
+REVOKE
+GRANT
+COMMIT
+exit=0

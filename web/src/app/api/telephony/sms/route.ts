@@ -1,6 +1,6 @@
 import { jsonError, readJson } from "@/lib/api-utils";
-import { getAgencyWorkspace, getWorkspaceById } from "@/lib/data";
-import { apiSession } from "@/lib/auth/guard";
+import { getWorkspaceById } from "@/lib/data";
+import { apiMutationSession, apiSession } from "@/lib/auth/guard";
 import {
   SmsSendRequestSchema,
   type SmsDispatchRecord,
@@ -71,35 +71,31 @@ export async function POST(request: Request): Promise<Response> {
       : "custom";
 
     // Enforce Tenant Boundary & Authorization Invariants (Migration 0013)
-    const session = await apiSession();
+    const session = await apiMutationSession();
     if (!session) {
-      return jsonError("Unauthorized", 401);
+      return jsonError("Unauthorized: authenticated session required", 401);
     }
     if (!session.isAgency && session.tenantIds.length === 0) {
       return jsonError("Forbidden: client session has no assigned workspace", 403);
     }
 
-    const agency = await getAgencyWorkspace();
-    let workspaceName = agency.name;
-    let targetWorkspaceId = agency.id;
-
-    if (workspaceIdParam) {
-      // Caller cannot widen scope to arbitrary tenant unless agency or member
-      if (!session.isAgency && !session.tenantIds.includes(workspaceIdParam)) {
-        return jsonError("Forbidden: caller session lacks authority for requested workspace", 403);
-      }
-      const tenant = await getWorkspaceById(workspaceIdParam);
-      if (tenant) {
-        workspaceName = tenant.name;
-        targetWorkspaceId = tenant.id;
-      }
-    } else if (!session.isAgency) {
-      const tenant = await getWorkspaceById(session.tenantIds[0]);
-      if (tenant) {
-        workspaceName = tenant.name;
-        targetWorkspaceId = tenant.id;
-      }
+    // Resolve exactly one workspace. The agency may act on any client but must
+    // name it; a client may only act on its own. There is no "first tenant"
+    // fallback, which would attribute one client's message to another.
+    const requestedWorkspaceId = workspaceIdParam ?? (session.isAgency ? null : session.tenantIds[0]);
+    if (!requestedWorkspaceId) {
+      return jsonError("workspaceId is required when sending from the agency console", 400);
     }
+    // Caller cannot widen scope to arbitrary tenant unless agency or member
+    if (!session.isAgency && !session.tenantIds.includes(requestedWorkspaceId)) {
+      return jsonError("Forbidden: caller session lacks authority for requested workspace", 403);
+    }
+    const tenant = await getWorkspaceById(requestedWorkspaceId);
+    if (!tenant) {
+      return jsonError("Workspace not found", 404);
+    }
+    const workspaceName = tenant.name;
+    const targetWorkspaceId = tenant.id;
 
     let messageBody = rawMessageBody?.trim() ?? "";
     if (!messageBody) {
@@ -152,6 +148,7 @@ export async function POST(request: Request): Promise<Response> {
 
     return Response.json({
       ok: true,
+      simulated: true,
       record,
       metrics: computeSmsMetrics(visible),
     });

@@ -1,0 +1,25 @@
+[
+  {
+    "id": "W1",
+    "type": "work",
+    "targets": ["VAL-EXAMPLE-001"],
+    "depends_on": [],
+    "status": "pending",
+    "verify": "node -e \"process.exit(0)\""
+  },
+  {
+    "id": "V1",
+    "type": "validate",
+    "targets": ["VAL-EXAMPLE-001"],
+    "depends_on": ["W1"],
+    "status": "pending",
+    "verify": "node -e \"process.exit(0)\""
+  },
+  {
+    "id": "G1",
+    "type": "gate",
+    "targets": ["VAL-EXAMPLE-001"],
+    "depends_on": ["V1"],
+    "status": "pending"
+  }
+]

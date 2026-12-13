@@ -1,0 +1,30 @@
+✔ every glass ink clears WCAG AA on all three elevations (7.225833ms)
+✔ the glass ground is the documented obsidian values (0.457375ms)
+✔ the light layer inverts to Architectural Paper with deep ink type (0.333667ms)
+✔ every glass ink clears WCAG AA on all three light elevations (0.392333ms)
+✔ iridescent gradients are never handed to a text property (0.524ms)
+✔ state is never conveyed by colour alone in the new controls (3.176375ms)
+✔ every new animation has a reduced-motion fallback (0.310666ms)
+✔ motion is gated on the hook rather than assumed available (0.262542ms)
+✔ the playground is explicitly labelled as a simulation, not audio (0.588042ms)
+✔ the transport has a complete, keyboard-operable state machine (2.880583ms)
+✔ the playground owns exactly one RAF chain and cancels it on unmount (0.448542ms)
+✔ bar heights are a pure function of progress, not per-frame state (0.286125ms)
+✔ editing the text invalidates a finished pass (0.158958ms)
+✔ the showcase renders the playground and keeps the live console intact (0.193042ms)
+✔ the public prop contract is unchanged (0.173458ms)
+✔ the playground presets quote the agent’s real greeting (0.471833ms)
+✔ the shell is flat, quiet and still fully accessible (0.14625ms)
+✔ the nav indicator glides on a spring rather than switching abruptly (0.067917ms)
+✔ the new surface ships no loose any, casts, or suppressions (0.766208ms)
+✔ the glass primitives stay in their own client module (4.094209ms)
+✔ Spring constants match the CSS curve so motion feels consistent (1.111625ms)
+ℹ tests 21
+ℹ suites 0
+ℹ pass 21
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 573.887959
+exit=0

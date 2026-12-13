@@ -1,32 +1,40 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Copy, ExternalLink, Star, X } from 'lucide-react';
 import { buttonClass } from '@/components/ui/form';
+import { useFocusTrap } from '@/components/ui/overlay';
 
 export function AskReviewButton({
   customerName,
   businessName,
   reviewUrl,
+  googleReviewUrl = null,
   autoReviewEnabled = false,
   isDanish,
 }: {
   customerName: string;
   businessName: string;
   reviewUrl: string | null;
+  googleReviewUrl?: string | null;
   autoReviewEnabled?: boolean;
   isDanish: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(dialogRef, open, () => setOpen(false));
   const t = (da: string, en: string) => (isDanish ? da : en);
 
   const politeMessage = reviewUrl
-    ? t(
-        `Hej ${customerName || 'du'}, tusind tak for samarbejdet med ${businessName}! Vi håber du er rigtig glad for det arbejde vi lavede, og at vores kommunikation var i top. Hvis du har 30 sekunder, vil vi sætte stor pris på din ærlige anmeldelse her: ${reviewUrl}`,
-        `Hi ${customerName || 'there'}, thank you so much for choosing ${businessName}! We'd really love an honest review—how was the work we did, and was our communication on point? You can share it in 30 seconds right here: ${reviewUrl}`,
-      )
+    ? isDanish
+      ? `Hej ${customerName || 'du'}, tusind tak for samarbejdet med ${businessName}! Linket her fører til vores side, hvor du kan skrive en ærlig anmeldelse — den hjælper os med at nå flere som dig og med at være nemme at finde og stole på i vores område. Det tager cirka 30 sekunder: ${reviewUrl}${
+          googleReviewUrl ? `\n\nVores side: ${googleReviewUrl}` : ''
+        }`
+      : `Hi ${customerName || 'there'}, thank you so much for choosing ${businessName}! This link takes you to our page where you can leave an honest review — it helps us reach more people like you and stay easy to find and trust in our area. It takes about 30 seconds: ${reviewUrl}${
+          googleReviewUrl ? `\n\nOur page: ${googleReviewUrl}` : ''
+        }`
     : '';
 
   const copyMessage = async () => {
@@ -54,6 +62,8 @@ export function AskReviewButton({
       {open && typeof document !== 'undefined'
         ? createPortal(
             <div
+              ref={dialogRef}
+              tabIndex={-1}
               className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
               role="dialog"
               aria-modal="true"
@@ -87,8 +97,8 @@ export function AskReviewButton({
                     {autoReviewEnabled ? (
                       <p className="rounded-lg border border-[var(--accent-line)] bg-[var(--accent-soft)] px-3 py-2 text-[11.5px] font-medium text-[var(--accent-primary)]">
                         {t(
-                          'Auto-Review er slået TIL — afsluttede opgaver sender denne besked automatisk.',
-                          'Auto-Review Mode is ON — completed jobs send this automatically.',
+                          'Auto-Review er slået TIL — beskeden gøres klar, når en opgave afsluttes. Der sendes intet, før du selv sender eller deler den.',
+                          'Auto-Review Mode is ON — the message is prepared when a job is completed. Nothing is sent until you send or share it yourself.',
                         )}
                       </p>
                     ) : null}

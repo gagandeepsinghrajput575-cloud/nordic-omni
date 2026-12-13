@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { LogOut } from 'lucide-react';
 import { buttonClass } from '@/components/ui/form';
 import { Spinner } from '@/components/ui/SubmitButton';
+import { clearTranslationCache } from '@/lib/i18n/translation-cache';
 
 export function LogoutButton({ compact = false }: { compact?: boolean }) {
   const router = useRouter();
@@ -15,9 +16,11 @@ export function LogoutButton({ compact = false }: { compact?: boolean }) {
     if (busy) return;
     setBusy(true);
     setError(false);
+    clearTranslationCache();
     try {
       const response = await fetch('/api/auth/logout', { method: 'POST' });
       if (!response.ok) throw new Error('Sign out failed');
+      clearTranslationCache();
       router.replace('/login');
       router.refresh();
     } catch {

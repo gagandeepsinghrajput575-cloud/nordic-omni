@@ -2,6 +2,13 @@ import { createHash } from 'node:crypto';
 import type postgres from 'postgres';
 import { toMessage, type MessageRow } from './client-chat';
 import { adminSql, jsonb } from '@/lib/db/client';
+import {
+  generateProspectToken,
+  hashProspectToken,
+  type ObservedTestCallSummary,
+  type ProspectSessionState,
+  type ProspectTurn,
+} from '@/lib/showcase/prospect-offer';
 import type { UnitEconomicsQuoteResult, VideoInspectionResult } from '@/contracts/unit-economics';
 import type {
   EconomicProfileRecord,
@@ -12,6 +19,13 @@ import type {
   TenantCostLedger,
   TradeTemplateRecord,
 } from '@/lib/quotes/unit-economics-engine';
+import {
+  evaluateVisitorMatch,
+  mergeProjectScope,
+  normalizeProjectScope,
+  type ProjectScopeState,
+} from '@/lib/identity/customer-linking';
+import { evaluateWithdrawalEligibility } from '@/lib/quotes/quote-compliance';
 
 /**
  * Server-owned estimate/inspection history. No browser or portal code imports
@@ -23,6 +37,7 @@ import type {
 export async function recordChatEstimate({
   tenantId,
   contactId,
+  projectId = null,
   catalogItemId,
   projectType,
   scopeDetails,
@@ -35,6 +50,7 @@ export async function recordChatEstimate({
 }: {
   tenantId: string;
   contactId: string;
+  projectId?: string | null;
   catalogItemId: string;
   projectType: string;
   scopeDetails: string;
@@ -46,32 +62,77 @@ export async function recordChatEstimate({
   unitEconomics?: UnitEconomicsQuoteResult | null;
 }): Promise<string> {
   return adminSql.begin(async (tx) => {
-    const rows = await tx`
-      insert into project_estimates (
-        tenant_id, contact_id, call_log_id, project_type, scope_details,
-        square_meters, estimated_min_dkk, estimated_max_dkk,
-        estimated_value_dkk, followup_notes,
-        estimated_hours_min, estimated_hours_max,
-        calendar_days_min, calendar_days_max,
-        contingency_min_dkk, contingency_max_dkk,
-        risk_factors_json, vat_included, unit_breakdown_json
-      )
-      select ${tenantId}, ${contactId}, null, ${projectType}, ${scopeDetails},
-             ${squareMeters}, ${minimum}, ${maximum}, ${midpoint}, ${followupNotes},
-             ${unitEconomics?.duration.estimatedHoursMin ?? null},
-             ${unitEconomics?.duration.estimatedHoursMax ?? null},
-             ${unitEconomics?.duration.calendarDaysMin ?? null},
-             ${unitEconomics?.duration.calendarDaysMax ?? null},
-             ${unitEconomics?.riskAndContingency.contingencyMinIncVatDkk ?? null},
-             ${unitEconomics?.riskAndContingency.contingencyMaxIncVatDkk ?? null},
-             ${jsonb(unitEconomics?.riskAndContingency.riskFactors ?? [])}::jsonb,
-             ${true},
-             ${unitEconomics ? jsonb(unitEconomics) : null}::jsonb
-      where exists (
-        select 1 from contacts where id = ${contactId} and tenant_id = ${tenantId}
-      )
-      returning id
-    `;
+    // Pre-0042 schemas have no project_id column (and no customer_projects table).
+    // Mirror requestChatInspection: try the project-linked write in a savepoint,
+    // then fall back to the legacy insert instead of aborting the whole turn.
+    const isMissingRelationOrColumn = (err: unknown): boolean => {
+      const code = (err as { code?: string } | null)?.code;
+      return code === '42703' || code === '42P01' || code === '42P10';
+    };
+
+    const insertEstimate = (db: typeof tx, withProjectColumn: boolean) =>
+      withProjectColumn && projectId
+        ? db`
+            insert into project_estimates (
+              tenant_id, contact_id, project_id, call_log_id, project_type, scope_details,
+              square_meters, estimated_min_dkk, estimated_max_dkk,
+              estimated_value_dkk, followup_notes,
+              estimated_hours_min, estimated_hours_max,
+              calendar_days_min, calendar_days_max,
+              contingency_min_dkk, contingency_max_dkk,
+              risk_factors_json, vat_included, unit_breakdown_json
+            )
+            select ${tenantId}, ${contactId}, ${projectId}::uuid, null, ${projectType}, ${scopeDetails},
+                   ${squareMeters}, ${minimum}, ${maximum}, ${midpoint}, ${followupNotes},
+                   ${unitEconomics?.duration.estimatedHoursMin ?? null},
+                   ${unitEconomics?.duration.estimatedHoursMax ?? null},
+                   ${unitEconomics?.duration.calendarDaysMin ?? null},
+                   ${unitEconomics?.duration.calendarDaysMax ?? null},
+                   ${unitEconomics?.riskAndContingency.contingencyMinIncVatDkk ?? null},
+                   ${unitEconomics?.riskAndContingency.contingencyMaxIncVatDkk ?? null},
+                   ${jsonb(unitEconomics?.riskAndContingency.riskFactors ?? [])}::jsonb,
+                   ${true},
+                   ${unitEconomics ? jsonb(unitEconomics) : null}::jsonb
+            where exists (
+              select 1 from contacts where id = ${contactId} and tenant_id = ${tenantId}
+            )
+            returning id
+          `
+        : db`
+            insert into project_estimates (
+              tenant_id, contact_id, call_log_id, project_type, scope_details,
+              square_meters, estimated_min_dkk, estimated_max_dkk,
+              estimated_value_dkk, followup_notes,
+              estimated_hours_min, estimated_hours_max,
+              calendar_days_min, calendar_days_max,
+              contingency_min_dkk, contingency_max_dkk,
+              risk_factors_json, vat_included, unit_breakdown_json
+            )
+            select ${tenantId}, ${contactId}, null, ${projectType}, ${scopeDetails},
+                   ${squareMeters}, ${minimum}, ${maximum}, ${midpoint}, ${followupNotes},
+                   ${unitEconomics?.duration.estimatedHoursMin ?? null},
+                   ${unitEconomics?.duration.estimatedHoursMax ?? null},
+                   ${unitEconomics?.duration.calendarDaysMin ?? null},
+                   ${unitEconomics?.duration.calendarDaysMax ?? null},
+                   ${unitEconomics?.riskAndContingency.contingencyMinIncVatDkk ?? null},
+                   ${unitEconomics?.riskAndContingency.contingencyMaxIncVatDkk ?? null},
+                   ${jsonb(unitEconomics?.riskAndContingency.riskFactors ?? [])}::jsonb,
+                   ${true},
+                   ${unitEconomics ? jsonb(unitEconomics) : null}::jsonb
+            where exists (
+              select 1 from contacts where id = ${contactId} and tenant_id = ${tenantId}
+            )
+            returning id
+          `;
+
+    const rows = projectId
+      ? await tx
+          .savepoint(async (sp) => insertEstimate(sp, true))
+          .catch(async (err: unknown) => {
+            if (!isMissingRelationOrColumn(err)) throw err;
+            return insertEstimate(tx, false);
+          })
+      : await insertEstimate(tx, false);
     if (!rows[0]) throw new Error('Estimate contact is outside the tenant');
     const estimateId = rows[0].id as string;
 
@@ -119,6 +180,27 @@ export async function recordChatEstimate({
       }
     }
 
+    if (projectId) {
+      await tx
+        .savepoint(async (sp) => {
+          await sp`
+            update public.customer_projects
+               set project_type = coalesce(nullif(${projectType}, ''), project_type),
+                   estimated_min_dkk = ${minimum},
+                   estimated_max_dkk = ${maximum},
+                   estimated_value_dkk = ${midpoint},
+                   pipeline_stage = case
+                     when pipeline_stage in ('new_lead', 'contacted', 'qualified')
+                     then 'qualified'::pipeline_stage else pipeline_stage end,
+                   updated_at = now()
+             where id = ${projectId}::uuid
+               and tenant_id = ${tenantId}::uuid
+               and contact_id = ${contactId}::uuid
+          `;
+        })
+        .catch(() => undefined);
+    }
+
     const summary =
       `Overslag: ${projectType} (${minimum.toFixed(0)}-${maximum.toFixed(0)} DKK inkl. moms` +
       (unitEconomics ? `, ${unitEconomics.duration.estimatedHoursMin}-${unitEconomics.duration.estimatedHoursMax} timer` : '') +
@@ -130,7 +212,7 @@ export async function recordChatEstimate({
                when pipeline_stage in ('new_lead', 'contacted', 'qualified')
                then 'qualified'::pipeline_stage else pipeline_stage end,
              lead_score = greatest(lead_score, 85),
-             shared_memory_summary = left(
+             shared_memory_summary = right(
                concat_ws(E'\n', nullif(shared_memory_summary, ''), ${summary}::text),
                12000
              ),
@@ -141,7 +223,7 @@ export async function recordChatEstimate({
       insert into ui_command_events (tenant_id, command_type, payload)
       values (
         ${tenantId}, 'PROJECT_ESTIMATE_RECORDED',
-        ${JSON.stringify({ contactId, catalogItemId, estimatedValueDkk: midpoint })}::jsonb
+        ${JSON.stringify({ contactId, projectId, catalogItemId, estimatedValueDkk: midpoint })}::jsonb
       )
     `;
     return rows[0].id as string;
@@ -151,34 +233,205 @@ export async function recordChatEstimate({
 export async function requestChatInspection({
   tenantId,
   contactId,
+  projectId = null,
   requestedTimeText,
   address,
   notes,
 }: {
   tenantId: string;
   contactId: string;
+  projectId?: string | null;
   requestedTimeText: string;
   address: string;
   notes: string;
 }): Promise<string> {
   return adminSql.begin(async (tx) => {
-    const rows = await tx`
-      insert into inspection_requests (
-        tenant_id, contact_id, call_log_id, requested_time_text, address, notes, status
-      )
-      select ${tenantId}, ${contactId}, null, ${requestedTimeText}, ${address}, ${notes}, 'requested'
-      where exists (
-        select 1 from contacts where id = ${contactId} and tenant_id = ${tenantId}
-      )
-      returning id
-    `;
+    const cleanTime = requestedTimeText.trim();
+    const cleanAddress = address.trim();
+    const cleanNotes = notes.trim();
+
+    // Serialize concurrent retries per (tenant, contact, project) so even schemas
+    // without migrations 0041/0042 create at most one pending visit per project.
+    await tx`select pg_advisory_xact_lock(hashtext(${`inspection:${tenantId}:${contactId}:${projectId ?? 'none'}`}))`;
+
+    const isMissingConstraintOrColumn = (err: unknown): boolean => {
+      const code = (err as { code?: string } | null)?.code;
+      return code === '42703' || code === '42P10';
+    };
+
+    const lockedManualUpsert = async (withProjectColumn: boolean) => {
+      const existingRows = withProjectColumn && projectId
+        ? await tx`
+            select id, requested_time_text, address, notes
+              from inspection_requests
+             where tenant_id = ${tenantId}
+               and contact_id = ${contactId}
+               and project_id = ${projectId}::uuid
+               and status = 'requested'
+             order by updated_at desc, created_at desc
+             limit 1
+             for update
+          `
+        : withProjectColumn
+          ? await tx`
+              select id, requested_time_text, address, notes
+                from inspection_requests
+               where tenant_id = ${tenantId}
+                 and contact_id = ${contactId}
+                 and project_id is null
+                 and status = 'requested'
+               order by updated_at desc, created_at desc
+               limit 1
+               for update
+            `
+          : await tx`
+              select id, requested_time_text, address, notes
+                from inspection_requests
+               where tenant_id = ${tenantId}
+                 and contact_id = ${contactId}
+                 and status = 'requested'
+               order by updated_at desc, created_at desc
+               limit 1
+               for update
+            `;
+
+      if (existingRows[0]?.id) {
+        return tx`
+          update inspection_requests
+             set requested_time_text = coalesce(nullif(${cleanTime}, ''), requested_time_text),
+                 address = coalesce(nullif(${cleanAddress}, ''), address),
+                 notes = case
+                   when ${cleanNotes} = '' then notes
+                   when notes = '' then ${cleanNotes}
+                   when position(${cleanNotes} in notes) > 0 then notes
+                   else left(notes || E'\n' || ${cleanNotes}, 2000)
+                 end,
+                 updated_at = now()
+           where id = ${String(existingRows[0].id)}::uuid
+             and tenant_id = ${tenantId}
+          returning id, false as inserted
+        `;
+      }
+
+      if (withProjectColumn) {
+        return tx`
+          insert into inspection_requests (
+            tenant_id, contact_id, project_id, call_log_id, requested_time_text, address, notes, status
+          )
+          select ${tenantId}, ${contactId}, ${projectId}::uuid, null, ${cleanTime}, ${cleanAddress}, ${cleanNotes}, 'requested'
+          where exists (
+            select 1 from contacts where id = ${contactId} and tenant_id = ${tenantId}
+          )
+          returning id, true as inserted
+        `;
+      }
+
+      return tx`
+        insert into inspection_requests (
+          tenant_id, contact_id, call_log_id, requested_time_text, address, notes, status
+        )
+        select ${tenantId}, ${contactId}, null, ${cleanTime}, ${cleanAddress}, ${cleanNotes}, 'requested'
+        where exists (
+          select 1 from contacts where id = ${contactId} and tenant_id = ${tenantId}
+        )
+        returning id, true as inserted
+      `;
+    };
+
+    const rows = projectId
+      ? await tx
+          .savepoint(async (sp) =>
+            sp`
+              insert into inspection_requests (
+                tenant_id, contact_id, project_id, call_log_id, requested_time_text, address, notes, status
+              )
+              select ${tenantId}, ${contactId}, ${projectId}::uuid, null, ${cleanTime}, ${cleanAddress}, ${cleanNotes}, 'requested'
+              where exists (
+                select 1 from contacts where id = ${contactId} and tenant_id = ${tenantId}
+              )
+              on conflict (tenant_id, contact_id, project_id) where status = 'requested' and project_id is not null
+              do update set
+                requested_time_text = coalesce(nullif(excluded.requested_time_text, ''), inspection_requests.requested_time_text),
+                address = coalesce(nullif(excluded.address, ''), inspection_requests.address),
+                notes = case
+                  when excluded.notes = '' then inspection_requests.notes
+                  when inspection_requests.notes = '' then excluded.notes
+                  when position(excluded.notes in inspection_requests.notes) > 0 then inspection_requests.notes
+                  else left(inspection_requests.notes || E'\n' || excluded.notes, 2000)
+                end,
+                updated_at = now()
+              returning id, (xmax = 0) as inserted
+            `,
+          )
+          .catch(async (err: unknown) => {
+            if (!isMissingConstraintOrColumn(err)) throw err;
+            const code = (err as { code?: string } | null)?.code;
+            return lockedManualUpsert(code !== '42703');
+          })
+      : await tx
+          .savepoint(async (sp) =>
+            sp`
+              insert into inspection_requests (
+                tenant_id, contact_id, call_log_id, requested_time_text, address, notes, status
+              )
+              select ${tenantId}, ${contactId}, null, ${cleanTime}, ${cleanAddress}, ${cleanNotes}, 'requested'
+              where exists (
+                select 1 from contacts where id = ${contactId} and tenant_id = ${tenantId}
+              )
+              on conflict (tenant_id, contact_id) where status = 'requested' and project_id is null
+              do update set
+                requested_time_text = coalesce(nullif(excluded.requested_time_text, ''), inspection_requests.requested_time_text),
+                address = coalesce(nullif(excluded.address, ''), inspection_requests.address),
+                notes = case
+                  when excluded.notes = '' then inspection_requests.notes
+                  when inspection_requests.notes = '' then excluded.notes
+                  when position(excluded.notes in inspection_requests.notes) > 0 then inspection_requests.notes
+                  else left(inspection_requests.notes || E'\n' || excluded.notes, 2000)
+                end,
+                updated_at = now()
+              returning id, (xmax = 0) as inserted
+            `,
+          )
+          .catch(async (err: unknown) => {
+            if (!isMissingConstraintOrColumn(err)) throw err;
+            // Pre-0042 schema fallback (0041 unique index on (tenant_id, contact_id) where status = 'requested').
+            return tx
+              .savepoint(async (sp2) =>
+                sp2`
+                  insert into inspection_requests (
+                    tenant_id, contact_id, call_log_id, requested_time_text, address, notes, status
+                  )
+                  select ${tenantId}, ${contactId}, null, ${cleanTime}, ${cleanAddress}, ${cleanNotes}, 'requested'
+                  where exists (
+                    select 1 from contacts where id = ${contactId} and tenant_id = ${tenantId}
+                  )
+                  on conflict (tenant_id, contact_id) where status = 'requested'
+                  do update set
+                    requested_time_text = coalesce(nullif(excluded.requested_time_text, ''), inspection_requests.requested_time_text),
+                    address = coalesce(nullif(excluded.address, ''), inspection_requests.address),
+                    notes = case
+                      when excluded.notes = '' then inspection_requests.notes
+                      when inspection_requests.notes = '' then excluded.notes
+                      when position(excluded.notes in inspection_requests.notes) > 0 then inspection_requests.notes
+                      else left(inspection_requests.notes || E'\n' || excluded.notes, 2000)
+                    end,
+                    updated_at = now()
+                  returning id, (xmax = 0) as inserted
+                `,
+              )
+              .catch(async (err2: unknown) => {
+                if (!isMissingConstraintOrColumn(err2)) throw err2;
+                // Pre-0041 schema fallback (no partial unique index yet; serialized by pg_advisory_xact_lock).
+                return lockedManualUpsert(false);
+              });
+          });
     if (!rows[0]) throw new Error('Inspection contact is outside the tenant');
 
     await tx`
       insert into ui_command_events (tenant_id, command_type, payload)
       values (
         ${tenantId}, 'INSPECTION_REQUESTED',
-        ${JSON.stringify({ contactId, status: 'requested' })}::jsonb
+        ${JSON.stringify({ contactId, projectId, status: 'requested', deduplicated: !rows[0].inserted })}::jsonb
       )
     `;
     return rows[0].id as string;
@@ -254,7 +507,7 @@ export async function getAgencyTenantRecord(): Promise<Record<string, unknown> |
 export async function getTenantBySlugRecord(slug: string): Promise<Record<string, unknown> | null> {
   const rows = await adminSql`
     select t.id, t.name, t.slug, t.owner_name, t.owner_phone, t.owner_email,
-           t.default_language::text as default_language, t.status,
+           t.default_language::text as default_language, t.status, t.workspace_type,
            cfg.greeting_script, cfg.voice_id
     from tenants t
     left join tenant_agent_config cfg on cfg.tenant_id = t.id
@@ -414,7 +667,7 @@ export async function saveContactMediaInspectionRecord(input: {
   const noteLine = `[MEDIA-INSPEKTION ${input.model}]: ${input.inspection.danish_customer_summary}`;
   await adminSql`
     update public.contacts
-       set shared_memory_summary = left(
+       set shared_memory_summary = right(
              concat_ws(E'\n', nullif(shared_memory_summary, ''), ${noteLine}::text),
              12000
            ),
@@ -879,7 +1132,18 @@ export async function loadTenantCostLedgerRecord(tenantId: string): Promise<Tena
              effective_billable_cost_per_hour_dkk::float8,
              utilization_rate::float8,
              overtime_multiplier::float8,
-             true as prefer_ok25_decomposition
+             feriepenge_pct::float8,
+             sh_fritvalg_pct::float8,
+             employer_pension_pct::float8,
+             social_atp_aubi_dkk_per_hour::float8,
+             -- Only decompose when a stored wage and the stored payroll
+             -- components exist; never hardcode the preference.
+             (
+               base_hourly_wage_dkk is not null
+               and feriepenge_pct is not null
+               and sh_fritvalg_pct is not null
+               and employer_pension_pct is not null
+             ) as prefer_ok25_decomposition
         from public.labor_roles
        where tenant_id = ${tenantId} and is_active = true
     `,
@@ -925,6 +1189,11 @@ export async function loadTenantCostLedgerRecord(tenantId: string): Promise<Tena
   return {
     profile: profileRow,
     materials: materials as unknown as SupplierMaterialRecord[],
+    // Stored feriepenge/SH-fritvalg/employer-pension/utilization values now flow
+    // into the OK25 decomposition. social_atp_aubi_dkk_per_hour and a stored
+    // trade agreement have no consumer in LaborRoleRecord (the engine infers the
+    // agreement from role_code and the generated effective rate already includes
+    // ATP/AUBI), so mapping them onto another field would double count.
     laborRoles: laborRoles as unknown as LaborRoleRecord[],
     fleetProfiles: fleetProfiles as unknown as FleetCostRecord[],
     subcontractors: subcontractors as unknown as SubcontractorRateRecord[],
@@ -1665,6 +1934,7 @@ function mapContractorQuoteRow(row: Record<string, unknown>): ContractorQuoteRec
 export async function createContractorQuoteRecord(input: {
   tenantId: string;
   contactId: string;
+  projectId?: string | null;
   sourceEstimateId?: string | null;
   quoteKind: ContractorQuoteKind;
   tradeCategory?: TradeCategory;
@@ -1681,9 +1951,13 @@ export async function createContractorQuoteRecord(input: {
   lineItems?: unknown[];
   reviewedByUserId?: string | null;
   expiresAt?: string | null;
-}): Promise<ContractorQuoteRecord> {
+  idempotencyKey?: string | null;
+}): Promise<ContractorQuoteRecord & { idempotentReplay?: boolean }> {
   if (!UUID_RE.test(input.tenantId) || !UUID_RE.test(input.contactId)) {
     throw new OfferTransitionError('Invalid tenantId or contactId', 400);
+  }
+  if (input.projectId && !UUID_RE.test(input.projectId)) {
+    throw new OfferTransitionError('Invalid projectId', 400);
   }
   if (input.sourceEstimateId && !UUID_RE.test(input.sourceEstimateId)) {
     throw new OfferTransitionError('Invalid sourceEstimateId', 400);
@@ -1707,60 +1981,290 @@ export async function createContractorQuoteRecord(input: {
   const paymentTerms = input.paymentTerms ?? 'Netto 14 dage efter aflevering';
   const personalizedPricingDisclosed = Boolean(input.personalizedPricingDisclosed);
   const lineItems = (input.lineItems ?? []) as postgres.JSONValue;
+  const projectId = input.projectId ?? null;
   const sourceEstimateId = input.sourceEstimateId ?? null;
   const reviewedByUserId = input.reviewedByUserId ?? null;
+  const cleanIdemKey = input.idempotencyKey?.trim().slice(0, 200) || null;
 
-  const [row] = await adminSql`
-    insert into public.contractor_quotes (
-      tenant_id, contact_id, source_estimate_id, version_number,
-      quote_kind, status, trade_category, title, scope_summary,
-      contractor_name, cvr_number, contractor_contact, payment_terms,
-      personalized_pricing_disclosed, base_ex_vat_dkk, vat_rate, total_inc_vat_dkk,
-      line_items_json, reviewed_by_user_id, reviewed_at, expires_at
-    )
-    select c.tenant_id,
-           c.id,
-           ${sourceEstimateId}::uuid,
-           coalesce((
-             select max(q.version_number)
-               from public.contractor_quotes q
-              where q.tenant_id = c.tenant_id
-                and q.contact_id = c.id
-           ), 0) + 1,
-           ${input.quoteKind},
-           'draft',
-           ${tradeCategory},
-           ${input.title},
-           ${input.scopeSummary},
-           coalesce(nullif(btrim(${input.contractorName ?? ''}::text), ''), t.name),
-           coalesce(${input.cvrNumber ?? ''}::text, ''),
-           coalesce(
-             nullif(btrim(${input.contractorContact ?? ''}::text), ''),
-             concat_ws(' · ', nullif(t.owner_email, ''), nullif(t.owner_phone, ''))
-           ),
-           ${paymentTerms},
-           ${personalizedPricingDisclosed},
-           ${baseExVatDkk},
-           ${vatRate},
-           ${totalIncVatDkk},
-           ${jsonb(lineItems)}::jsonb,
-           ${reviewedByUserId}::uuid,
-           case when ${reviewedByUserId}::uuid is not null then now() else null end,
-           ${input.expiresAt ?? null}::timestamptz
-      from public.contacts c
-      join public.tenants t on t.id = c.tenant_id
-     where c.id = ${input.contactId}::uuid
-       and c.tenant_id = ${input.tenantId}::uuid
-       and (
-         ${sourceEstimateId}::uuid is null
-         or exists (
-           select 1
-             from public.project_estimates pe
-            where pe.id = ${sourceEstimateId}::uuid
-              and pe.tenant_id = c.tenant_id
-              and pe.contact_id = c.id
-         )
-       )
+  return adminSql.begin(async (tx) => {
+    // Serialize concurrent idempotency-key retries across the tenant before acquiring the per-contact lock.
+    if (cleanIdemKey) {
+      await tx`select pg_advisory_xact_lock(hashtext(${`${input.tenantId}:idem:${cleanIdemKey}`}))`;
+    }
+    // Serialize concurrent version allocation per (tenant, contact) to prevent version_number races.
+    await tx`select pg_advisory_xact_lock(hashtext(${`${input.tenantId}:${input.contactId}`}))`;
+
+    let idempotencyColumnAvailable = true;
+    if (cleanIdemKey) {
+      const existingLookup = await tx
+        .savepoint(async (sp) => {
+          const [row] = await sp`
+            select
+              id, tenant_id, contact_id, source_estimate_id, version_number,
+              quote_kind, status, trade_category, title, scope_summary,
+              contractor_name, cvr_number, contractor_contact, payment_terms,
+              personalized_pricing_disclosed,
+              base_ex_vat_dkk::float8 as base_ex_vat_dkk,
+              vat_rate::float8 as vat_rate,
+              total_inc_vat_dkk::float8 as total_inc_vat_dkk,
+              line_items_json, reviewed_by_user_id, reviewed_at, published_at,
+              expires_at, accepted_at, accepted_cta_label,
+              early_start_requested, early_start_acknowledged,
+              withdrawal_status, withdrawn_at, completed_at,
+              accepted_snapshot_json, accepted_artifact_sha256,
+              created_at, updated_at
+              from public.contractor_quotes
+             where tenant_id = ${input.tenantId}::uuid
+               and idempotency_key = ${cleanIdemKey}
+             limit 1
+          `;
+          return { supported: true as const, existing: row ?? null };
+        })
+        .catch((err: unknown) => {
+          const code = (err as { code?: string } | null)?.code;
+          if (code === '42703') {
+            return { supported: false as const, existing: null };
+          }
+          throw err;
+        });
+      idempotencyColumnAvailable = existingLookup.supported;
+      const existing = existingLookup.existing;
+      if (existing) {
+        if (String(existing.contact_id) !== input.contactId) {
+          throw new OfferTransitionError(
+            'Idempotency key is already bound to a different contact',
+            409,
+          );
+        }
+        return {
+          ...mapContractorQuoteRow(existing as Record<string, unknown>),
+          idempotentReplay: true,
+        };
+      }
+    }
+
+    const [row] = projectId || (cleanIdemKey && idempotencyColumnAvailable)
+      ? await tx`
+          insert into public.contractor_quotes (
+            tenant_id, contact_id, project_id, source_estimate_id, version_number,
+            quote_kind, status, trade_category, title, scope_summary,
+            contractor_name, cvr_number, contractor_contact, payment_terms,
+            personalized_pricing_disclosed, base_ex_vat_dkk, vat_rate, total_inc_vat_dkk,
+            line_items_json, reviewed_by_user_id, reviewed_at, expires_at, idempotency_key
+          )
+          select c.tenant_id,
+                 c.id,
+                 ${projectId}::uuid,
+                 ${sourceEstimateId}::uuid,
+                 coalesce((
+                   select max(q.version_number)
+                     from public.contractor_quotes q
+                    where q.tenant_id = c.tenant_id
+                      and q.contact_id = c.id
+                 ), 0) + 1,
+                 ${input.quoteKind},
+                 'draft',
+                 ${tradeCategory},
+                 ${input.title},
+                 ${input.scopeSummary},
+                 coalesce(nullif(btrim(${input.contractorName ?? ''}::text), ''), t.name),
+                 coalesce(${input.cvrNumber ?? ''}::text, ''),
+                 coalesce(
+                   nullif(btrim(${input.contractorContact ?? ''}::text), ''),
+                   concat_ws(' · ', nullif(t.owner_email, ''), nullif(t.owner_phone, ''))
+                 ),
+                 ${paymentTerms},
+                 ${personalizedPricingDisclosed},
+                 ${baseExVatDkk},
+                 ${vatRate},
+                 ${totalIncVatDkk},
+                 ${jsonb(lineItems)}::jsonb,
+                 ${reviewedByUserId}::uuid,
+                 case when ${reviewedByUserId}::uuid is not null then now() else null end,
+                 ${input.expiresAt ?? null}::timestamptz,
+                 ${cleanIdemKey}
+            from public.contacts c
+            join public.tenants t on t.id = c.tenant_id
+           where c.id = ${input.contactId}::uuid
+             and c.tenant_id = ${input.tenantId}::uuid
+             and (
+               ${sourceEstimateId}::uuid is null
+               or exists (
+                 select 1
+                   from public.project_estimates pe
+                  where pe.id = ${sourceEstimateId}::uuid
+                    and pe.tenant_id = c.tenant_id
+                    and pe.contact_id = c.id
+               )
+             )
+          returning
+            id, tenant_id, contact_id, source_estimate_id, version_number,
+            quote_kind, status, trade_category, title, scope_summary,
+            contractor_name, cvr_number, contractor_contact, payment_terms,
+            personalized_pricing_disclosed,
+            base_ex_vat_dkk::float8 as base_ex_vat_dkk,
+            vat_rate::float8 as vat_rate,
+            total_inc_vat_dkk::float8 as total_inc_vat_dkk,
+            line_items_json, reviewed_by_user_id, reviewed_at, published_at,
+            expires_at, accepted_at, accepted_cta_label,
+            early_start_requested, early_start_acknowledged,
+            withdrawal_status, withdrawn_at, completed_at,
+            accepted_snapshot_json, accepted_artifact_sha256,
+            created_at, updated_at
+        `
+      : await tx`
+          insert into public.contractor_quotes (
+            tenant_id, contact_id, source_estimate_id, version_number,
+            quote_kind, status, trade_category, title, scope_summary,
+            contractor_name, cvr_number, contractor_contact, payment_terms,
+            personalized_pricing_disclosed, base_ex_vat_dkk, vat_rate, total_inc_vat_dkk,
+            line_items_json, reviewed_by_user_id, reviewed_at, expires_at
+          )
+          select c.tenant_id,
+                 c.id,
+                 ${sourceEstimateId}::uuid,
+                 coalesce((
+                   select max(q.version_number)
+                     from public.contractor_quotes q
+                    where q.tenant_id = c.tenant_id
+                      and q.contact_id = c.id
+                 ), 0) + 1,
+                 ${input.quoteKind},
+                 'draft',
+                 ${tradeCategory},
+                 ${input.title},
+                 ${input.scopeSummary},
+                 coalesce(nullif(btrim(${input.contractorName ?? ''}::text), ''), t.name),
+                 coalesce(${input.cvrNumber ?? ''}::text, ''),
+                 coalesce(
+                   nullif(btrim(${input.contractorContact ?? ''}::text), ''),
+                   concat_ws(' · ', nullif(t.owner_email, ''), nullif(t.owner_phone, ''))
+                 ),
+                 ${paymentTerms},
+                 ${personalizedPricingDisclosed},
+                 ${baseExVatDkk},
+                 ${vatRate},
+                 ${totalIncVatDkk},
+                 ${jsonb(lineItems)}::jsonb,
+                 ${reviewedByUserId}::uuid,
+                 case when ${reviewedByUserId}::uuid is not null then now() else null end,
+                 ${input.expiresAt ?? null}::timestamptz
+            from public.contacts c
+            join public.tenants t on t.id = c.tenant_id
+           where c.id = ${input.contactId}::uuid
+             and c.tenant_id = ${input.tenantId}::uuid
+             and (
+               ${sourceEstimateId}::uuid is null
+               or exists (
+                 select 1
+                   from public.project_estimates pe
+                  where pe.id = ${sourceEstimateId}::uuid
+                    and pe.tenant_id = c.tenant_id
+                    and pe.contact_id = c.id
+               )
+             )
+          returning
+            id, tenant_id, contact_id, source_estimate_id, version_number,
+            quote_kind, status, trade_category, title, scope_summary,
+            contractor_name, cvr_number, contractor_contact, payment_terms,
+            personalized_pricing_disclosed,
+            base_ex_vat_dkk::float8 as base_ex_vat_dkk,
+            vat_rate::float8 as vat_rate,
+            total_inc_vat_dkk::float8 as total_inc_vat_dkk,
+            line_items_json, reviewed_by_user_id, reviewed_at, published_at,
+            expires_at, accepted_at, accepted_cta_label,
+            early_start_requested, early_start_acknowledged,
+            withdrawal_status, withdrawn_at, completed_at,
+            accepted_snapshot_json, accepted_artifact_sha256,
+            created_at, updated_at
+        `;
+
+    if (!row) {
+      throw new OfferTransitionError('Contact or source estimate does not belong to tenant', 403);
+    }
+    return {
+      ...mapContractorQuoteRow(row as Record<string, unknown>),
+      idempotentReplay: false,
+    };
+  });
+}
+
+/**
+ * Edits an unpublished draft formal offer or reviewed estimate in place.
+ * Published, accepted, withdrawn, expired, and superseded offers are immutable.
+ */
+export async function updateContractorQuoteDraftRecord(input: {
+  tenantId: string;
+  quoteId: string;
+  reviewedByUserId: string;
+  title?: string;
+  scopeSummary?: string;
+  contractorName?: string;
+  cvrNumber?: string;
+  contractorContact?: string;
+  paymentTerms?: string;
+  personalizedPricingDisclosed?: boolean;
+  baseExVatDkk?: number;
+  vatRate?: number;
+  totalIncVatDkk?: number;
+  lineItems?: unknown[];
+  expiresAt?: string | null;
+}): Promise<ContractorQuoteRecord> {
+  if (!UUID_RE.test(input.tenantId) || !UUID_RE.test(input.quoteId) || !UUID_RE.test(input.reviewedByUserId)) {
+    throw new OfferTransitionError('Invalid tenantId, quoteId, or reviewedByUserId', 400);
+  }
+
+  const [existing] = await adminSql`
+    select id, status, base_ex_vat_dkk::float8 as base_ex_vat_dkk, vat_rate::float8 as vat_rate
+      from public.contractor_quotes
+     where id = ${input.quoteId}::uuid
+       and tenant_id = ${input.tenantId}::uuid
+     limit 1
+  `;
+  if (!existing) {
+    throw new OfferTransitionError('Contractor quote not found', 404);
+  }
+  if (existing.status !== 'draft') {
+    throw new OfferTransitionError(
+      `Only draft quotes can be edited in place (current status: ${String(existing.status)})`,
+      409,
+    );
+  }
+
+  const nextVatRate = input.vatRate ?? Number(existing.vat_rate ?? 0.25);
+  const nextBaseExVat =
+    input.baseExVatDkk !== undefined
+      ? Math.round(input.baseExVatDkk * 100) / 100
+      : Number(existing.base_ex_vat_dkk);
+  const nextTotalIncVat =
+    input.totalIncVatDkk !== undefined
+      ? Math.round(input.totalIncVatDkk * 100) / 100
+      : Math.round(nextBaseExVat * (1 + nextVatRate) * 100) / 100;
+
+  if (nextBaseExVat < 0 || nextTotalIncVat < 0 || nextVatRate < 0 || nextVatRate > 0.5) {
+    throw new OfferTransitionError('Invalid quote monetary amounts or VAT rate', 400);
+  }
+
+  const [updated] = await adminSql`
+    update public.contractor_quotes
+       set title = coalesce(${input.title ?? null}::text, title),
+           scope_summary = coalesce(${input.scopeSummary ?? null}::text, scope_summary),
+           contractor_name = coalesce(nullif(btrim(${input.contractorName ?? ''}::text), ''), contractor_name),
+           cvr_number = coalesce(${input.cvrNumber ?? null}::text, cvr_number),
+           contractor_contact = coalesce(nullif(btrim(${input.contractorContact ?? ''}::text), ''), contractor_contact),
+           payment_terms = coalesce(${input.paymentTerms ?? null}::text, payment_terms),
+           personalized_pricing_disclosed = coalesce(${input.personalizedPricingDisclosed ?? null}::boolean, personalized_pricing_disclosed),
+           base_ex_vat_dkk = ${nextBaseExVat},
+           vat_rate = ${nextVatRate},
+           total_inc_vat_dkk = ${nextTotalIncVat},
+           line_items_json = coalesce(${input.lineItems !== undefined ? jsonb(input.lineItems as postgres.JSONValue) : null}::jsonb, line_items_json),
+           expires_at = case when ${input.expiresAt !== undefined} then ${input.expiresAt ?? null}::timestamptz else expires_at end,
+           reviewed_by_user_id = ${input.reviewedByUserId}::uuid,
+           reviewed_at = now(),
+           updated_at = now()
+     where id = ${input.quoteId}::uuid
+       and tenant_id = ${input.tenantId}::uuid
+       and status = 'draft'
     returning
       id, tenant_id, contact_id, source_estimate_id, version_number,
       quote_kind, status, trade_category, title, scope_summary,
@@ -1776,11 +2280,10 @@ export async function createContractorQuoteRecord(input: {
       accepted_snapshot_json, accepted_artifact_sha256,
       created_at, updated_at
   `;
-
-  if (!row) {
-    throw new OfferTransitionError('Contact or source estimate does not belong to tenant', 403);
+  if (!updated) {
+    throw new OfferTransitionError('Draft quote could not be updated due to a concurrent status change', 409);
   }
-  return mapContractorQuoteRow(row as Record<string, unknown>);
+  return mapContractorQuoteRow(updated as Record<string, unknown>);
 }
 
 export async function publishContractorQuoteRecord(input: {
@@ -1794,55 +2297,127 @@ export async function publishContractorQuoteRecord(input: {
     throw new OfferTransitionError('Invalid tenantId, quoteId, or reviewedByUserId', 400);
   }
 
-  const [row] = await adminSql`
-    with target as (
-      select id, tenant_id, contact_id, quote_kind
-        from public.contractor_quotes
-       where id = ${input.quoteId}::uuid
-         and tenant_id = ${input.tenantId}::uuid
-         and status = 'draft'
-         and exists (
-           select 1 from public.users u where u.id = ${input.reviewedByUserId}::uuid and u.is_active
-         )
-       limit 1
-    ),
-    supersede as (
+  const row = await adminSql.begin(async (tx) => {
+    // Scope superseding by project_id (0042) so publishing a formal offer for Job B
+    // never supersedes Job A's active published formal offer for the same customer.
+    // Fall back safely inside a savepoint on pre-0042 schemas without project_id.
+    const projectScoped = await tx
+      .savepoint(async (sp) => {
+        const [published] = await sp`
+          with target as (
+            select id, tenant_id, contact_id, project_id, quote_kind
+              from public.contractor_quotes
+             where id = ${input.quoteId}::uuid
+               and tenant_id = ${input.tenantId}::uuid
+               and status = 'draft'
+               and exists (
+                 select 1 from public.users u where u.id = ${input.reviewedByUserId}::uuid and u.is_active
+               )
+             limit 1
+          ),
+          supersede as (
+            update public.contractor_quotes q
+               set status = 'superseded',
+                   updated_at = now()
+              from target t
+             where q.tenant_id = t.tenant_id
+               and q.contact_id = t.contact_id
+               and q.project_id is not distinct from t.project_id
+               and q.quote_kind = t.quote_kind
+               and q.status = 'published'
+               and q.id <> t.id
+          )
+          update public.contractor_quotes q
+             set status = 'published',
+                 reviewed_by_user_id = ${input.reviewedByUserId}::uuid,
+                 reviewed_at = coalesce(q.reviewed_at, now()),
+                 published_at = now(),
+                 contractor_contact = coalesce(nullif(btrim(${input.contractorContact ?? ''}::text), ''), q.contractor_contact),
+                 expires_at = coalesce(${input.expiresAt ?? null}::timestamptz, q.expires_at, now() + interval '30 days'),
+                 updated_at = now()
+            from target t
+           where q.id = t.id
+             and q.tenant_id = t.tenant_id
+          returning
+            q.id, q.tenant_id, q.contact_id, q.source_estimate_id, q.version_number,
+            q.quote_kind, q.status, q.trade_category, q.title, q.scope_summary,
+            q.contractor_name, q.cvr_number, q.contractor_contact, q.payment_terms,
+            q.personalized_pricing_disclosed,
+            q.base_ex_vat_dkk::float8 as base_ex_vat_dkk,
+            q.vat_rate::float8 as vat_rate,
+            q.total_inc_vat_dkk::float8 as total_inc_vat_dkk,
+            q.line_items_json, q.reviewed_by_user_id, q.reviewed_at, q.published_at,
+            q.expires_at, q.accepted_at, q.accepted_cta_label,
+            q.early_start_requested, q.early_start_acknowledged,
+            q.withdrawal_status, q.withdrawn_at, q.completed_at,
+            q.accepted_snapshot_json, q.accepted_artifact_sha256,
+            q.created_at, q.updated_at
+        `;
+        return { ok: true as const, row: published ?? null };
+      })
+      .catch((err: unknown) => {
+        const code = (err as { code?: string } | null)?.code;
+        if (code === '42703') {
+          return { ok: false as const, row: null };
+        }
+        throw err;
+      });
+
+    if (projectScoped.ok) {
+      return projectScoped.row;
+    }
+
+    const [legacyPublished] = await tx`
+      with target as (
+        select id, tenant_id, contact_id, quote_kind
+          from public.contractor_quotes
+         where id = ${input.quoteId}::uuid
+           and tenant_id = ${input.tenantId}::uuid
+           and status = 'draft'
+           and exists (
+             select 1 from public.users u where u.id = ${input.reviewedByUserId}::uuid and u.is_active
+           )
+         limit 1
+      ),
+      supersede as (
+        update public.contractor_quotes q
+           set status = 'superseded',
+               updated_at = now()
+          from target t
+         where q.tenant_id = t.tenant_id
+           and q.contact_id = t.contact_id
+           and q.quote_kind = t.quote_kind
+           and q.status = 'published'
+           and q.id <> t.id
+      )
       update public.contractor_quotes q
-         set status = 'superseded',
+         set status = 'published',
+             reviewed_by_user_id = ${input.reviewedByUserId}::uuid,
+             reviewed_at = coalesce(q.reviewed_at, now()),
+             published_at = now(),
+             contractor_contact = coalesce(nullif(btrim(${input.contractorContact ?? ''}::text), ''), q.contractor_contact),
+             expires_at = coalesce(${input.expiresAt ?? null}::timestamptz, q.expires_at, now() + interval '30 days'),
              updated_at = now()
         from target t
-       where q.tenant_id = t.tenant_id
-         and q.contact_id = t.contact_id
-         and q.quote_kind = t.quote_kind
-         and q.status = 'published'
-         and q.id <> t.id
-    )
-    update public.contractor_quotes q
-       set status = 'published',
-           reviewed_by_user_id = ${input.reviewedByUserId}::uuid,
-           reviewed_at = coalesce(q.reviewed_at, now()),
-           published_at = now(),
-           contractor_contact = coalesce(nullif(btrim(${input.contractorContact ?? ''}::text), ''), q.contractor_contact),
-           expires_at = coalesce(${input.expiresAt ?? null}::timestamptz, q.expires_at, now() + interval '30 days'),
-           updated_at = now()
-      from target t
-     where q.id = t.id
-       and q.tenant_id = t.tenant_id
-    returning
-      q.id, q.tenant_id, q.contact_id, q.source_estimate_id, q.version_number,
-      q.quote_kind, q.status, q.trade_category, q.title, q.scope_summary,
-      q.contractor_name, q.cvr_number, q.contractor_contact, q.payment_terms,
-      q.personalized_pricing_disclosed,
-      q.base_ex_vat_dkk::float8 as base_ex_vat_dkk,
-      q.vat_rate::float8 as vat_rate,
-      q.total_inc_vat_dkk::float8 as total_inc_vat_dkk,
-      q.line_items_json, q.reviewed_by_user_id, q.reviewed_at, q.published_at,
-      q.expires_at, q.accepted_at, q.accepted_cta_label,
-      q.early_start_requested, q.early_start_acknowledged,
-      q.withdrawal_status, q.withdrawn_at, q.completed_at,
-      q.accepted_snapshot_json, q.accepted_artifact_sha256,
-      q.created_at, q.updated_at
-  `;
+       where q.id = t.id
+         and q.tenant_id = t.tenant_id
+      returning
+        q.id, q.tenant_id, q.contact_id, q.source_estimate_id, q.version_number,
+        q.quote_kind, q.status, q.trade_category, q.title, q.scope_summary,
+        q.contractor_name, q.cvr_number, q.contractor_contact, q.payment_terms,
+        q.personalized_pricing_disclosed,
+        q.base_ex_vat_dkk::float8 as base_ex_vat_dkk,
+        q.vat_rate::float8 as vat_rate,
+        q.total_inc_vat_dkk::float8 as total_inc_vat_dkk,
+        q.line_items_json, q.reviewed_by_user_id, q.reviewed_at, q.published_at,
+        q.expires_at, q.accepted_at, q.accepted_cta_label,
+        q.early_start_requested, q.early_start_acknowledged,
+        q.withdrawal_status, q.withdrawn_at, q.completed_at,
+        q.accepted_snapshot_json, q.accepted_artifact_sha256,
+        q.created_at, q.updated_at
+    `;
+    return legacyPublished ?? null;
+  });
 
   if (!row) {
     const [existing] = await adminSql`
@@ -2087,6 +2662,77 @@ export async function recordCustomerWithdrawalRecord(input: {
 
   const effectiveWithdrawnAt = input.withdrawnAt ?? new Date().toISOString();
 
+  const [quote] = await adminSql`
+    select status, withdrawal_status, accepted_at,
+           early_start_requested, early_start_acknowledged, completed_at,
+           total_inc_vat_dkk::float8 as total_inc_vat_dkk,
+           accepted_snapshot_json
+      from public.contractor_quotes
+     where id = ${input.quoteId}::uuid
+       and tenant_id = ${input.tenantId}::uuid
+       and (${input.contactId ?? null}::uuid is null or contact_id = ${input.contactId ?? null}::uuid)
+     limit 1
+  `;
+  if (!quote) {
+    throw new OfferTransitionError('Formal offer not found', 404);
+  }
+  if (quote.withdrawal_status === 'withdrawn') {
+    throw new OfferTransitionError('Formal offer has already been withdrawn', 409);
+  }
+  if (quote.withdrawal_status === 'lost_on_completion') {
+    throw new OfferTransitionError(
+      'Withdrawal right was lost upon full service completion with prior early-start consent',
+      409,
+    );
+  }
+  if (quote.status !== 'accepted' || !quote.accepted_at) {
+    throw new OfferTransitionError('Only accepted formal offers can be withdrawn', 409);
+  }
+
+  const snapshot = parseJsonField<Record<string, unknown>>(quote.accepted_snapshot_json, {});
+  const durableDeliveredAtIso =
+    typeof snapshot.durableConfirmationDeliveredAtIso === 'string'
+      ? snapshot.durableConfirmationDeliveredAtIso
+      : null;
+  const completedWorkRatio =
+    typeof snapshot.completedWorkRatio === 'number' ? snapshot.completedWorkRatio : 0;
+  const acceptedAtIso = new Date(quote.accepted_at as string).toISOString();
+  const completedAtIso = quote.completed_at
+    ? new Date(quote.completed_at as string).toISOString()
+    : null;
+
+  // The 14-day window is the minimum: § 19(4) extends it to 12 months + 14
+  // days when the trader never delivered the durable withdrawal notice.
+  const eligibility = evaluateWithdrawalEligibility({
+    acceptedAtIso,
+    durableConfirmationDeliveredAtIso: durableDeliveredAtIso,
+    withdrawnAtIso: effectiveWithdrawnAt,
+    completedAtIso,
+    earlyStartRequested: Boolean(quote.early_start_requested),
+    earlyStartAcknowledged: Boolean(quote.early_start_acknowledged),
+    completedWorkRatio,
+    totalIncVatDkk: Number(quote.total_inc_vat_dkk ?? 0),
+  });
+  if (!eligibility.withdrawalWindowApplies) {
+    throw new OfferTransitionError('The withdrawal right does not apply to this offer', 409);
+  }
+  if (eligibility.withdrawalLostOnCompletion) {
+    throw new OfferTransitionError(
+      'Withdrawal right was lost upon full service completion with prior early-start consent',
+      409,
+    );
+  }
+  if (!eligibility.timelyWithdrawal) {
+    if (Date.parse(effectiveWithdrawnAt) < Date.parse(acceptedAtIso)) {
+      throw new OfferTransitionError('Withdrawal cannot predate acceptance', 409);
+    }
+    throw new OfferTransitionError(
+      `Withdrawal window has expired (effective deadline ${eligibility.effectiveDeadlineIso}` +
+        `${eligibility.extendedDueToMissingDurableNotice ? ', extended under forbrugeraftaleloven § 19, stk. 4' : ''})`,
+      409,
+    );
+  }
+
   const [updated] = await adminSql`
     update public.contractor_quotes
        set status = 'withdrawn',
@@ -2100,8 +2746,8 @@ export async function recordCustomerWithdrawalRecord(input: {
        and withdrawal_status = 'active'
        and accepted_at is not null
        and ${effectiveWithdrawnAt}::timestamptz >= accepted_at
-       and ${effectiveWithdrawnAt}::timestamptz <= accepted_at + interval '14 days'
-    returning
+       and ${effectiveWithdrawnAt}::timestamptz <= ${eligibility.effectiveDeadlineIso}::timestamptz
+     returning
       id, tenant_id, contact_id, source_estimate_id, version_number,
       quote_kind, status, trade_category, title, scope_summary,
       contractor_name, cvr_number, contractor_contact, payment_terms,
@@ -2141,7 +2787,10 @@ export async function recordCustomerWithdrawalRecord(input: {
     if (existing.status !== 'accepted' || !existing.accepted_at) {
       throw new OfferTransitionError('Only accepted formal offers can be withdrawn', 409);
     }
-    throw new OfferTransitionError('14-day statutory withdrawal window has expired', 409);
+    throw new OfferTransitionError(
+      `Withdrawal could not be recorded; the effective deadline was ${eligibility.effectiveDeadlineIso}`,
+      409,
+    );
   }
 
   return mapContractorQuoteRow(updated as Record<string, unknown>);
@@ -2282,7 +2931,13 @@ export async function createOrGetOverrunAlertRecord(input: {
   const baselineOre = Math.round(baselineIncVatDkk * 100);
   const revisedOre = Math.round(revisedIncVatDkk * 100);
   const overrunTriggered = revisedOre * 10_000 > baselineOre * 11_500;
-  const overrunPct = Math.round((((revisedOre - baselineOre) / baselineOre) * 100) * 10000) / 10000;
+  // UNIT CONTRACT: `quote_overrun_alerts.overrun_pct` and this function's
+  // `overrunPct` result are percentage points (15 means +15 %), because the
+  // portal renders them directly with a `%` suffix. The compliance helper
+  // evaluateEstimateOverrunAlert returns the same ratio as a fraction
+  // (0.15 = 15 %) for its threshold math. Convert only at this persistence boundary.
+  const overrunFraction = (revisedOre - baselineOre) / baselineOre;
+  const overrunPct = Math.round(overrunFraction * 100 * 10000) / 10000;
   const reviewedVersion = Number(quote.version_number);
 
   if (!overrunTriggered) {
@@ -2501,7 +3156,7 @@ export async function upsertShowcaseLeadRecord(input: {
                when ${input.hasExplicitName} then ${input.fullName.slice(0, 120)}
                else coalesce(nullif(full_name, ''), ${input.fullName.slice(0, 120)})
              end,
-             phone_number = coalesce(${input.phoneNumber}, phone_number),
+             phone_number = coalesce(nullif(phone_number, ''), ${input.phoneNumber}),
              pipeline_stage = case
                when ${input.pipelineStage} = 'dire_escalated' then 'dire_escalated'::pipeline_stage
                when pipeline_stage in ('new_lead', 'contacted') and ${input.pipelineStage} = 'qualified' then 'qualified'::pipeline_stage
@@ -2675,11 +3330,14 @@ export async function resolvePublicVisitorContactRecord(input: {
   phoneNumber?: string | null;
   email?: string | null;
   fullName?: string | null;
+  verifiedContactId?: string | null;
   preferredChannel?: 'web_chat' | 'sms' | 'messenger' | 'whatsapp' | 'instagram' | 'email';
   language?: 'da' | 'en';
 }): Promise<{
   contactId: string;
   linkedExistingPhoneContact: boolean;
+  ambiguousPhoneMatch: boolean;
+  mergedAnonymousLead: boolean;
   phoneNumber: string | null;
   preferredChannel: string;
 }> {
@@ -2694,14 +3352,27 @@ export async function resolvePublicVisitorContactRecord(input: {
   const normalizedPhone = normalizeE164PhoneForSharedMemory(input.phoneNumber);
   const cleanEmail = input.email?.trim().toLowerCase().slice(0, 200) || null;
   const cleanName = input.fullName?.trim().slice(0, 120) || null;
-  const channelPreference = input.preferredChannel ?? 'web_chat';
-  const dbPreferredChannel = channelPreference === 'sms' ? 'sms' : 'web_chat';
+  const channelPreference = 'web_chat';
   const language = input.language === 'en' ? 'en' : 'da';
 
-  let existingByPhone: { id: string; phone_number: string | null } | null = null;
+  return adminSql.begin(async (tx) => {
+    // Visitor resolution was select-then-insert: two concurrent widget turns could
+    // both miss and create duplicate contacts (or 500 on the phone/email unique
+    // indexes). Serialize per tenant plus the strongest identity we have.
+    await tx`select pg_advisory_xact_lock(hashtext(${`visitor:${input.tenantId}:${normalizedPhone ?? cleanKey}`}))`;
+
+    const isUniqueViolation = (err: unknown): boolean =>
+      (err as { code?: string } | null)?.code === '23505';
+
+    let existingByPhone: {
+    id: string;
+    phoneNumber: string | null;
+    email: string | null;
+    fullName: string | null;
+  } | null = null;
   if (normalizedPhone) {
-    const rows = await adminSql`
-      select id, phone_number
+    const rows = await tx`
+      select id, phone_number, email, full_name
         from public.contacts
        where tenant_id = ${input.tenantId}::uuid
          and (
@@ -2722,91 +3393,799 @@ export async function resolvePublicVisitorContactRecord(input: {
     if (rows[0]?.id) {
       existingByPhone = {
         id: String(rows[0].id),
-        phone_number: (rows[0].phone_number as string | null) ?? normalizedPhone,
+        phoneNumber: (rows[0].phone_number as string | null) ?? normalizedPhone,
+        email: (rows[0].email as string | null) ?? null,
+        fullName: (rows[0].full_name as string | null) ?? null,
       };
     }
   }
 
-  let existingByVisitor: { id: string; phone_number: string | null } | null = null;
-  const visitorRows = await adminSql`
-    select id, phone_number
+  // Owner-verified reconnect link: load the verified contact directly even when
+  // the homeowner opens `/embed/<slug>?verify=<token>` without re-typing their phone.
+  if (!existingByPhone && input.verifiedContactId && UUID_RE.test(input.verifiedContactId)) {
+    const verifiedRows = await tx`
+      select id, phone_number, email, full_name
+        from public.contacts
+       where id = ${input.verifiedContactId}::uuid
+         and tenant_id = ${input.tenantId}::uuid
+       limit 1
+    `;
+    if (verifiedRows[0]?.id) {
+      existingByPhone = {
+        id: String(verifiedRows[0].id),
+        phoneNumber: (verifiedRows[0].phone_number as string | null) ?? null,
+        email: (verifiedRows[0].email as string | null) ?? null,
+        fullName: (verifiedRows[0].full_name as string | null) ?? null,
+      };
+    }
+  }
+
+  let existingByVisitor: {
+    id: string;
+    phoneNumber: string | null;
+    email: string | null;
+    fullName: string | null;
+  } | null = null;
+  const visitorRows = await tx`
+    select id, phone_number, email, full_name
       from public.contacts
      where tenant_id = ${input.tenantId}::uuid
-       and coalesce(shared_memory_summary, '') like ${`%${visitorTag}%`}
+       and position(${visitorTag} in coalesce(shared_memory_summary, '')) > 0
      order by updated_at desc
      limit 1
   `;
   if (visitorRows[0]?.id) {
     existingByVisitor = {
       id: String(visitorRows[0].id),
-      phone_number: (visitorRows[0].phone_number as string | null) ?? null,
+      phoneNumber: (visitorRows[0].phone_number as string | null) ?? null,
+      email: (visitorRows[0].email as string | null) ?? null,
+      fullName: (visitorRows[0].full_name as string | null) ?? null,
     };
   }
 
-  const target = existingByPhone ?? existingByVisitor;
-  if (target) {
-    const channelNote =
-      channelPreference !== 'web_chat'
-        ? `Foretrukken kanal: ${channelPreference}`
-        : null;
-    await adminSql`
-      update public.contacts
-         set phone_number = coalesce(${normalizedPhone}, phone_number),
-             email = coalesce(${cleanEmail}, email),
-             full_name = coalesce(nullif(full_name, ''), ${cleanName}),
-             shared_memory_summary = left(
-               concat_ws(
-                 E'\n',
-                 nullif(shared_memory_summary, ''),
-                 case
-                   when coalesce(shared_memory_summary, '') like ${`%${visitorTag}%`} then null
-                   else ${visitorTag}::text
-                 end,
-                 ${channelNote}::text
+  const verifiedOwnership = Boolean(
+    existingByPhone &&
+    input.verifiedContactId &&
+    UUID_RE.test(input.verifiedContactId) &&
+    existingByPhone.id === input.verifiedContactId,
+  );
+  const decision = evaluateVisitorMatch({
+    existingByPhone,
+    existingByVisitor,
+    verifiedOwnership,
+  });
+
+  // 1. Confirmed merge: re-parent anonymous widget history onto the confirmed phone contact (zero orphaning).
+  if (decision.action === 'merge_confirmed') {
+    {
+      const sourceId = decision.mergeSourceContactId;
+      const targetId = decision.targetContactId;
+      const [src] = await tx`
+        select shared_memory_summary, email, full_name,
+               pipeline_stage::text as pipeline_stage, lead_score,
+               estimated_value_dkk::float8 as estimated_value_dkk
+          from public.contacts
+         where id = ${sourceId}::uuid and tenant_id = ${input.tenantId}::uuid
+         limit 1
+      `;
+      const sourceStage = typeof src?.pipeline_stage === 'string' ? src.pipeline_stage : null;
+      const sourceLeadScore = Number(src?.lead_score ?? 0);
+      const sourceEstimatedValue = Number(src?.estimated_value_dkk ?? 0);
+      await tx`
+        update public.messages set contact_id = ${targetId}::uuid
+         where tenant_id = ${input.tenantId}::uuid and contact_id = ${sourceId}::uuid
+      `;
+      // Savepoint-isolated so pre-0042 schemas (without customer_projects) never abort the outer transaction (25P02).
+      await tx
+        .savepoint(async (sp) => {
+          await sp`
+            update public.customer_projects set contact_id = ${targetId}::uuid, updated_at = now()
+             where tenant_id = ${input.tenantId}::uuid and contact_id = ${sourceId}::uuid
+          `;
+        })
+        .catch(() => undefined);
+      await tx`
+        update public.project_estimates set contact_id = ${targetId}::uuid
+         where tenant_id = ${input.tenantId}::uuid and contact_id = ${sourceId}::uuid
+      `;
+      // Savepoint-isolated so pending-visit uniqueness conflicts roll back only the savepoint,
+      // then supersede any duplicate pending visit on sourceId before moving rows onto targetId.
+      const movedVisitsDirectly = await tx
+        .savepoint(async (sp) => {
+          await sp`
+            update public.inspection_requests set contact_id = ${targetId}::uuid, updated_at = now()
+             where tenant_id = ${input.tenantId}::uuid and contact_id = ${sourceId}::uuid
+          `;
+          return true;
+        })
+        .catch(() => false);
+      if (!movedVisitsDirectly) {
+        await tx
+          .savepoint(async (sp) => {
+            await sp`
+              update public.inspection_requests
+                 set status = 'superseded',
+                     notes = left(
+                       concat_ws(E'\n', nullif(notes, ''), '[Superseded during verified visitor merge]'),
+                       2000
+                     ),
+                     updated_at = now()
+               where tenant_id = ${input.tenantId}::uuid
+                 and contact_id = ${sourceId}::uuid
+                 and status = 'requested'
+            `;
+            await sp`
+              update public.inspection_requests set contact_id = ${targetId}::uuid, updated_at = now()
+               where tenant_id = ${input.tenantId}::uuid and contact_id = ${sourceId}::uuid
+            `;
+          })
+          .catch(() => undefined);
+      }
+      await tx`
+        update public.contact_media set contact_id = ${targetId}::uuid
+         where tenant_id = ${input.tenantId}::uuid and contact_id = ${sourceId}::uuid
+      `;
+      await tx`
+        update public.contractor_quotes set contact_id = ${targetId}::uuid, updated_at = now()
+         where tenant_id = ${input.tenantId}::uuid and contact_id = ${sourceId}::uuid
+      `;
+      // Re-parent every other contact-owned table consistently. Each runs in its
+      // own savepoint so a missing legacy table or a unique collision only skips
+      // that table instead of aborting the whole verified merge (25P02).
+      for (const statement of [
+        () => tx`update public.call_logs set contact_id = ${targetId}::uuid where tenant_id = ${input.tenantId}::uuid and contact_id = ${sourceId}::uuid`,
+        () => tx`update public.followup_sequences set contact_id = ${targetId}::uuid, updated_at = now() where tenant_id = ${input.tenantId}::uuid and contact_id = ${sourceId}::uuid`,
+        () => tx`update public.google_reviews set contact_id = ${targetId}::uuid where tenant_id = ${input.tenantId}::uuid and contact_id = ${sourceId}::uuid`,
+        () => tx`update public.service_jobs set contact_id = ${targetId}::uuid, updated_at = now() where tenant_id = ${input.tenantId}::uuid and contact_id = ${sourceId}::uuid`,
+      ]) {
+        await tx.savepoint(async () => statement()).catch(() => undefined);
+      }
+      const sourceSummary = String(src?.shared_memory_summary ?? '').trim();
+      await tx`
+        update public.contacts
+           set email = coalesce(${cleanEmail}, email, ${(src?.email as string | null) ?? null}),
+               full_name = coalesce(nullif(full_name, ''), ${cleanName}, nullif(${(src?.full_name as string | null) ?? ''}, '')),
+               pipeline_stage = case
+                 when pipeline_stage in ('closed_won', 'closed_lost') then pipeline_stage
+                 when ${sourceStage}::pipeline_stage = 'dire_escalated' then 'dire_escalated'::pipeline_stage
+                 when pipeline_stage = 'dire_escalated' then pipeline_stage
+                 when ${sourceStage}::pipeline_stage = 'booked' then 'booked'::pipeline_stage
+                 when pipeline_stage = 'booked' then pipeline_stage
+                 when ${sourceStage}::pipeline_stage = 'qualified' then 'qualified'::pipeline_stage
+                 when pipeline_stage = 'qualified' then pipeline_stage
+                 when ${sourceStage}::pipeline_stage = 'contacted' then 'contacted'::pipeline_stage
+                 else pipeline_stage
+               end,
+               lead_score = greatest(lead_score, ${sourceLeadScore}),
+               estimated_value_dkk = greatest(coalesce(estimated_value_dkk, 0), ${sourceEstimatedValue}),
+               shared_memory_summary = right(
+                 concat_ws(
+                   E'\n',
+                   nullif(shared_memory_summary, ''),
+                   nullif(${sourceSummary}, ''),
+                   case
+                     when position(${visitorTag} in coalesce(shared_memory_summary, '')) > 0 then null
+                     else ${visitorTag}::text
+                   end
+                 ),
+                 12000
                ),
-               12000
-             ),
-             updated_at = now()
-       where id = ${target.id}::uuid
-         and tenant_id = ${input.tenantId}::uuid
-    `;
+               updated_at = now()
+         where id = ${targetId}::uuid and tenant_id = ${input.tenantId}::uuid
+      `;
+      // Keep stub row as archived audit record (zero hard delete) with visitor tag removed so future lookups hit target.
+      await tx`
+        update public.contacts
+           set shared_memory_summary = left(
+                 '[Merged into confirmed phone contact] ' || replace(coalesce(shared_memory_summary, ''), ${visitorTag}, ''),
+                 12000
+               ),
+               updated_at = now()
+         where id = ${sourceId}::uuid and tenant_id = ${input.tenantId}::uuid
+       `;
+    }
     return {
-      contactId: target.id,
-      linkedExistingPhoneContact: Boolean(existingByPhone),
-      phoneNumber: normalizedPhone ?? target.phone_number,
+      contactId: decision.targetContactId,
+      linkedExistingPhoneContact: true,
+      ambiguousPhoneMatch: false,
+      mergedAnonymousLead: true,
+      phoneNumber: normalizedPhone ?? existingByPhone?.phoneNumber ?? null,
       preferredChannel: channelPreference,
     };
   }
 
-  const initialSummary = [
-    visitorTag,
-    channelPreference !== 'web_chat' ? `Foretrukken kanal: ${channelPreference}` : null,
-  ]
-    .filter(Boolean)
-    .join(' ');
+  // 2. Ambiguous phone match: keep separate until the visitor confirms! Never attach to the other person's lead.
+  if (decision.action === 'keep_separate_ambiguous') {
+    if (decision.targetContactId) {
+      await tx`
+        update public.contacts
+           set email = coalesce(nullif(email, ''), ${cleanEmail}),
+               full_name = coalesce(nullif(full_name, ''), ${cleanName}),
+               updated_at = now()
+         where id = ${decision.targetContactId}::uuid
+           and tenant_id = ${input.tenantId}::uuid
+      `;
+      return {
+        contactId: decision.targetContactId,
+        linkedExistingPhoneContact: false,
+        ambiguousPhoneMatch: true,
+        mergedAnonymousLead: false,
+        phoneNumber: null,
+        preferredChannel: channelPreference,
+      };
+    }
+    const separateRows = await tx
+      .savepoint(async (sp) => sp`
+        insert into public.contacts (
+          tenant_id, full_name, phone_number, email, preferred_language, preferred_channel,
+          pipeline_stage, lead_score, shared_memory_summary
+        ) values (
+          ${input.tenantId}::uuid,
+          ${cleanName},
+          null,
+          ${cleanEmail},
+          ${language},
+          'web_chat'::channel_type,
+          'new_lead'::pipeline_stage,
+          40,
+          ${visitorTag}
+        )
+        returning id
+      `)
+      .catch(async (err: unknown) => {
+        if (!isUniqueViolation(err)) throw err;
+        return tx`
+          select id from public.contacts
+           where tenant_id = ${input.tenantId}::uuid
+             and position(${visitorTag} in coalesce(shared_memory_summary, '')) > 0
+           order by updated_at desc
+           limit 1
+        `;
+      });
+    if (!separateRows[0]) throw new Error('Visitor contact could not be resolved');
+    return {
+      contactId: String(separateRows[0].id),
+      linkedExistingPhoneContact: false,
+      ambiguousPhoneMatch: true,
+      mergedAnonymousLead: false,
+      phoneNumber: null,
+      preferredChannel: channelPreference,
+    };
+  }
 
-  const [inserted] = await adminSql`
-    insert into public.contacts (
-      tenant_id, full_name, phone_number, email, preferred_language, preferred_channel,
-      pipeline_stage, lead_score, shared_memory_summary
-    ) values (
-      ${input.tenantId}::uuid,
-      ${cleanName},
-      ${normalizedPhone},
-      ${cleanEmail},
-      ${language},
-      ${dbPreferredChannel}::channel_type,
-      'new_lead'::pipeline_stage,
-      40,
-      ${initialSummary}
-    )
-    returning id, phone_number
-  `;
+  // 3. Unambiguous existing contact (already linked, verified link on fresh device,
+  //    or switching browser context from an established Customer A to verified Customer B without merging).
+  if (decision.action === 'use_existing') {
+    // An established contact's stored phone/email always wins over unverified
+    // visitor input; only empty fields may be filled from the widget.
+    const targetPhone = decision.linkedExistingPhoneContact
+      ? (existingByPhone?.phoneNumber ?? normalizedPhone ?? null)
+      : (existingByVisitor?.phoneNumber ?? normalizedPhone ?? null);
+    if (existingByVisitor && existingByVisitor.id !== decision.targetContactId) {
+      // Detach only the browser session tag from established Customer A so its history stays untouched
+      // and future messages from this browser resolve strictly to verified Customer B.
+      await tx`
+        update public.contacts
+           set shared_memory_summary = btrim(replace(coalesce(shared_memory_summary, ''), ${visitorTag}, ''))
+         where id = ${existingByVisitor.id}::uuid
+           and tenant_id = ${input.tenantId}::uuid
+      `;
+    }
+    await tx
+      .savepoint(async () => tx`
+        update public.contacts
+           set phone_number = coalesce(nullif(phone_number, ''), ${normalizedPhone})
+         where id = ${decision.targetContactId}::uuid
+           and tenant_id = ${input.tenantId}::uuid
+      `)
+      .catch((err: unknown) => {
+        // Another contact already owns this phone: never steal it.
+        if (!isUniqueViolation(err)) throw err;
+      });
+    await tx
+      .savepoint(async () => tx`
+        update public.contacts
+           set email = coalesce(nullif(email, ''), ${cleanEmail}),
+               full_name = coalesce(nullif(full_name, ''), ${cleanName}),
+               shared_memory_summary = right(
+                 concat_ws(
+                   E'\n',
+                   nullif(shared_memory_summary, ''),
+                   case
+                     when position(${visitorTag} in coalesce(shared_memory_summary, '')) > 0 then null
+                     else ${visitorTag}::text
+                   end
+                 ),
+                 12000
+               ),
+               updated_at = now()
+         where id = ${decision.targetContactId}::uuid
+           and tenant_id = ${input.tenantId}::uuid
+      `)
+      .catch(async (err: unknown) => {
+        if (!isUniqueViolation(err)) throw err;
+        // Email is owned by another contact; still fill the non-unique fields.
+        await tx`
+          update public.contacts
+             set full_name = coalesce(nullif(full_name, ''), ${cleanName}),
+                 shared_memory_summary = case
+                   when position(${visitorTag} in coalesce(shared_memory_summary, '')) > 0
+                     then shared_memory_summary
+                   else right(
+                     concat_ws(E'\n', nullif(shared_memory_summary, ''), ${visitorTag}::text),
+                     12000
+                   )
+                 end,
+                 updated_at = now()
+           where id = ${decision.targetContactId}::uuid
+             and tenant_id = ${input.tenantId}::uuid
+        `;
+      });
+    return {
+      contactId: decision.targetContactId,
+      linkedExistingPhoneContact: decision.linkedExistingPhoneContact,
+      ambiguousPhoneMatch: false,
+      mergedAnonymousLead: false,
+      phoneNumber: targetPhone,
+      preferredChannel: channelPreference,
+    };
+  }
+
+  // 4. Brand-new visitor contact.
+  const insertedRows = await tx
+    .savepoint(async (sp) => sp`
+      insert into public.contacts (
+        tenant_id, full_name, phone_number, email, preferred_language, preferred_channel,
+        pipeline_stage, lead_score, shared_memory_summary
+      ) values (
+        ${input.tenantId}::uuid,
+        ${cleanName},
+        ${normalizedPhone},
+        ${cleanEmail},
+        ${language},
+        'web_chat'::channel_type,
+        'new_lead'::pipeline_stage,
+        40,
+        ${visitorTag}
+      )
+      returning id, phone_number
+    `)
+    .catch(async (err: unknown) => {
+      if (!isUniqueViolation(err)) throw err;
+      // A concurrent turn created this phone/visitor first; reuse it instead of 500ing.
+      return tx`
+        select id, phone_number from public.contacts
+         where tenant_id = ${input.tenantId}::uuid
+           and (
+             (${normalizedPhone}::text is not null and phone_number = ${normalizedPhone})
+             or position(${visitorTag} in coalesce(shared_memory_summary, '')) > 0
+           )
+         order by updated_at desc
+         limit 1
+      `;
+    });
+  const inserted = insertedRows[0];
+  if (!inserted) throw new Error('Visitor contact could not be resolved');
 
   return {
     contactId: String(inserted.id),
     linkedExistingPhoneContact: false,
+    ambiguousPhoneMatch: false,
+    mergedAnonymousLead: false,
     phoneNumber: (inserted.phone_number as string | null) ?? normalizedPhone,
     preferredChannel: channelPreference,
   };
+  });
 }
+
+export interface CustomerProjectRecord {
+  id: string;
+  tenant_id: string;
+  contact_id: string;
+  title: string;
+  project_type: string;
+  pipeline_stage: string;
+  current_scope_json: ProjectScopeState;
+  refusals_json: string[];
+  estimated_min_dkk: number | null;
+  estimated_max_dkk: number | null;
+  estimated_value_dkk: number | null;
+  status: string;
+}
+
+/**
+ * Creates or updates a customer's active project row, replacing corrected scope facts
+ * (e.g. 8 m² -> 12 m²) cleanly while preserving durable refusals.
+ * Falls back gracefully to null if migration 0042 has not yet been applied.
+ */
+export async function upsertCustomerProjectRecord(input: {
+  tenantId: string;
+  contactId: string;
+  projectId?: string | null;
+  title?: string;
+  projectType?: string;
+  scopePatch?: Partial<ProjectScopeState>;
+  refusalsAdded?: string[];
+  stage?: string | null;
+}): Promise<CustomerProjectRecord | null> {
+  if (!UUID_RE.test(input.tenantId) || !UUID_RE.test(input.contactId)) return null;
+  const explicitProjectId =
+    input.projectId && UUID_RE.test(input.projectId) ? input.projectId : null;
+  const projectType = input.projectType?.trim() ?? '';
+
+  const attempt = async (): Promise<CustomerProjectRecord | null> => {
+    try {
+      return await adminSql.begin(async (tx) => {
+        // Serialize every web-side project read-modify-write for one contact so
+        // concurrent turns cannot lose a scope patch or insert two active projects.
+        await tx`select pg_advisory_xact_lock(hashtext(${`customer_project:${input.tenantId}:${input.contactId}`}))`;
+
+        let existing: Record<string, unknown> | undefined;
+        if (explicitProjectId) {
+          [existing] = await tx`
+            select id, tenant_id, contact_id, title, project_type, pipeline_stage::text as pipeline_stage,
+                   current_scope_json, refusals_json,
+                   estimated_min_dkk::float8 as estimated_min_dkk,
+                   estimated_max_dkk::float8 as estimated_max_dkk,
+                   estimated_value_dkk::float8 as estimated_value_dkk,
+                   status
+              from public.customer_projects
+             where id = ${explicitProjectId}::uuid
+               and tenant_id = ${input.tenantId}::uuid
+               and contact_id = ${input.contactId}::uuid
+               and status = 'active'
+             limit 1
+          `;
+        }
+        if (!existing) {
+          // Prefer the active project that matches this message's project type;
+          // otherwise fall back to the most recently touched active project.
+          [existing] = await tx`
+            select id, tenant_id, contact_id, title, project_type, pipeline_stage::text as pipeline_stage,
+                   current_scope_json, refusals_json,
+                   estimated_min_dkk::float8 as estimated_min_dkk,
+                   estimated_max_dkk::float8 as estimated_max_dkk,
+                   estimated_value_dkk::float8 as estimated_value_dkk,
+                   status
+              from public.customer_projects
+             where tenant_id = ${input.tenantId}::uuid
+               and contact_id = ${input.contactId}::uuid
+               and status = 'active'
+             order by
+               (${projectType} <> '' and lower(project_type) = lower(${projectType})) desc,
+               updated_at desc,
+               created_at desc
+             limit 1
+          `;
+        }
+
+        const rawScope = existing?.current_scope_json ?? {};
+        const rawRefusals = existing?.refusals_json ?? [];
+        const merged = mergeProjectScope(
+          parseJsonField<ProjectScopeState>(rawScope, {}),
+          {
+            ...(input.scopePatch ?? {}),
+            ...(input.projectType ? { projectType: input.projectType } : {}),
+          },
+          parseJsonField<string[]>(rawRefusals, []),
+          input.refusalsAdded ?? [],
+        );
+
+        if (existing?.id) {
+          // Compare-and-swap on the raw jsonb so a concurrent voice-worker write
+          // (which does not take this advisory lock) is retried, never overwritten.
+          const [updated] = await tx`
+            update public.customer_projects
+               set title = coalesce(nullif(${input.title ?? ''}::text, ''), title),
+                   project_type = coalesce(nullif(${input.projectType ?? ''}::text, ''), project_type),
+                   current_scope_json = ${jsonb(merged.scope as unknown as postgres.JSONValue)}::jsonb,
+                   refusals_json = ${jsonb(merged.refusals as unknown as postgres.JSONValue)}::jsonb,
+                   pipeline_stage = coalesce(${input.stage ?? null}::pipeline_stage, pipeline_stage),
+                   updated_at = now()
+             where id = ${String(existing.id)}::uuid
+               and tenant_id = ${input.tenantId}::uuid
+               and status = 'active'
+               and current_scope_json = ${jsonb(rawScope as postgres.JSONValue)}::jsonb
+               and refusals_json = ${jsonb(rawRefusals as postgres.JSONValue)}::jsonb
+             returning id, tenant_id, contact_id, title, project_type, pipeline_stage::text as pipeline_stage,
+                       current_scope_json, refusals_json,
+                       estimated_min_dkk::float8 as estimated_min_dkk,
+                       estimated_max_dkk::float8 as estimated_max_dkk,
+                       estimated_value_dkk::float8 as estimated_value_dkk,
+                       status
+          `;
+          if (!updated) return null;
+          return {
+            ...(updated as unknown as CustomerProjectRecord),
+            current_scope_json: normalizeProjectScope(updated.current_scope_json),
+            refusals_json: parseJsonField<string[]>(updated.refusals_json, []),
+          };
+        }
+
+        const [inserted] = await tx`
+          insert into public.customer_projects (
+            tenant_id, contact_id, title, project_type, pipeline_stage,
+            current_scope_json, refusals_json
+          ) values (
+            ${input.tenantId}::uuid,
+            ${input.contactId}::uuid,
+            ${input.title ?? input.projectType ?? 'Nyt projekt'},
+            ${input.projectType ?? ''},
+            ${input.stage ?? 'new_lead'}::pipeline_stage,
+            ${jsonb(merged.scope as unknown as postgres.JSONValue)}::jsonb,
+            ${jsonb(merged.refusals as unknown as postgres.JSONValue)}::jsonb
+          )
+          returning id, tenant_id, contact_id, title, project_type, pipeline_stage::text as pipeline_stage,
+                    current_scope_json, refusals_json,
+                    estimated_min_dkk::float8 as estimated_min_dkk,
+                    estimated_max_dkk::float8 as estimated_max_dkk,
+                    estimated_value_dkk::float8 as estimated_value_dkk,
+                    status
+        `;
+        if (!inserted) return null;
+        return {
+          ...(inserted as unknown as CustomerProjectRecord),
+          current_scope_json: normalizeProjectScope(inserted.current_scope_json),
+          refusals_json: parseJsonField<string[]>(inserted.refusals_json, []),
+        };
+      });
+    } catch {
+      return null;
+    }
+  };
+
+  for (let i = 0; i < 5; i += 1) {
+    const result = await attempt();
+    if (result) return result;
+  }
+  return null;
+}
+
+export interface ShowcasePricingReviewInput {
+  tenantId: string;
+  workspaceSlug: string;
+  companyName: string;
+  prospectName?: string | null;
+  preferredChannel: 'sms' | 'call' | 'email';
+  contactValue: string;
+  preferredTimeWindow?: string | null;
+  proposedPriceDkk: number;
+  negotiated: boolean;
+  requestType?: 'standard_offer' | 'callback';
+  prospectSessionId?: string | null;
+  modules: string[];
+  summary: string;
+  dossier: Record<string, unknown>;
+}
+
+/**
+ * Persists a 1-glance agency pricing/callback review dossier from the public demo.
+ * Enforces the 7,500 DKK floor and deduplicates open pending requests per prospect session.
+ */
+export async function recordShowcasePricingReview(
+  input: ShowcasePricingReviewInput,
+): Promise<{
+  id: string;
+  createdAt: string;
+  proposedPriceDkk: number;
+  requestType: 'standard_offer' | 'callback';
+  idempotentReplay: boolean;
+}> {
+  if (!UUID_RE.test(input.tenantId)) {
+    throw new Error('Invalid tenantId');
+  }
+  const price = Math.round(input.proposedPriceDkk);
+  if (!Number.isFinite(price) || price < 7500) {
+    throw new Error('Proposed price cannot be below the 7,500 DKK monthly floor');
+  }
+  const requestType: 'standard_offer' | 'callback' =
+    input.requestType === 'callback' ? 'callback' : 'standard_offer';
+  const sessionId =
+    input.prospectSessionId && UUID_RE.test(input.prospectSessionId)
+      ? input.prospectSessionId
+      : null;
+
+  if (sessionId) {
+    const [existing] = await adminSql`
+      select id, created_at, proposed_price_dkk, coalesce(request_type, 'standard_offer') as request_type
+        from public.showcase_pricing_reviews
+       where tenant_id = ${input.tenantId}::uuid
+         and prospect_session_id = ${sessionId}::uuid
+         and coalesce(request_type, 'standard_offer') = ${requestType}
+         and status = 'pending_review'
+       order by created_at desc
+       limit 1
+    `.catch(() => []);
+    if (existing?.id) {
+      return {
+        id: String(existing.id),
+        createdAt: new Date(existing.created_at as string | Date).toISOString(),
+        proposedPriceDkk: Number(existing.proposed_price_dkk),
+        requestType: existing.request_type === 'callback' ? 'callback' : 'standard_offer',
+        idempotentReplay: true,
+      };
+    }
+  }
+
+  const [row] = await adminSql`
+    insert into public.showcase_pricing_reviews (
+      tenant_id,
+      workspace_slug,
+      company_name,
+      prospect_name,
+      preferred_channel,
+      contact_value,
+      preferred_time_window,
+      proposed_price_dkk,
+      negotiated,
+      request_type,
+      prospect_session_id,
+      modules_json,
+      summary,
+      dossier_json
+    ) values (
+      ${input.tenantId}::uuid,
+      ${input.workspaceSlug.slice(0, 120)},
+      ${input.companyName.slice(0, 180)},
+      ${input.prospectName ? input.prospectName.slice(0, 120) : null},
+      ${input.preferredChannel},
+      ${input.contactValue.slice(0, 180)},
+      ${input.preferredTimeWindow ? input.preferredTimeWindow.slice(0, 120) : null},
+      ${price},
+      ${Boolean(input.negotiated)},
+      ${requestType},
+      ${sessionId}::uuid,
+      ${jsonb(input.modules as postgres.JSONValue)}::jsonb,
+      ${input.summary.slice(0, 1200)},
+      ${jsonb(input.dossier as postgres.JSONValue)}::jsonb
+    )
+    returning id, created_at, proposed_price_dkk, request_type
+  `;
+
+  if (!row?.id) {
+    throw new Error('Failed to store pricing review dossier');
+  }
+
+  return {
+    id: String(row.id),
+    createdAt: new Date(row.created_at as string | Date).toISOString(),
+    proposedPriceDkk: Number(row.proposed_price_dkk),
+    requestType: row.request_type === 'callback' ? 'callback' : 'standard_offer',
+    idempotentReplay: false,
+  };
+}
+
+function mapProspectSessionRow(row: Record<string, unknown>): ProspectSessionState {
+  const setupRaw = parseJsonField<unknown[]>(row.setup_answers_json, []);
+  const draftRaw = parseJsonField<unknown[]>(row.draft_rules_json, []);
+  const turnsRaw = parseJsonField<unknown[]>(row.turns_json, []);
+  const testSummaryRaw = parseJsonField<ObservedTestCallSummary | null>(row.test_call_summary_json, null);
+
+  return {
+    id: String(row.id),
+    tenantId: String(row.tenant_id),
+    workspaceSlug: String(row.workspace_slug),
+    expiresAt: new Date(row.expires_at as string | Date).toISOString(),
+    prospectName: (row.prospect_name as string | null) ?? null,
+    language: row.language === 'en' ? 'en' : 'da',
+    setupAnswers: Array.isArray(setupRaw)
+      ? setupRaw.filter((v): v is string => typeof v === 'string' && v.trim().length > 0).slice(0, 3)
+      : [],
+    draftRules: Array.isArray(draftRaw)
+      ? draftRaw.filter((v): v is string => typeof v === 'string' && v.trim().length > 0).slice(0, 5)
+      : [],
+    turns: Array.isArray(turnsRaw)
+      ? turnsRaw
+          .filter(
+            (t): t is ProspectTurn =>
+              Boolean(t) &&
+              typeof t === 'object' &&
+              ((t as ProspectTurn).role === 'owner' || (t as ProspectTurn).role === 'assistant') &&
+              typeof (t as ProspectTurn).text === 'string',
+          )
+          .slice(-15)
+      : [],
+    testCallSummary:
+      testSummaryRaw && typeof testSummaryRaw === 'object' && Array.isArray(testSummaryRaw.observedFacts)
+        ? testSummaryRaw
+        : null,
+    lastAction: (row.last_action as string | null) ?? null,
+    unresolvedQuestion: (row.unresolved_question as string | null) ?? null,
+    requestedAsset: (row.requested_asset as string | null) ?? null,
+    smsPermissionStatus:
+      row.sms_permission_status === 'demo_link_only' ||
+      row.sms_permission_status === 'followup_granted' ||
+      row.sms_permission_status === 'opted_out'
+        ? row.sms_permission_status
+        : 'none',
+  };
+}
+
+export async function createProspectSessionRecord(input: {
+  tenantId: string;
+  workspaceSlug: string;
+  language: 'da' | 'en';
+  prospectName?: string | null;
+  ttlDays?: number;
+}): Promise<{ token: string; session: ProspectSessionState }> {
+  if (!UUID_RE.test(input.tenantId)) {
+    throw new Error('Invalid tenantId');
+  }
+  const token = generateProspectToken();
+  const tokenHash = hashProspectToken(token);
+  const ttlDays = Math.min(30, Math.max(1, Math.round(input.ttlDays ?? 14)));
+  const expiresAtIso = new Date(Date.now() + ttlDays * 24 * 60 * 60_000).toISOString();
+
+  const [row] = await adminSql`
+    insert into public.prospect_sessions (
+      tenant_id, workspace_slug, token_hash, expires_at, prospect_name, language
+    ) values (
+      ${input.tenantId}::uuid,
+      ${input.workspaceSlug.slice(0, 120)},
+      ${tokenHash},
+      ${expiresAtIso}::timestamptz,
+      ${input.prospectName ? input.prospectName.slice(0, 120) : null},
+      ${input.language === 'en' ? 'en' : 'da'}
+    )
+    returning *
+  `;
+  if (!row?.id) throw new Error('Failed to create prospect session');
+  return { token, session: mapProspectSessionRow(row as Record<string, unknown>) };
+}
+
+export async function getProspectSessionByTokenRecord(
+  rawToken: string,
+  expectedWorkspaceSlug: string,
+): Promise<{ status: 'ok'; session: ProspectSessionState } | { status: 'not_found' } | { status: 'expired' }> {
+  const cleaned = rawToken.trim();
+  if (cleaned.length < 16 || cleaned.length > 128) {
+    return { status: 'not_found' };
+  }
+  const tokenHash = hashProspectToken(cleaned);
+  const [row] = await adminSql`
+    select *
+      from public.prospect_sessions
+     where token_hash = ${tokenHash}
+       and workspace_slug = ${expectedWorkspaceSlug}
+     limit 1
+  `;
+  if (!row) return { status: 'not_found' };
+  const expiresAt = new Date(row.expires_at as string | Date).getTime();
+  if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) {
+    return { status: 'expired' };
+  }
+  return { status: 'ok', session: mapProspectSessionRow(row as Record<string, unknown>) };
+}
+
+export async function updateProspectSessionStateRecord(
+  sessionId: string,
+  tenantId: string,
+  patch: {
+    setupAnswers?: string[];
+    draftRules?: string[];
+    turns?: ProspectTurn[];
+    lastAction?: string | null;
+    unresolvedQuestion?: string | null;
+    requestedAsset?: string | null;
+    prospectName?: string | null;
+  },
+): Promise<ProspectSessionState | null> {
+  if (!UUID_RE.test(sessionId) || !UUID_RE.test(tenantId)) return null;
+  const [row] = await adminSql`
+    update public.prospect_sessions
+       set setup_answers_json = coalesce(${patch.setupAnswers ? jsonb(patch.setupAnswers.slice(0, 3)) : null}::jsonb, setup_answers_json),
+           draft_rules_json = coalesce(${patch.draftRules ? jsonb(patch.draftRules.slice(0, 5)) : null}::jsonb, draft_rules_json),
+           turns_json = coalesce(${patch.turns ? jsonb(patch.turns.slice(-15) as unknown as postgres.JSONValue) : null}::jsonb, turns_json),
+           last_action = coalesce(${patch.lastAction ?? null}::text, last_action),
+           unresolved_question = coalesce(${patch.unresolvedQuestion ?? null}::text, unresolved_question),
+           requested_asset = coalesce(${patch.requestedAsset ?? null}::text, requested_asset),
+           prospect_name = coalesce(${patch.prospectName ?? null}::text, prospect_name),
+           updated_at = now()
+     where id = ${sessionId}::uuid
+       and tenant_id = ${tenantId}::uuid
+       and expires_at > now()
+    returning *
+  `;
+  return row ? mapProspectSessionRow(row as Record<string, unknown>) : null;
+}
+

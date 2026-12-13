@@ -44,7 +44,10 @@ function inferVatIncluded(item: CatalogItem): boolean {
   if (/ekskl\.?\s*moms/i.test(item.unit) && !/inkl\.?\s*moms/i.test(item.unit)) {
     return false;
   }
-  return /inkl\.?\s*moms/i.test(item.unit);
+  // Canonical default (owner decision 2026-12-13): catalog prices are consumer
+  // prices, so an unlabeled item is already VAT-included. This matches the chat
+  // prompt and the Python estimator; the card must not add 25% a second time.
+  return true;
 }
 
 export function calculateEstimate(

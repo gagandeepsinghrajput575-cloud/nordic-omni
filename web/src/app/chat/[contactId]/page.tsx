@@ -1,3 +1,4 @@
+import { signMediaUploadToken } from '@/lib/media/tokens';
 import { cache } from 'react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
@@ -25,10 +26,14 @@ export default async function PublicChatPage({ params }: { params: Promise<{ con
   const context = await loadContext(contactId).catch(() => null);
   if (!context || context.tenant.status !== 'active') notFound();
   const messages = await loadChatMessages(context.tenant.id, contactId, 30);
-  const publicMessages = messages.filter((message) => message.sender === 'customer' || message.sender === 'ai').map((message) => ({ id: message.id, role: message.sender === 'customer' ? ('customer' as const) : ('ai' as const), content: message.content, channel: message.channel, createdAt: message.created_at }));
+  const publicMessages = messages.flatMap(({ id, sender, content, channel, created_at }) =>
+    sender === 'customer' || sender === 'ai' || sender === 'owner'
+      ? [{ id, role: sender, content, channel, createdAt: created_at }]
+      : [],
+  );
   return (
     <main className="min-h-dvh bg-[var(--bg)] px-5 py-6 text-[var(--text)] sm:px-8">
-      <ChatClient contactId={contactId} contactName={context.contact.full_name} tenantName={context.tenant.name} isDanish={context.contact.preferred_language.startsWith('da')} initialMessages={publicMessages} autoReply={context.contact.ai_auto_reply_enabled && context.tenant.reception_mode !== 'human_forward'} />
+      <ChatClient uploadToken={signMediaUploadToken(context.tenant.id, contactId)} contactId={contactId} contactName={context.contact.full_name} tenantName={context.tenant.name} isDanish={context.contact.preferred_language.startsWith('da')} initialMessages={publicMessages} autoReply={context.contact.ai_auto_reply_enabled && context.tenant.reception_mode !== 'human_forward'} />
     </main>
   );
 }

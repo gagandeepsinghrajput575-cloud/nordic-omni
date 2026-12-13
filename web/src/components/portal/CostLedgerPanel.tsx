@@ -101,20 +101,29 @@ export function CostLedgerPanel({ tenantId, isDanish }: { tenantId: string; isDa
     setLoading(true);
     try {
       const res = await fetch(`/api/tenants/${tenantId}/cost-documents`, { cache: 'no-store' });
-      const data = await res.json();
-      if (res.ok && data.ok) {
-        setRoles(data.roles || []);
-        setFleet(data.fleet || []);
-        setMaterials(data.materials || []);
-        setDocuments(data.documents || []);
-        setProfile(data.profile || null);
-        setSubcontractors(data.subcontractors || []);
-        setTemplates(data.templates || []);
+      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string } & Record<string, unknown>;
+      if (!res.ok || !data.ok) {
+        throw new Error(
+          data.error ||
+            (isDanish ? 'Kunne ikke hente omkostningsdata.' : 'Could not load cost data.'),
+        );
       }
+      setRoles((data.roles as LaborRoleSummary[]) || []);
+      setFleet((data.fleet as FleetSummary[]) || []);
+      setMaterials((data.materials as MaterialSummary[]) || []);
+      setDocuments((data.documents as CostDocRow[]) || []);
+      setProfile((data.profile as EconomicProfileSummary | null) || null);
+      setSubcontractors((data.subcontractors as SubcontractorSummary[]) || []);
+      setTemplates((data.templates as TemplateCalibrationSummary[]) || []);
+    } catch (err: unknown) {
+      setStatusMsg({
+        tone: 'error',
+        text: err instanceof Error ? err.message : isDanish ? 'Kunne ikke hente omkostningsdata.' : 'Could not load cost data.',
+      });
     } finally {
       setLoading(false);
     }
-  }, [tenantId]);
+  }, [tenantId, isDanish]);
 
   const saveCalibration = async (payload: Record<string, unknown>, okMessage: string) => {
     setSavingCalibration(true);

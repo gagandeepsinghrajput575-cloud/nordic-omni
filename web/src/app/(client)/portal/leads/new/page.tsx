@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
@@ -7,11 +8,15 @@ import { getTenantFacts } from '@/lib/db/queries';
 import { PageHeader } from '@/components/ui/feedback';
 import { buttonClass } from '@/components/ui/form';
 import { CreateCallerForm } from './CreateCallerForm';
-import { getServerLocale } from '@/lib/i18n/server';
+import { getPortalMetadataContext, getServerLocale } from '@/lib/i18n/server';
 import { isFeatureEnabled } from '@/lib/features/provisioning';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'New caller' };
+
+export async function generateMetadata(): Promise<Metadata> {
+  const { locale } = await getPortalMetadataContext();
+  return { title: locale === 'da' ? 'Ny kunde' : 'New caller' };
+}
 
 export default async function NewCallerPage() {
   const session = await requireUser();

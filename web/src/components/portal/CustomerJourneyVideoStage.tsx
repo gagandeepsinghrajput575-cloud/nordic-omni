@@ -373,7 +373,7 @@ export function CustomerJourneyVideoStage({
           reduceMotion={reduceMotion}
         />
 
-        <AnimatePresence mode="wait" custom={direction}>
+        <>
           {sceneId === 'discovery' ? (
             <motion.div
               key="stage-discovery"
@@ -410,7 +410,7 @@ export function CustomerJourneyVideoStage({
                   </div>
                   <motion.span
                     animate={beat === 0 && !reduceMotion ? { scale: [1, 1.07, 1] } : { scale: 1 }}
-                    transition={SPRING_SNAP}
+                    transition={{ type: 'tween', duration: reduceMotion ? 0 : 0.3, ease: 'easeInOut' }}
                     className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent-line)] bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent-primary)]"
                   >
                     <span className="h-1.5 w-1.5 rounded-full bg-[var(--studio-mint)]" />
@@ -673,7 +673,7 @@ export function CustomerJourneyVideoStage({
                   </div>
                   <motion.span
                     animate={beat >= 2 && !reduceMotion ? { scale: [1, 1.1, 1] } : { scale: 1 }}
-                    transition={SPRING_SNAP}
+                    transition={{ type: 'tween', duration: reduceMotion ? 0 : 0.3, ease: 'easeInOut' }}
                     className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent-primary)]"
                   >
                     {t('VIP-prioritet', 'Priority Slot')}
@@ -898,7 +898,7 @@ export function CustomerJourneyVideoStage({
               </OpticalLensCard>
             </motion.div>
           ) : null}
-        </AnimatePresence>
+        </>
       </div>
 
       {/* Bottom Floating Glass Caption Pill (Vox / Remotion Style) */}

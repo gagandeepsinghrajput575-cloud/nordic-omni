@@ -9,14 +9,10 @@ import { buildSlotGrid, DEFAULT_BOOKING_WINDOW } from '@/lib/calendar/time';
 import { sanitizeDanishPhone, isValidE164, SMS_STORE, calculateSmsSegments } from '@/lib/sms';
 import { SPRING } from '@/lib/motion/springs';
 import { resolvePublicVisitorContactRecord } from '@/lib/db/trusted-records';
-import {
-  appendChatMessage,
-  loadChatContext,
-  loadChatMessages,
-  mergeContactMemory,
-  updateChatContactState,
-} from '@/lib/db/chat';
-import { detectCustomerAcceptanceIntent, ensureChatComplianceReply, generateChatTurn } from '@/lib/ai/customer-chat';
+import { createHash } from 'node:crypto';
+import { loadChatContext } from '@/lib/db/chat';
+import { handleReceptionistTextTurn } from '@/lib/ai/receptionist-text-turn';
+import { verifyCustomerLinkToken } from '@/lib/identity/customer-linking';
 import type { SmsDispatchRecord } from '@/contracts/schemas';
 import type { AgencyAction, InboundWebhookPayload } from './inbound-contract';
 
@@ -465,15 +461,7 @@ async function askCopilot(ctx: DispatchContext, input: { tenantId: string; query
 
 async function handleInboundCustomerMessage(
   ctx: DispatchContext,
-  input: {
-    tenantId: string;
-    platform: 'sms' | 'messenger' | 'instagram' | 'whatsapp' | 'web_chat';
-    senderPhone?: string;
-    externalUserId?: string;
-    senderName?: string;
-    message: string;
-    language?: 'da' | 'en';
-  },
+  input: Extract<InboundWebhookPayload, { action: 'inbound_customer_message' }>,
 ): Promise<DispatchOutcome> {
   const facts = await getTenantFacts(ctx.actingUserId, input.tenantId);
   if (!facts) return { ok: false, code: 'not_found', error: 'Workspace not found.' };
@@ -487,9 +475,17 @@ async function handleInboundCustomerMessage(
     };
   }
 
-  const visitorKey = input.externalUserId
-    ? `ext:${input.platform}:${input.externalUserId}`
-    : `phone:${normalizedPhone}`;
+  // Namespace provider senders by channel and receiving account.
+  const senderKey = input.externalUserId ?? normalizedPhone;
+  const visitorKey = input.externalAccountId
+    ? `ext:${createHash('sha256').update(JSON.stringify([input.platform, input.externalAccountId, senderKey])).digest('hex')}`
+    : input.externalUserId
+      ? `ext:${input.platform}:${input.externalUserId}`
+      : `ext:${input.platform}:${normalizedPhone}`;
+  const verified = input.verifyToken ? verifyCustomerLinkToken(input.verifyToken, facts.id) : null;
+  if (input.verifyToken && !verified) {
+    return { ok: false, code: 'conflict', error: 'Customer reconnect link is invalid or expired.' };
+  }
   const defaultLang: 'da' | 'en' = String(facts.default_language ?? 'da')
     .toLowerCase()
     .startsWith('en')
@@ -502,6 +498,7 @@ async function handleInboundCustomerMessage(
     phoneNumber: normalizedPhone,
     fullName: input.senderName ?? null,
     preferredChannel: input.platform,
+    verifiedContactId: verified?.contactId ?? null,
     language: input.language ?? defaultLang,
   });
 
@@ -510,71 +507,20 @@ async function handleInboundCustomerMessage(
     return { ok: false, code: 'not_found', error: 'Active workspace chat context unavailable.' };
   }
 
-  await appendChatMessage({
-    tenantId: context.tenant.id,
-    contactId: resolved.contactId,
-    channel: 'web_chat',
-    direction: 'inbound',
-    sender: 'customer',
-    content: input.message,
-    metadata: {
-      source: 'external_platform',
-      platform: input.platform,
-      externalUserId: input.externalUserId ?? null,
-    },
-  });
-
-  if (context.tenant.reception_mode === 'human_forward' || !context.contact.ai_auto_reply_enabled) {
-    return {
-      ok: true,
-      data: {
-        contactId: resolved.contactId,
-        platform: input.platform,
-        handedOver: true,
-        reply: null,
-        linkedToCallMemory: resolved.linkedExistingPhoneContact,
-      },
-    };
-  }
-
-  const history = await loadChatMessages(context.tenant.id, resolved.contactId, 12);
-  const hasPriorAiTurn = history.some((m) => m.sender === 'ai');
-  const isDanish = (input.language ?? context.contact.preferred_language).startsWith('da');
-  const result = await generateChatTurn(context, history);
-  if (result.stage === 'closed_won') result.stage = 'qualified';
-
-  const safeReply = ensureChatComplianceReply({
-    reply: result.reply,
-    isDanish,
-    hasPriorAiTurn,
-    businessName: context.tenant.name,
-    customerAcceptanceIntent: detectCustomerAcceptanceIntent(input.message),
-  });
-
-  await mergeContactMemory(context.tenant.id, resolved.contactId, result.memory_update);
-  await updateChatContactState(context.tenant.id, resolved.contactId, result.stage, result.lead_score);
-  await appendChatMessage({
-    tenantId: context.tenant.id,
-    contactId: resolved.contactId,
-    channel: 'web_chat',
-    direction: 'outbound',
-    sender: 'ai',
-    content: safeReply,
-    metadata: {
-      source: 'external_platform',
-      platform: input.platform,
-      intent: result.intent,
-    },
+  const turn = await handleReceptionistTextTurn({
+    context,
+    text: input.message,
+    language: input.language,
+    projectId: input.projectId,
+    metadata: { source: 'external_platform', platform: input.platform, externalAccountId: input.externalAccountId ?? null },
   });
 
   return {
     ok: true,
     data: {
+      ...turn,
       contactId: resolved.contactId,
       platform: input.platform,
-      handedOver: false,
-      reply: safeReply,
-      intent: result.intent,
       linkedToCallMemory: resolved.linkedExistingPhoneContact,
       workspace: { id: facts.id, name: facts.name },
     },

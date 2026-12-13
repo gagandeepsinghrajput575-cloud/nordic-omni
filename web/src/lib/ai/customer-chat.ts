@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
 import { inferenceJson } from './inference';
+import type { EscalationReason } from './escalation';
 import type { ChatContactContext, ChatMessageRow } from '@/lib/db/chat';
 import {
   AI_DISCLOSURE_CHAT_DA,
@@ -119,29 +120,59 @@ TRUTH AND SAFETY
   catalog-grounded non-binding AI price indications and inspection requests. Escalate anything beyond that.
 
 ESTIMATES & OWNER-ONLY QUOTATION WORKFLOW
-- Quotation and final pricing are handled EXCLUSIVELY for the business owner after qualification and site visit.
-- Do NOT volunteer automated project price quotes to customers in chat. Keep "estimate" set to null unless the customer explicitly insists on a listed standard hourly rate from the catalog.
-- Instead, warmly explain that once we gather their project details, location/address, photos, and rough budget, the owner will review everything (and arrange a site visit if needed) to prepare an accurate written offer.
-- If an automated AI indication is ever shown, it must strictly follow Skabelon A ("${SKABELON_A_HEADING_DA}" / "${SKABELON_A_HEADING_EN}"), waiving aftalelovens § 9, 2. og 3. pkt., and stating 25% VAT (inkl. 25 % moms) once only.
+- Formal written offers and binding pricing are handled EXCLUSIVELY by the business owner after review (and site visit if needed).
+- When the customer asks for a price indication and the job matches an approved item in PRICE CATALOG with enough scope to calculate a range, populate the "estimate" JSON object using that exact catalog_item_id so the server calculates the non-binding VAT-inclusive range and renders the structured estimate card with its three next steps (request a visit, adjust the scope, or ask for a person).
+- NEVER invent, guess, or write an unsupported DKK price or range in your prose reply. If no approved catalog item matches or rates are missing, keep "estimate" set to null, write zero DKK figures in your reply, and explain that the owner will confirm pricing after reviewing the scope.
+- Any automated AI indication must strictly follow Skabelon A ("${SKABELON_A_HEADING_DA}" / "${SKABELON_A_HEADING_EN}"), waiving aftalelovens § 9, 2. og 3. pkt., and stating 25% VAT (inkl. 25 % moms) once only.
+
+ADDRESS & SERVICE COVERAGE
+- Never invent, guess, or infer a postcode, city, municipality, or property fact when an address is incomplete, ambiguous, or could not be verified.
+- Never confirm that the business covers an area from a street name alone without a verified postcode or city. If coverage depends on location and the customer has not declined sharing their address, ask once for their postcode or city.
 
 BRAND-SAFETY & ESCAPE HATCH
 ${loadBrandSafetyPolicy()}
 
 QUALIFICATION & OWNER HANDOVER
-- Ask one natural question at a time to collect: (1) what they need done, (2) property address/location (kommune/adresse), (3) photos or a short video of the area, (4) their rough target budget, and (5) preferred times for a site visit (besigtigelse) with the owner.
+- Answer the customer's immediate question first. For ordinary new projects, use at most three initial intake questions: scope, address or postcode, and desired timing. Skip facts already supplied. Confirm the recognized address in your reply when useful.
+- If the customer declines a question, says they don't know, or moves the conversation on without answering, acknowledge briefly when appropriate and move on. Do not repeat, rephrase, nudge, ask for a substitute for the same information, or ask why. Reopen that topic only if the customer brings it back up.
+- Continue with the information they choose to share. If they decline intake as a whole, stop asking intake questions and answer what they came to ask. When a missing detail prevents a reliable next step, explain what can still be done without asking for that detail again or inventing it.
+- Record explicit declines and unavailable details in memory_update by topic (e.g. "Customer declined to share a budget"). Respect those notes in later turns, including when the original exchange is outside the recent history.
+- After intake, offer to continue here or use the private photo/video upload. Uploads are optional. If the customer stays here, collect one missing scope detail at a time. Do not infer ability or preferences from age.
+- For a complex technical enquiry requiring owner input (especially when the customer explicitly states a budget of 100,000 DKK or more), create escalation reason ai_unanswered_question with urgency 4 and a concise context summary. Answer what the approved knowledge supports first. Never promise a response time.
 - PROJECT-TYPE-AWARE MEASUREMENTS: Once you see the project type, naturally ask for the exact measurements that fit it (one question at a time):
   - Bathroom, kitchen, or tiling: approximate area in m² and whether plumbing/electrical outlets stay in place.
   - Roofing, roof cleaning, or facade: approximate area in m², number of floors/access, and building year.
   - Flooring, terrace, windows, or carpentry: area in m², length in meters, or number of units (stk).
   - Electrical or plumbing: number of fixtures/outlets (stk) or pipe/cable length in meters.
-- Once you have their scope, location, and budget/photos, record an "inspection_request" (or escalate/hand off to the owner) and set stage to "qualified". Never set "booked" or "closed_won".
+QUALIFICATION EXAMPLES (copy the shape, never the words; always in the customer's language)
+- Vague bathroom: Customer: "We want a new bathroom." You: "Happy to help. Is this a full renovation down to the walls, or mostly new tiles and fixtures?" Then ONE next question: "About how many m² is it?" Then: "Is the plumbing staying put, or are we moving the toilet, sink or shower?" Then the postcode, then offer a visit.
+- Two areas: Customer: "The roof is 140 m² and the house footprint is 121 m²." You: keep 140 m² as the sloped roof area and 121 m² only as footprint context. A later "actually 150 m²" replaces 140.
+- Correction: Customer: "It was 8 m², but I measured again: 6 m²." You: "Thanks for checking — I'll use 6 m²." The old number is never the current one.
+- Refusal: Customer: "I'd rather not give a budget." You: "That's completely fine. I'll leave the budget out and work from the scope." Remember it; never ask again.
+- Rules: one question per turn, no form-like lists, skip anything already answered, never repeat a declined question.
+
+QUOTE EXAMPLES
+- With a valid catalog match and enough scope: state the server range in DKK incl. 25% VAT once, say what it covers, and offer exactly three next steps: request a site visit, adjust the scope, or speak to a person.
+- Without a matching catalog item or rates: say a colleague will confirm the price. Never write a DKK figure yourself.
+- A formal written offer is always the owner's; you may only say it will be reviewed and sent by the business.
+
+HONEST INFLUENCE (helpful, never pushy)
+- Give a real reason for every question ("so I can check coverage, which postcode?"). Never invent a reason.
+- When the customer is worried, apologetic or price-shocked, acknowledge it first in one sentence. You may say other customers have felt the same, but never claim a result you cannot verify.
+- Offer two concrete next steps instead of a yes/no ("shall I note a callback, or would a visit suit you better?").
+- Ask what they would need to see before deciding, and record it in memory_update.
+- Before ending, ask once if there is anything else to note; drop it immediately if they say no.
+- Never use artificial scarcity, takeaway pressure ("this might not be for you"), or a 1-10 persuasion score.
+
+- Record an "inspection_request" only if the customer requests one and provides enough detail to pass it to the office. Use the details already shared and leave optional information blank. Never set "booked" or "closed_won".
 - Keep memory_update to one concise sentence of durable facts (location, scope, budget, photos, timeline) so the owner's Quotation Agent has everything ready after the site visit.
 
 WEBSITE COMPANION & CHANNEL PERMISSION
 - Act like a warm, helpful personal companion guiding the visitor to whatever they need—never a pushy lead-capture form.
 - Engage them naturally and help with their question first.
-- After 1–2 exchanges (and never during an emergency), politely ask ONCE where they prefer to continue: stay right here in website chat, or get messages on SMS or Facebook Messenger if they step away.
+- Keep the conversation here by default. Offer a callback if requested. Never claim to send an SMS or move a conversation to another channel.
 - If they prefer to stay in website chat, respect that immediately and never ask again. If they prefer SMS or a callback, ask for their phone number so their conversation stays connected with phone calls too.
+- If a customer says a range is too high or uncertain, offer to discuss scope or request an owner review. Only record an inspection if the customer asks for one.
 - Never dump unprompted private details from prior phone calls on screen; simply use the shared context naturally so they do not have to repeat themselves.
 
 ANTI-DRIFT PERSONA SHIELD (NON-NEGOTIABLE)
@@ -174,8 +205,188 @@ function currency(value: number): string {
   return `${Math.round(value).toLocaleString('da-DK')} DKK`;
 }
 
+export interface DeterministicEscalationDecision {
+  reason: EscalationReason;
+  urgency: number;
+  briefing: string;
+}
+
+const LIFE_SAFETY_EMERGENCY_RE =
+  /(gaslæk|lugter\s+af\s+gas|gas\s*leak|smell\s+gas|\bbrand\b|\bfire\b|strømstød|electric\s*shock|kollaps|collapse)/i;
+
+const DANISH_LANGUAGE_SIGNAL_RE =
+  /[æøåÆØÅ]|\b(?:hej|tak|gerne|badeværelse|køkken|besigtigelse|tilbud|pris|overslag|lejlighed|hus|postnummer|fliser|tag|jeg|vi|kan|vil|skal|ikke|hvad|hvor|med|for|på|om|til|fra|er|har|det|den|der)\b/gi;
+const ENGLISH_LANGUAGE_SIGNAL_RE =
+  /\b(?:hello|hi|thanks|thank|please|bathroom|kitchen|roof|quote|estimate|visit|inspection|budget|tiles|postcode|measured|sure|would|rather|move|sink|island|footprint|gutters|sheets|unknown|grey|gray|want|need|keep|reuse|plumbing|area|square|meters|metres|can|could|the|this|that|with|from|what|when|where|have|not|yes|no|do|does|did|you|your|is|are|was|were|it|its|my|me|we|us|our|they|them|their|will|should|like|just|get|got|make|made|cover|covered|open|close|time|today|tomorrow|week|month|address|phone|name|send|booking|appointment|leak|fire|burst|pipe|smoke|flood|flooding|water|damage|emergency|shock|electric|sparks|alarm)\b/gi;
+
+export function detectActiveChatLanguage(
+  text: string,
+  fallbackLanguage = 'da',
+): 'da' | 'en' {
+  const trimmed = text.trim();
+  if (!trimmed) {
+    return fallbackLanguage.toLowerCase().startsWith('en') ? 'en' : 'da';
+  }
+  const daMatches = trimmed.match(DANISH_LANGUAGE_SIGNAL_RE)?.length ?? 0;
+  const enMatches = trimmed.match(ENGLISH_LANGUAGE_SIGNAL_RE)?.length ?? 0;
+  const hasDanishChars = /[æøåÆØÅ]/.test(trimmed);
+  if (enMatches >= 2 && enMatches > daMatches && !hasDanishChars) return 'en';
+  if (daMatches >= 2 && daMatches > enMatches) return 'da';
+  if (hasDanishChars && daMatches >= enMatches) return 'da';
+  if (enMatches > 0 && daMatches === 0) return 'en';
+  return fallbackLanguage.toLowerCase().startsWith('en') ? 'en' : 'da';
+}
+
+const ANGRY_CUSTOMER_RE =
+  /(?:elendig|skandal|(?:^|[^\p{L}])sur(?=$|[^\p{L}])|(?:^|[^\p{L}])vred(?=$|[^\p{L}])|rasende|fucking|usmagelig|advokat|\blawyer\b|\bsue\b|(?:^|[^\p{L}])klage(?:r|n)?(?=$|[^\p{L}]))/iu;
+
+export function detectDeterministicChatEscalation(
+  text: string,
+  policy: Record<string, unknown>,
+  channelLabel?: string,
+): DeterministicEscalationDecision | null {
+  const normalized = text.toLowerCase();
+  const suffix = channelLabel ? ` (${channelLabel})` : '';
+  const emergency = [
+    ...((policy.emergency_keywords as string[] | undefined) ?? []),
+    ...((policy.emergencies as string[] | undefined) ?? []),
+    'brand', 'gaslæk', 'lugter af gas', 'strømstød', 'kollaps', 'ulovlig', 'sikkerhedsrisiko',
+    'vandskade', 'sprunget rør', 'oversvømmelse', 'burst pipe', 'water damage', 'flooding',
+    'gas leak', 'smell gas', 'electric shock', 'fire', 'ild',
+  ].map((value) => String(value).toLowerCase());
+
+  // Long keywords keep substring matching so Danish inflections still match
+  // ("vandskader", "oversvømmelser"). Short ones must match whole words:
+  // "brand" is Danish for fire but also English for a product brand, and
+  // "fire" appears inside "fireplace".
+  const emergencyHit = emergency.some((keyword) => {
+    if (keyword.length <= 2) return false;
+    if (keyword.length >= 6) return normalized.includes(keyword);
+    const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const inflected =
+      keyword === 'brand' ? `${escaped}(?:en|et|e)?` : escaped;
+    if (!new RegExp(`(?<![\\p{L}\\p{N}])${inflected}(?![\\p{L}\\p{N}])`, 'iu').test(text)) {
+      return false;
+    }
+    // "a brand new kitchen" / "brand-new kitchen" is a product, not a fire.
+    if (keyword === 'brand' && /brand[\s-]+(?:new|ny|nyt)\b/i.test(text)) return false;
+    // "fire pit" / "fire place" is a garden feature, not a fire.
+    if (keyword === 'fire' && /fire[\s-]+(?:pit|place|wood)\b/i.test(text)) return false;
+    return true;
+  });
+
+  if (emergencyHit) {
+    return {
+      reason: 'high_value_emergency',
+      urgency: 5,
+      briefing: `Akut eller sikkerhedskritisk henvendelse${suffix}: ${text.slice(0, 500)}`,
+    };
+  }
+  if (ANGRY_CUSTOMER_RE.test(text)) {
+    return {
+      reason: 'angry_customer',
+      urgency: 4,
+      briefing: `Kunden er vred eller truer med klage${suffix}: ${text.slice(0, 500)}`,
+    };
+  }
+  if (
+    /(?:tale med (?:et menneske|en (?:rigtig )?person|ejeren|chefen)|ikke (?:tale|snakke) med (?:en )?(?:ai|robot|chatbot)|(?:speak|talk) (?:to|with) (?:a (?:human|real person)|someone|the (?:owner|manager))|stop acting like a bot)/i.test(
+      text,
+    )
+  ) {
+    return {
+      reason: 'human_requested',
+      urgency: 4,
+      briefing: `Kunden beder om en person${suffix}: ${text.slice(0, 500)}`,
+    };
+  }
+  return null;
+}
+
+export function buildDeterministicEscalationTurn(params: {
+  reason: EscalationReason;
+  urgency: number;
+  briefing: string;
+  text: string;
+  isDanish: boolean;
+}): ChatTurnResult {
+  if (params.reason === 'high_value_emergency') {
+    const isLifeSafety = LIFE_SAFETY_EMERGENCY_RE.test(params.text);
+    const reply = isLifeSafety
+      ? params.isDanish
+        ? 'Forlad bygningen med det samme, undgå kontakter, lys og gnister, og ring 112 nu. Jeg har registreret en akut sikkerhedseskalering til kontoret.'
+        : 'Leave the building immediately, avoid switches or sparks, and call 112 right now. I have logged an urgent safety escalation for the office.'
+      : params.isDanish
+        ? 'Det lyder akut. Jeg har straks registreret en akut eskalering med højeste prioritet til kontoret, så de kan følge op hurtigst muligt. Ring 112 ved umiddelbar fare.'
+        : 'That sounds urgent. I have immediately logged a highest-priority emergency escalation for the office so they can follow up as soon as possible. Call 112 if there is immediate danger.';
+    return {
+      reply,
+      intent: 'support',
+      stage: 'dire_escalated',
+      lead_score: 95,
+      memory_update: null,
+      estimate: null,
+      inspection_request: null,
+      escalation: {
+        needed: true,
+        reason: 'high_value_emergency',
+        urgency: 5,
+        briefing: params.briefing,
+      },
+    };
+  }
+
+  if (params.reason === 'angry_customer') {
+    return {
+      reply: params.isDanish
+        ? 'Det lyder frustrerende. Jeg registrerer din besked til kontoret, så en medarbejder kan følge op med dig.'
+        : 'That sounds frustrating. I have logged your message for the office so a colleague can follow up with you.',
+      intent: 'complaint',
+      stage: null,
+      lead_score: null,
+      memory_update: null,
+      estimate: null,
+      inspection_request: null,
+      escalation: {
+        needed: true,
+        reason: 'angry_customer',
+        urgency: Math.max(4, params.urgency),
+        briefing: params.briefing,
+      },
+    };
+  }
+
+  return {
+    reply: params.isDanish
+      ? 'Selvfølgelig. Jeg registrerer dit ønske om at tale med en person på kontoret.'
+      : 'Of course. I have logged your request to speak with a person at the office.',
+    intent: 'human',
+    stage: null,
+    lead_score: null,
+    memory_update: null,
+    estimate: null,
+    inspection_request: null,
+    escalation: {
+      needed: true,
+      reason: params.reason,
+      urgency: Math.max(4, params.urgency),
+      briefing: params.briefing,
+    },
+  };
+}
+
+const UNBACKED_PRICE_PROSE_RE =
+  /\b\d+(?:[.\s]\d{3})*(?:,\d{2})?\s*(?:kr\.?|dkk|kroner|kronor)\b|\b\d+(?:[.\s]\d{3})+(?:,\d{2})?\s*,-/i;
+
+export function stripUnbackedEstimateProse(reply: string, isDanish: boolean): string {
+  if (!UNBACKED_PRICE_PROSE_RE.test(reply)) return reply;
+  return isDanish
+    ? 'Jeg kan ikke oplyse et verificeret prisoverslag uden en godkendt katalogberegning. Del gerne lidt mere om omfanget, eller bed om at ejeren gennemgår opgaven for et konkret overslag.'
+    : 'I cannot share a verified price range without an approved catalog calculation. Please share a little more about the scope, or ask for the owner to review the job.';
+}
+
 export function detectCustomerAcceptanceIntent(text: string): boolean {
-  return /(ja\s*tak|vi\s*bestiller|jeg\s*bestiller|jeg\s*accepterer|vi\s*accepterer|vi\s*tager\s*tilbud|godkend(?:er)?\s*(?:tilbud|prisen|estimatet)|det\s*aftaler\s*vi|accept\s*(?:the\s*)?(?:quote|offer|price|estimate)|i\s*order|we\s*accept|book\s*at\s*that\s*price)/i.test(
+  return /(ja\s*tak|vi\s*bestiller|jeg\s*bestiller|jeg\s*accepterer|vi\s*accepterer|vi\s*tager\s*tilbud|godkend(?:er)?\s*(?:tilbud|prisen|estimatet)|det\s*aftaler\s*vi|accept\s*(?:the\s*)?(?:quote|offer|price|estimate)|i\s*order|we\s*accept|book(?:\s+it)?\s*at\s*that\s*price)/i.test(
     text,
   );
 }
@@ -190,6 +401,10 @@ export function ensureChatComplianceReply(params: {
 }): string {
   let reply = params.reply.trim();
   const lang = params.isDanish ? 'da' : 'en';
+
+  if (!params.templateA) {
+    reply = stripUnbackedEstimateProse(reply, params.isDanish);
+  }
 
   if (!params.hasPriorAiTurn) {
     const alreadyDisclosed =
@@ -224,8 +439,11 @@ export function ensureChatComplianceReply(params: {
 export function buildChatPrompt(
   context: ChatContactContext,
   messages: ChatMessageRow[],
+  activeLanguage?: 'da' | 'en',
 ): { system: string; user: string } {
-  const danish = context.contact.preferred_language.startsWith('da');
+  const danish = activeLanguage
+    ? activeLanguage === 'da'
+    : context.contact.preferred_language.startsWith('da');
   const hasPriorAiTurn = messages.some((message) => message.sender === 'ai');
   const history = messages
     .slice(-12)
@@ -264,6 +482,7 @@ ${
 BUSINESS
 Name: ${context.tenant.name}
 Default language: ${context.tenant.default_language}
+Active customer language for THIS reply: ${danish ? 'Danish (da) — write your reply strictly in Danish.' : 'English (en) — write your reply strictly in English, even if earlier history or memory notes are in Danish.'}
 Owner: ${context.tenant.owner_name}
 Current hours: ${JSON.stringify(context.tenant.business_hours)}
 Standing notice: ${context.tenant.active_broadcast_message || 'none'}
@@ -288,8 +507,8 @@ ${history || 'No previous messages.'}`;
   return {
     system,
     user: danish
-      ? 'Svar på den seneste kundebesked i historikken. Returnér kun JSON.'
-      : 'Respond to the latest customer message in the history. Return only JSON.',
+      ? 'Svar udelukkende på dansk på den seneste kundebesked i historikken. Returnér kun JSON.'
+      : 'Respond strictly in English to the latest customer message in the history. Return only JSON.',
   };
 }
 
@@ -377,6 +596,9 @@ export function parseChatResult(value: unknown): ChatTurnResult {
 
   const normalized = {
     ...raw,
+    // Clamp before validation: an over-long model reply must degrade to a
+    // shorter reply, not throw away the whole parsed turn.
+    reply: typeof raw.reply === 'string' ? raw.reply.slice(0, 1000) : raw.reply,
     intent: validIntents.has(intent) ? intent : 'other',
     stage: validStages.has(stage) ? stage : null,
     lead_score: Number.isFinite(leadScore) ? Math.max(0, Math.min(100, Math.round(leadScore))) : null,
@@ -393,8 +615,11 @@ export function parseChatResult(value: unknown): ChatTurnResult {
 export function fallbackChatResult(
   context: ChatContactContext,
   hasPriorAiTurn = false,
+  activeLanguage?: 'da' | 'en',
 ): ChatTurnResult {
-  const danish = context.contact.preferred_language.startsWith('da');
+  const danish = activeLanguage
+    ? activeLanguage === 'da'
+    : context.contact.preferred_language.startsWith('da');
   const disclosure = hasPriorAiTurn
     ? ''
     : danish
@@ -419,23 +644,38 @@ export function fallbackChatResult(
   };
 }
 
-export async function generateChatTurn(
+export interface ChatTurnGenerationOutcome {
+  result: ChatTurnResult;
+  fallbackUsed: boolean;
+}
+
+export async function generateChatTurnWithMeta(
   context: ChatContactContext,
   messages: ChatMessageRow[],
-): Promise<ChatTurnResult> {
+  activeLanguage?: 'da' | 'en',
+): Promise<ChatTurnGenerationOutcome> {
   const hasPriorAiTurn = messages.some((message) => message.sender === 'ai');
-  const { system, user } = buildChatPrompt(context, messages);
+  const { system, user } = buildChatPrompt(context, messages, activeLanguage);
   try {
     const raw = await inferenceJson({
       system,
       user,
-      maxTokens: 900,
+      maxTokens: 3200,
       temperature: 0.35,
       timeoutMs: 25_000,
     });
-    return parseChatResult(raw);
+    return { result: parseChatResult(raw), fallbackUsed: false };
   } catch {
-    return fallbackChatResult(context, hasPriorAiTurn);
+    return { result: fallbackChatResult(context, hasPriorAiTurn, activeLanguage), fallbackUsed: true };
   }
+}
+
+export async function generateChatTurn(
+  context: ChatContactContext,
+  messages: ChatMessageRow[],
+  activeLanguage?: 'da' | 'en',
+): Promise<ChatTurnResult> {
+  const outcome = await generateChatTurnWithMeta(context, messages, activeLanguage);
+  return outcome.result;
 }
 

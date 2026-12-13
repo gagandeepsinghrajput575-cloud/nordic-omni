@@ -13,9 +13,11 @@ export interface QuotePreferenceItem {
 export function QuotePreferencesPanel({
   initialPreferences,
   isDanish,
+  tenantId,
 }: {
   initialPreferences: QuotePreferenceItem[];
   isDanish: boolean;
+  tenantId: string;
 }) {
   const t = (da: string, en: string) => (isDanish ? da : en);
   const [preferences, setPreferences] = useState<QuotePreferenceItem[]>(initialPreferences);
@@ -48,7 +50,7 @@ export function QuotePreferencesPanel({
       const res = await fetch('/api/portal/quote-preferences', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ projectType: cleanType, questions }),
+        body: JSON.stringify({ projectType: cleanType, questions, tenantId }),
       });
       const data = (await res.json()) as {
         ok?: boolean;
@@ -73,9 +75,10 @@ export function QuotePreferencesPanel({
 
   async function handleDelete(id: string) {
     setPreferences((curr) => curr.filter((p) => p.id !== id));
-    await fetch(`/api/portal/quote-preferences?id=${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-    }).catch(() => {});
+    await fetch(
+      `/api/portal/quote-preferences?id=${encodeURIComponent(id)}&tenantId=${encodeURIComponent(tenantId)}`,
+      { method: 'DELETE' },
+    ).catch(() => {});
   }
 
   return (

@@ -27,6 +27,7 @@ import {
   saveContactMediaInspectionRecord,
 } from '@/lib/db/trusted-records';
 import { tryCalculateTenantUnitEconomics } from '@/lib/quotes/unit-economics-engine';
+import { resolveTrustedVisualScopeValue } from '@/lib/identity/customer-linking';
 import {
   preprocessMediaForEuInspection,
   type EuPreprocessPolicyConfig,
@@ -1894,10 +1895,12 @@ export async function runAndPersistCustomerMediaInspection(input: {
   }
 
   let preliminaryQuote: UnitEconomicsQuoteResult | null = null;
-  if (inspection.catalog_item_id) {
+  const trustedVisualScope = resolveTrustedVisualScopeValue(inspection);
+  const safePreliminaryScope = mergedPriorClaims.areaM2 ?? trustedVisualScope;
+  if (inspection.catalog_item_id && safePreliminaryScope != null) {
     preliminaryQuote = await tryCalculateTenantUnitEconomics(input.tenantId, {
       catalogItemId: inspection.catalog_item_id,
-      scopeValue: inspection.estimated_scope_value,
+      scopeValue: safePreliminaryScope,
       isEmergency: inspection.active_emergency_detected,
       videoInspection: inspection,
       recomputeLaborFromOk25: true,

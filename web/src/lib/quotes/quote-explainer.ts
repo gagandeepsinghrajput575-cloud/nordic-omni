@@ -38,6 +38,7 @@ export interface QuoteExplanationInput {
   calendarDaysMax?: number | null;
   contingencyPct?: number | null;
   lineItems?: QuoteExplanationLineItem[];
+  minChargeExVatDkk?: number | null;
   lessons?: Array<{
     mistakeSummary: string;
     correctionRule: string;
@@ -47,12 +48,13 @@ export interface QuoteExplanationInput {
 }
 
 const fmt = (n: number) => `${Math.round(n).toLocaleString('da-DK')} kr.`;
+const fmtSigned = (n: number) => `${n >= 0 ? '+' : '-'}${Math.round(Math.abs(n)).toLocaleString('da-DK')} kr.`;
 const pct = (n: number) => `${Math.round(n * 100)}%`;
 
 /**
  * Generates a transparent, plain-language contractor-only breakdown explaining
- * every cost bucket, formula step, margin math, min-charge floor, and learned
- * adjustment behind a quote. Never send this output to public customers.
+ * every cost bucket, formula step, margin math, owner pricing lessons, and
+ * template min-charge floor separately. Never send this output to public customers.
  */
 export function buildContractorQuoteExplanation(
   input: QuoteExplanationInput,
@@ -64,7 +66,32 @@ export function buildContractorQuoteExplanation(
     input.targetGrossMargin < 0.99
       ? input.totalCogsExVat / (1 - input.targetGrossMargin)
       : input.sellExVatMid;
-  const minFloorTriggered = input.sellExVatMid > costBasedMid + 500;
+
+  // Determine exact owner pricing-lesson calibration delta (separate from template min-charge floor)
+  const calibrationLine = (input.lineItems ?? []).find(
+    (item) => item.code === 'learned_pricing_calibration' && typeof item.lineCostExVatDkk === 'number',
+  );
+  let lessonDeltaExVat = 0;
+  if (calibrationLine && typeof calibrationLine.lineCostExVatDkk === 'number') {
+    lessonDeltaExVat = calibrationLine.lineCostExVatDkk;
+  } else if ((input.lessons ?? []).length > 0) {
+    const totalPct = Math.max(
+      -0.3,
+      Math.min(0.5, (input.lessons ?? []).reduce((acc, l) => acc + (Number.isFinite(l.adjustmentPct) ? l.adjustmentPct : 0), 0)),
+    );
+    const totalFixed = Math.max(
+      -50000,
+      Math.min(150000, (input.lessons ?? []).reduce((acc, l) => acc + (Number.isFinite(l.fixedAdderExVatDkk) ? l.fixedAdderExVatDkk : 0), 0)),
+    );
+    const calibrated = Math.max(0, costBasedMid * (1 + totalPct) + totalFixed);
+    lessonDeltaExVat = Math.round((calibrated - costBasedMid) * 100) / 100;
+  }
+
+  const calibratedMidExVat = Math.max(0, costBasedMid + lessonDeltaExVat);
+  const minFloorTriggered =
+    input.minChargeExVatDkk != null
+      ? input.minChargeExVatDkk > calibratedMidExVat + 1 && input.sellExVatMid >= input.minChargeExVatDkk - 1
+      : input.sellExVatMid > calibratedMidExVat + 500;
   const effectiveMargin =
     input.sellExVatMid > 0
       ? Math.round(((input.sellExVatMid - input.totalCogsExVat) / input.sellExVatMid) * 100)
@@ -106,6 +133,9 @@ export function buildContractorQuoteExplanation(
       '',
       '2. Avance & moms:',
       `• Formel: Kostpris / (1 - ${marginPct}% DG) = ${fmt(costBasedMid)} ex. moms`,
+      ...(lessonDeltaExVat !== 0
+        ? [`• Ejerens gemte prisjustering (prislæringer): ${fmtSigned(lessonDeltaExVat)} ex. moms → ${fmt(calibratedMidExVat)} ex. moms.`]
+        : []),
       ...(minFloorTriggered
         ? [`• Minimumspris aktiveret: Skabelonens gulv hævede salgsprisen til ${fmt(input.sellExVatMid)} ex. moms (effektiv DG: ${effectiveMargin}%).`]
         : [`• Forventet dækningsbidrag: ${fmt(input.projectedGrossProfitExVat)} ex. moms (${effectiveMargin}% DG).`]),
@@ -145,6 +175,9 @@ export function buildContractorQuoteExplanation(
     '',
     '2. Margin & VAT Math:',
     `• Formula: COGS / (1 - ${marginPct}% target margin) = ${fmt(costBasedMid)} ex. VAT`,
+    ...(lessonDeltaExVat !== 0
+      ? [`• Owner's saved pricing adjustment (pricing lessons): ${fmtSigned(lessonDeltaExVat)} ex. VAT → ${fmt(calibratedMidExVat)} ex. VAT.`]
+      : []),
     ...(minFloorTriggered
       ? [`• Minimum charge floor applied: raised sell price to ${fmt(input.sellExVatMid)} ex. VAT (effective margin: ${effectiveMargin}%).`]
       : [`• Projected gross profit: ${fmt(input.projectedGrossProfitExVat)} ex. VAT (${effectiveMargin}% gross margin).`]),

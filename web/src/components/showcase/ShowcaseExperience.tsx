@@ -12,6 +12,7 @@ import { SPRING, SPRING_SOFT, springFor } from "@/lib/motion/springs";
 import { useBrowserVoice } from "@/hooks/useBrowserVoice";
 import { streamReceptionistChat } from "@/lib/chat-client";
 import { formatClock } from "@/lib/format";
+import { buildPlaygroundPresets, buildShowcasePromptChips } from "@/lib/showcase/owner-assistant-engine";
 import type { ChatTurn, Language, OpenState, TranscriptMessage, VoiceState } from "@/lib/types";
 
 interface ShowcaseExperienceProps {
@@ -27,6 +28,7 @@ interface ShowcaseExperienceProps {
   openState: OpenState;
   escalationPhone: string;
   knowledgeCount: number;
+  services?: string[];
 }
 
 function messageId(): string {
@@ -46,6 +48,7 @@ export function ShowcaseExperience({
   openState,
   escalationPhone,
   knowledgeCount,
+  services = [],
 }: ShowcaseExperienceProps) {
   const [language, setLanguage] = useState<Language>(initialLanguage);
   const [messages, setMessages] = useState<TranscriptMessage[]>([]);
@@ -313,16 +316,9 @@ export function ShowcaseExperience({
     muted: "Microphone muted",
   };
   const playgroundPresets = language === "da"
-    ? [
-        greetingDa,
-        `Hvad koster det at få renset mit tag?`,
-        `Jeg vil gerne bestille en tid i næste uge.`,
-      ]
-    : [
-        greetingEn,
-        `How much does it cost to clean my roof?`,
-        `I would like to book an appointment next week.`,
-      ];
+    ? buildPlaygroundPresets(greetingDa, services, "da")
+    : buildPlaygroundPresets(greetingEn, services, "en");
+  const promptChips = buildShowcasePromptChips(services, language);
 
   const scrollToConsole = (): void => {
     consoleRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -569,20 +565,9 @@ export function ShowcaseExperience({
               ) : null}
 
               <div className="border-t border-[var(--el-line)] p-3">
-                {/* 1-tap sample project questions to test project-aware measurements */}
+                {/* 1-tap dynamic sample questions derived from tenant's configured services */}
                 <div className="mb-2 flex flex-wrap gap-1.5">
-                  {(language === "da"
-                    ? [
-                        ["Badeværelse", "Jeg vil gerne have renoveret mit badeværelse"],
-                        ["Tagrensning", "Hvad koster det at få renset mit tag?"],
-                        ["Åbningstider?", "Hvornår har I åbent?"],
-                      ]
-                    : [
-                        ["Bathroom quote", "I need a bathroom renovation"],
-                        ["Roof cleaning", "How much to clean my roof?"],
-                        ["Opening hours?", "What are your opening hours?"],
-                      ]
-                  ).map(([label, promptText]) => (
+                  {promptChips.map(([label, promptText]) => (
                     <button
                       key={label}
                       type="button"

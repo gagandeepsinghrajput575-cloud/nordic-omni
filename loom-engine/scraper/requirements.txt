@@ -1,0 +1,8 @@
+patchright>=1.51.0
+pydantic>=2.7.0
+Pillow>=10.4.0
+opencv-python-headless>=4.10.0
+numpy>=1.26.0
+selectolax>=0.3.25
+httpx>=0.27.0
+idna>=3.7

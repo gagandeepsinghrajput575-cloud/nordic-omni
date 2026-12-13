@@ -20,12 +20,76 @@ import { validateMediaMagicBytes } from '@/lib/media/magic-bytes';
 import { jsonError } from '@/lib/api-utils';
 import { getSession } from '@/lib/auth/session';
 import { canUseCustomerLink } from '@/lib/auth/customer-links';
+import { FixedWindowRateLimiter } from '@/lib/livekit/policy';
 
 export const dynamic = 'force-dynamic';
 
 const MAX_IMAGE_SIZE = 10 * 1024 * 1024; // 10 MB
 const MAX_VIDEO_SIZE = 50 * 1024 * 1024; // 50 MB
+// Multipart framing + the inspection-context fields fit comfortably in 1 MB.
+const MAX_REQUEST_OVERHEAD = 1024 * 1024;
+const MAX_REQUEST_BYTES = MAX_VIDEO_SIZE + MAX_REQUEST_OVERHEAD;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// Per-process abuse guards. The IP limiter runs before the body is read, the
+// token limiter after the signature is verified (a token is a capability, so it
+// is the meaningful unit for replay volume).
+const ipLimiter = new FixedWindowRateLimiter(30, 60_000);
+const tokenLimiter = new FixedWindowRateLimiter(20, 60_000);
+
+function clientIp(request: Request): string {
+  return (
+    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+    request.headers.get('x-real-ip') ||
+    '127.0.0.1'
+  );
+}
+
+/**
+ * Read a multipart body while enforcing a hard byte ceiling.
+ *
+ * `request.formData()` buffers everything first, so a caller could stream
+ * gigabytes before the token or the file size was ever checked. This reads the
+ * stream in chunks and aborts as soon as the cap is crossed; a declared
+ * Content-Length over the cap is rejected without touching the body at all.
+ */
+async function readBoundedFormData(
+  request: Request,
+  maxBytes: number,
+): Promise<FormData | 'too_large' | null> {
+  const declared = Number(request.headers.get('content-length') ?? '');
+  if (Number.isFinite(declared) && declared > maxBytes) return 'too_large';
+  if (!request.body) return null;
+
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        return 'too_large';
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return null;
+  } finally {
+    reader.releaseLock?.();
+  }
+
+  const headers = new Headers(request.headers);
+  headers.delete('content-length');
+  const buffered = new Request(request.url, {
+    method: 'POST',
+    headers,
+    body: Buffer.concat(chunks.map((chunk) => Buffer.from(chunk))),
+  });
+  return buffered.formData().catch(() => null);
+}
 
 const CustomerUploadContextSchema = z
   .object({
@@ -135,15 +199,36 @@ function extractInspectionContextFromForm(formData: FormData): InspectionContext
 }
 
 export async function POST(request: Request): Promise<Response> {
+  const ip = clientIp(request);
+  if (!ipLimiter.allow(ip)) {
+    return jsonError('Too many upload requests. Try again shortly.', 429);
+  }
+
+  // Cheapest rejection first: a declared oversized body never gets buffered.
+  const declaredLength = Number(request.headers.get('content-length') ?? '');
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_REQUEST_BYTES) {
+    return jsonError('Upload exceeds the 50MB limit', 413);
+  }
+
   const url = new URL(request.url);
   const authHeader = request.headers.get('Authorization') || '';
   const tokenFromHeader = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
   const tokenFromQuery = url.searchParams.get('token') || '';
+  const requestToken = tokenFromHeader || tokenFromQuery;
 
-  const formData = await request.formData().catch(() => null);
+  // A token supplied in the header/query is verified before any body is read.
+  if (requestToken && !verifyMediaUploadToken(requestToken)) {
+    return jsonError('Invalid or expired upload token', 403);
+  }
+
+  const parsedBody = await readBoundedFormData(request, MAX_REQUEST_BYTES);
+  if (parsedBody === 'too_large') {
+    return jsonError('Upload exceeds the 50MB limit', 413);
+  }
+  const formData = parsedBody;
   const tokenFromForm = (formData?.get('token') as string) || '';
 
-  const token = tokenFromHeader || tokenFromQuery || tokenFromForm;
+  const token = requestToken || tokenFromForm;
   if (!token) {
     return jsonError('Missing signed upload token', 401);
   }
@@ -156,6 +241,12 @@ export async function POST(request: Request): Promise<Response> {
   const { tenantId, contactId } = payload;
   if (!UUID_RE.test(tenantId) || !UUID_RE.test(contactId)) {
     return jsonError('Invalid token tenant or contact scope', 403);
+  }
+
+  // Key on the token's scope rather than the raw token, so the secret is never
+  // retained in the limiter map.
+  if (!tokenLimiter.allow(`media-upload:${tenantId}:${contactId}`)) {
+    return jsonError('Too many uploads for this link. Try again shortly.', 429);
   }
 
   const session = await getSession().catch(() => null);
@@ -244,8 +335,13 @@ export async function POST(request: Request): Promise<Response> {
   await fs.writeFile(filePath, buffer, { flag: 'wx' });
 
   const caption = formData.get('description');
-  const description =
-    typeof caption === 'string' && caption ? caption.slice(0, 2000) : sanitizedOriginalName;
+  const size = z.enum(['small', 'medium', 'large']).safeParse(formData.get('projectSize'));
+  const finish = z.enum(['standard', 'mid', 'premium']).safeParse(formData.get('finish'));
+  const description = [
+    typeof caption === 'string' && caption.trim() ? caption.trim().slice(0, 1800) : sanitizedOriginalName,
+    size.success ? `Project size: ${size.data}` : '',
+    finish.success ? `Finish: ${finish.data}` : '',
+  ].filter(Boolean).join('\n');
 
   const record = await recordContactMediaFile({
     fileId,

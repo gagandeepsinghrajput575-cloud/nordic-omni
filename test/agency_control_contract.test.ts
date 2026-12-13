@@ -69,7 +69,9 @@ test('client sessions cannot enter agency paths and lifecycle gates every call c
   assert.match(worker, /tenant\.get\("status"\).*!= "active"/);
   assert.match(worker, /reception_mode.*human_forward/);
   assert.match(worker, /forward_sip_call/);
-  const chat = read('web/src/app/api/chat/[contactId]/route.ts');
+  // The chat route delegates to the shared text-turn handler, so the reception-mode
+  // gate is asserted where it now lives rather than on the thin route wrapper.
+  const chat = read('web/src/lib/ai/receptionist-text-turn.ts');
   assert.match(chat, /reception_mode === 'human_forward'/);
   assert.equal(resolveLiveKitAccess({ tenantId: 't', tenantStatus: 'suspended', requestedRole: 'customer', session: null, isTenantOwner: false }).ok, false);
 });

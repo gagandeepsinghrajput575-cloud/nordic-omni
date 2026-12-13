@@ -1,0 +1,69 @@
+{
+  "assertions": [
+    "VAL-HARNESS-001",
+    "VAL-HARNESS-002"
+  ],
+  "verdicts": {
+    "VAL-HARNESS-001": {
+      "verdict": "pass",
+      "note": "structure created and gate refusal observed",
+      "evidence": "/tmp/gate-before.txt",
+      "at": "2026-12-12T21:10:54.553Z"
+    },
+    "VAL-HARNESS-002": {
+      "verdict": "pass",
+      "note": "gate refused while unproven",
+      "evidence": "/tmp/gate-before.txt",
+      "at": "2026-12-12T21:10:54.588Z"
+    }
+  },
+  "tasks": [
+    {
+      "id": "W1",
+      "type": "work",
+      "targets": [
+        "VAL-HARNESS-001"
+      ],
+      "skill": "engineering-mission-playbook",
+      "depends_on": [],
+      "status": "pending"
+    },
+    {
+      "id": "W2",
+      "type": "work",
+      "targets": [
+        "VAL-HARNESS-002"
+      ],
+      "skill": "engineering-mission-playbook",
+      "depends_on": [],
+      "status": "pending"
+    },
+    {
+      "id": "V1",
+      "type": "validate",
+      "targets": [
+        "VAL-HARNESS-001",
+        "VAL-HARNESS-002"
+      ],
+      "skill": "user-testing-validator",
+      "depends_on": [
+        "W1",
+        "W2"
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "G1",
+      "type": "gate",
+      "targets": [
+        "VAL-HARNESS-001",
+        "VAL-HARNESS-002"
+      ],
+      "skill": null,
+      "depends_on": [
+        "V1"
+      ],
+      "status": "pending"
+    }
+  ]
+}

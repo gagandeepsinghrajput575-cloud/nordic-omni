@@ -2,6 +2,8 @@
 
 import { revalidatePath } from 'next/cache';
 import { clientScope } from '@/lib/actions/scope';
+import { isReadOnlySession } from '@/lib/auth/guard';
+import { withUser } from '@/lib/db/client';
 import { updateTenantFacts } from '@/lib/db/mutations';
 import type { ActionState } from '@/lib/actions/types';
 
@@ -23,6 +25,9 @@ export async function saveFactsAction(
   formData: FormData
 ): Promise<ActionState> {
   const { session, tenantId } = await clientScope();
+  if (isReadOnlySession(session)) {
+    return { ok: false, error: 'Read-only preview: sign in to save changes.' };
+  }
 
   const ownerName = String(formData.get('ownerName') ?? '').trim();
   const ownerPhone = String(formData.get('ownerPhone') ?? '').trim();
@@ -49,6 +54,20 @@ export async function saveFactsAction(
 
   if (affected === 0) return { ok: false, error: 'Could not save these details.' };
 
+  // updateTenantFacts coalesces nulls, so an emptied phone/email would silently
+  // keep its old value. Clearing is an explicit write of NULL.
+  if (!ownerPhone || !ownerEmail) {
+    await withUser(session.userId, async (tx) => {
+      await tx`
+        update tenants
+           set owner_phone = case when ${ownerPhone === ''} then null else owner_phone end,
+               owner_email = case when ${ownerEmail === ''} then null else owner_email end,
+               updated_at = now()
+         where id = ${tenantId}
+      `;
+    });
+  }
+
   revalidatePath('/portal');
   revalidatePath('/portal/settings');
   return { ok: true, message: 'Saved. The agent uses this on the next call.' };
@@ -59,6 +78,9 @@ export async function saveHoursAction(
   formData: FormData
 ): Promise<ActionState> {
   const { session, tenantId } = await clientScope();
+  if (isReadOnlySession(session)) {
+    return { ok: false, error: 'Read-only preview: sign in to save changes.' };
+  }
 
   const hours = {} as Hours;
 
@@ -103,9 +125,10 @@ type PricingRowInput = {
   service: string;
   price_dkk: number;
   unit: string;
-  estimate_model?: 'fixed' | 'per_square_meter';
+  estimate_model?: 'fixed' | 'per_square_meter' | 'per_hour' | 'callout';
   estimate_min_dkk?: number;
   estimate_max_dkk?: number;
+  vat_included?: boolean;
 };
 
 function slugServiceId(service: string, usedIds: Set<string>, index: number): string {
@@ -136,6 +159,9 @@ export async function savePricingAction(
   formData: FormData
 ): Promise<ActionState> {
   const { session, tenantId } = await clientScope();
+  if (isReadOnlySession(session)) {
+    return { ok: false, error: 'Read-only preview: sign in to save changes.' };
+  }
 
   const catalog: PricingRowInput[] = [];
   const usedIds = new Set<string>();
@@ -170,7 +196,8 @@ export async function savePricingAction(
     const modelRaw = String(formData.get(`estimate_model_${i}`) ?? '').trim();
     const minRaw = String(formData.get(`estimate_min_dkk_${i}`) ?? '').trim();
     const maxRaw = String(formData.get(`estimate_max_dkk_${i}`) ?? '').trim();
-    if (modelRaw === 'fixed' || modelRaw === 'per_square_meter') {
+    const vatRaw = String(formData.get(`vat_included_${i}`) ?? '').trim();
+    if (modelRaw === 'fixed' || modelRaw === 'per_square_meter' || modelRaw === 'per_hour' || modelRaw === 'callout') {
       row.estimate_model = modelRaw;
     }
     if (minRaw !== '' && Number.isFinite(Number(minRaw)) && Number(minRaw) > 0) {
@@ -179,6 +206,8 @@ export async function savePricingAction(
     if (maxRaw !== '' && Number.isFinite(Number(maxRaw)) && Number(maxRaw) > 0) {
       row.estimate_max_dkk = Number(maxRaw);
     }
+    if (vatRaw === 'true') row.vat_included = true;
+    else if (vatRaw === 'false') row.vat_included = false;
 
     catalog.push(row);
   }

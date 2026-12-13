@@ -1,0 +1,14 @@
+Fri Nov 27 18:25:20 UTC 2026
+BEGIN
+SET
+ app_role | authenticated_user 
+----------+--------------------
+ omni_app | 
+(1 row)
+
+ scheduler_invocation_result 
+-----------------------------
+                           0
+(1 row)
+
+ROLLBACK

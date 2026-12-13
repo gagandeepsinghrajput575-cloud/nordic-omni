@@ -6,6 +6,8 @@ import {
   foldContentLine,
 } from '@/lib/calendar/formatters';
 import { listBookings } from '@/lib/db/calendar';
+import { verifyCalendarFeedToken } from '@/lib/calendar/invites';
+import { listFeedBookings } from '@/lib/calendar/feed';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,25 +18,36 @@ export const dynamic = 'force-dynamic';
  * download fallback. Served as `text/calendar` with CRLF endings and folded
  * content lines, which is what iOS Calendar and Outlook both require.
  *
- * Scope comes from the session; `tenantId` may only select among workspaces the
- * caller already owns.
+ * Scope comes from the session, or from a signed tenant-scoped feed token so a
+ * calendar client (which never sends the session cookie) can subscribe. The
+ * token is the only capability: it names exactly one tenant and expires.
  */
 export async function GET(request: Request): Promise<Response> {
-  const session = await apiSession();
-  if (!session) return jsonError('Unauthorized', 401);
-
   const url = new URL(request.url);
   const requested = url.searchParams.get('tenantId');
-  const tenantId = session.isAgency
-    ? requested ?? session.tenantIds[0]
-    : session.tenantIds[0];
+  const feedToken = url.searchParams.get('token');
+  const feed = feedToken ? verifyCalendarFeedToken(feedToken) : null;
+  const session = await apiSession().catch(() => null);
 
-  if (!tenantId) return jsonError('No workspace in session', 403);
-  if (requested && !session.isAgency && requested !== tenantId) {
-    return jsonError('Forbidden: workspace mismatch', 403);
+  let tenantId: string | null;
+  if (session) {
+    tenantId = session.isAgency ? requested ?? session.tenantIds[0] : session.tenantIds[0];
+    if (!tenantId) return jsonError('No workspace in session', 403);
+    if (requested && !session.isAgency && requested !== tenantId) {
+      return jsonError('Forbidden: workspace mismatch', 403);
+    }
+  } else if (feed) {
+    if (requested && requested !== feed.tenantId) {
+      return jsonError('Forbidden: feed token is scoped to another workspace', 403);
+    }
+    tenantId = feed.tenantId;
+  } else {
+    return jsonError('Unauthorized: session or signed feed token required', 401);
   }
 
-  const bookings = await listBookings(session.userId, tenantId).catch(() => null);
+  const bookings = session
+    ? await listBookings(session.userId, tenantId).catch(() => null)
+    : await listFeedBookings(tenantId).catch(() => null);
   if (bookings === null) {
     return jsonError('Calendar feed is temporarily unavailable', 503);
   }

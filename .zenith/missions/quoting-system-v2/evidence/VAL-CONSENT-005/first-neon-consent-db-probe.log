@@ -1,0 +1,11 @@
+Fri Nov 27 18:40:14 UTC 2026
+psql -v ON_ERROR_STOP=1 -f db/tests/quote_consent_probe.sql
+BEGIN
+psql:/Users/gaganrajput11/the final form/db/tests/quote_consent_probe.sql:299: ERROR:  function min(uuid) does not exist
+LINE 1: SELECT count(*), min(id)
+                         ^
+HINT:  No function matches the given name and argument types. You might need to add explicit type casts.
+QUERY:  SELECT count(*), min(id)
+                                               FROM public.claim_due_followups(50, v_claim_token)
+     WHERE tenant_id IN (v_tenant_a, v_tenant_b)
+CONTEXT:  PL/pgSQL function inline_code_block line 203 at SQL statement

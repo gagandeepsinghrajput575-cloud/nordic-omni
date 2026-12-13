@@ -15,21 +15,103 @@ const PALETTE_OPTIONS: ReadonlyArray<{ id: PaletteMode; label: string; swatchVar
   { id: 'mono', label: 'Monochrome Studio', swatchVar: 'var(--swatch-mono)' },
 ];
 
-/**
- * Tier 2 — a real theme toggle + 4-palette studio switcher.
- */
-export function ThemeSwitcher({ className = '', showPalettes = true }: { className?: string; showPalettes?: boolean }) {
+export function ThemeSwitcher({
+  className = '',
+  showPalettes = true,
+  layout = 'inline',
+}: {
+  className?: string;
+  showPalettes?: boolean;
+  layout?: 'inline' | 'sidebar';
+}) {
   const { theme, cycleTheme, palette, setPalette } = useTheme();
   const reduceMotion = useReducedMotion();
   const isDark = theme === 'dark';
   const label = isDark ? 'Switch to light mode' : 'Switch to dark mode';
 
-  const onKeyDown = useCallback((event: React.KeyboardEvent<HTMLButtonElement>) => {
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault();
-      cycleTheme();
-    }
-  }, [cycleTheme]);
+  const onKeyDown = useCallback(
+    (event: React.KeyboardEvent<HTMLButtonElement>) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        cycleTheme();
+      }
+    },
+    [cycleTheme],
+  );
+
+  if (layout === 'sidebar') {
+    const activePaletteLabel =
+      PALETTE_OPTIONS.find((opt) => opt.id === palette)?.label ?? 'Monochrome Studio';
+
+    return (
+      <div className={`flex w-full flex-col gap-2 ${className}`}>
+        {showPalettes ? (
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2 px-0.5 text-[11px] text-[var(--muted)]">
+              <span>Appearance</span>
+              <span className="truncate text-[var(--text-secondary)]">{activePaletteLabel.split(' ')[0]}</span>
+            </div>
+            <div
+              role="group"
+              aria-label="Color palette"
+              className="grid grid-cols-6 gap-1 rounded-xl border border-[var(--line)] bg-[var(--surface-raised)] p-1"
+            >
+              {PALETTE_OPTIONS.map((opt) => {
+                const active = palette === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setPalette(opt.id)}
+                    aria-pressed={active}
+                    aria-label={`Palette: ${opt.label}`}
+                    title={opt.label}
+                    className={`flex min-h-[34px] w-full items-center justify-center rounded-lg border transition-colors ${
+                      active
+                        ? 'border-[var(--border-control)] bg-[var(--panel)]'
+                        : 'border-transparent hover:bg-[var(--panel)]'
+                    }`}
+                  >
+                    <span
+                      aria-hidden
+                      className="h-3.5 w-3.5 rounded-full"
+                      style={{
+                        background: opt.swatchVar,
+                        boxShadow: active ? '0 0 0 2px var(--bg), 0 0 0 3.5px var(--text)' : 'none',
+                      }}
+                    />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
+
+        <button
+          type="button"
+          onClick={cycleTheme}
+          onKeyDown={onKeyDown}
+          aria-pressed={isDark}
+          aria-label={label}
+          title={label}
+          className="flex min-h-[40px] w-full items-center justify-between rounded-xl border border-[var(--line)] bg-[var(--surface-raised)] px-3 text-[12px] font-medium text-[var(--text)] transition-colors hover:border-[var(--border-control)]"
+        >
+          <span className="inline-flex items-center gap-2">
+            <motion.span
+              aria-hidden
+              className="inline-flex text-[var(--text-secondary)]"
+              animate={reduceMotion ? undefined : { rotate: isDark ? 0 : 180 }}
+              transition={springFor(reduceMotion, SPRING)}
+            >
+              {isDark ? <Moon size={14} strokeWidth={1.7} /> : <Sun size={14} strokeWidth={1.7} />}
+            </motion.span>
+            <span>{isDark ? 'Obsidian' : 'Studio'}</span>
+          </span>
+          <span className="text-[11px] text-[var(--muted)]">{isDark ? 'Dark' : 'Light'}</span>
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className={className} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
