@@ -1871,7 +1871,7 @@ def compute_unit_economics_quote(
         raw_sell_mid_ex_vat = calibrated
 
     sell_mid_ex_vat = max(min_charge, raw_sell_mid_ex_vat)
-    sell_min_ex_vat = max(min_charge * 0.9, sell_mid_ex_vat * (1.0 - band))
+    sell_min_ex_vat = max(min_charge, sell_mid_ex_vat * (1.0 - band))
     sell_max_ex_vat = sell_mid_ex_vat * (1.0 + band)
     vat_mult = 1.0 + vat_rate
 
@@ -1890,7 +1890,7 @@ def compute_unit_economics_quote(
     site_max = max(site_min, math.ceil((effective_site_hours * 1.15 or hours_max) / billable_per_day))
     curing_days = int(template.get("curing_days_base", 0))
     lead_days = int(template.get("lead_time_days_base", 0))
-    cal_min = max(1, site_min + curing_days)
+    cal_min = max(1, site_min + curing_days + lead_days)
     cal_max = max(cal_min, site_max + curing_days + lead_days + math.ceil(site_max * 0.15))
 
     # Collect risk flags & video metadata
@@ -2010,7 +2010,7 @@ def compute_unit_economics_quote(
     )
 
     contingency_pct = contingency_policy["appliedContingencyPct"]
-    cont_min = _round_half_up_int(inc_mid * contingency_policy["policyMinPct"])
+    cont_min = _round_half_up_int(inc_min * contingency_pct)
     cont_max = _round_half_up_int(inc_max * contingency_pct)
 
     risk_factors: list[dict[str, Any]] = []
