@@ -74,24 +74,25 @@ _JOB_TYPES: tuple[tuple[str, str, str, re.Pattern[str]], ...] = (
 )
 
 _AREA_RE = re.compile(
-    r"\b(\d{1,4}(?:[.,]\d{1,2})?)\s*(?:m²|m2|kvm|kvadratmeter|sq\s*m|square\s*meters?)(?!\w)",
+    r"\b(\d{1,4}(?:[.,]\d{1,2})?)\s*(m²|m2|kvm|kvadratmeter|sq\.?\s*m|square\s*met(?:er|re)s?|sq\.?\s*ft\.?|square\s*(?:feet|foot)|ft²|ft2)(?!\w)",
     re.I,
 )
+_SQ_FT_PER_M2 = 0.09290304
 _ROOF_AREA_HINT_RE = re.compile(
-    r"\b(sloped\s+roof|roof\s+area|roof\s+surface|tagflade\w*|tagareal\w*|skråtag|hældningstag|roof)\b",
+    r"\b(?:sloped\s+roof|pitched\s+roof|roof\s+area|roof\s+surface|roof\s+size|tagflade\w*|tagareal\w*|skråt\s+tag|tag\s+på|roof)\b",
     re.I,
 )
 _FOOTPRINT_HINT_RE = re.compile(
-    r"\b(footprint|ground\s+area|ground\s+floor|house\s+footprint|grundplan\w*|boligareal\w*|bebygget\s+areal|fodaftryk\w*)\b",
+    r"\b(?:house\s+footprint|building\s+footprint|footprint|ground\s+area|ground\s+floor|floor\s+area|grundplan\w*|boligareal\w*|fodaftryk\w*)\b",
     re.I,
 )
 _POSTCODE_CONTEXT_RE = re.compile(
-    r"(?:\bpostnummer\b|\bpostcode\b|\bi\b|\bin\b|\bdk[-\s]?)\s*([1-9]\d{3})\b",
+    r"(?:\b(?:in|i|postcode|postnr\.?|postnummer|zip|dk[-\s]?)\s+|(?:Glostrup|Rødovre|Albertslund|København|Aarhus|Odense|Aalborg|Frederiksberg|Hvidovre|Ballerup|Herlev|Brøndby|Taastrup|Lyngby|Gentofte|Roskilde)\s+)([1-9]\d{3})\b",
     re.I,
 )
 _STANDALONE_POSTCODE_RE = re.compile(r"\b([1-9]\d{3})\b")
 _YEAR_OR_MONEY_RE = re.compile(
-    r"\b(?:19\d{2}|20[0-3]\d)\b|\b\d{4}\s*(?:kr|dkk|kroner|m2|m²|kvm)\b",
+    r"\b(?:20[23]\d)\b|\b\d{4}\s*(?:kr|dkk|kroner|m2|m²|kvm)\b",
     re.I,
 )
 _EMERGENCY_RE = re.compile(
@@ -163,17 +164,35 @@ def scrub_pii(text: str) -> str:
     return " ".join(cleaned.split()).strip()
 
 
+def _postcode_rejected(text: str, candidate: str, start: int) -> bool:
+    """Mirror customer-linking.ts: a 4-digit number is a postcode only when it
+    is not a plausible year and is not followed by a currency or area unit."""
+    value = int(candidate)
+    if not (1000 <= value <= 9999):
+        return True
+    # Only 2020-2039 are treated as years: 1900-2019 overlap real Danish
+    # postcodes (e.g. 2000 Frederiksberg).
+    if 2020 <= value <= 2039:
+        return True
+    trailing = text[start + len(candidate): start + len(candidate) + 18]
+    if re.match(
+        r"\s*(?:kr\.?|dkk|kroner|m2|m²|kvm|sq\.?\s*ft\.?|square\s*(?:feet|foot)|ft²|ft2)\b",
+        trailing,
+        re.I,
+    ):
+        return True
+    return False
+
+
 def _extract_postcode(text: str) -> str | None:
     match = _POSTCODE_CONTEXT_RE.search(text)
-    if match:
-        candidate = match.group(1)
-        if 1000 <= int(candidate) <= 9999:
-            return candidate
-    stripped = _YEAR_OR_MONEY_RE.sub(" ", text)
+    if match and not _postcode_rejected(text, match.group(1), match.start(1)):
+        return match.group(1)
+    stripped = _AREA_RE.sub(" ", text)
+    stripped = _YEAR_OR_MONEY_RE.sub(" ", stripped)
     for m in _STANDALONE_POSTCODE_RE.finditer(stripped):
         candidate = m.group(1)
-        val = int(candidate)
-        if 1000 <= val <= 9999 and not (1900 <= val <= 2039):
+        if not _postcode_rejected(stripped, candidate, m.start(1)):
             return candidate
     return None
 
@@ -227,7 +246,10 @@ def build_structured_call_summary(
             parsed_area = float(raw_area)
         except ValueError:
             continue
-        if not (0.5 <= parsed_area <= 5000):
+        # Square feet are converted to m² exactly like customer-linking.ts.
+        if re.search(r"ft|feet|foot", match.group(2), re.I):
+            parsed_area = round(parsed_area * _SQ_FT_PER_M2, 2)
+        if not (0 < parsed_area <= 5000):
             continue
         rounded = round(parsed_area, 2)
         prev_end = area_matches[idx - 1].end() if idx > 0 else 0
