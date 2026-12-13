@@ -9,6 +9,7 @@ import { formatDkk, formatTime } from '@/lib/i18n/format';
 import { isFeatureEnabled } from '@/lib/features/provisioning';
 import { Card, CardHeader } from '@/components/ui/core';
 import { EmptyState, PageHeader } from '@/components/ui/feedback';
+import { buttonClass } from '@/components/ui/form';
 import { CallPanel } from '@/components/call/CallPanel';
 import { OwnerSimulator } from '@/components/portal/OwnerSimulator';
 
@@ -53,6 +54,14 @@ export default async function SimulatorPage({
           'Skriv som en kunde og se hvad receptionisten hører, husker og ville gøre. Intet gemmes, ringes op eller sendes herfra.',
           'Type as a customer and see what the receptionist hears, remembers and would do. Nothing here is saved, called or sent.',
         )}
+        actions={
+          selected ? (
+            <a href="#test-receptionist" className={buttonClass('primary', 'sm', 'min-h-11')}>
+              <Phone size={14} aria-hidden />
+              {t('Prøv din receptionist', 'Test your receptionist')}
+            </a>
+          ) : null
+        }
       />
 
       <OwnerSimulator
