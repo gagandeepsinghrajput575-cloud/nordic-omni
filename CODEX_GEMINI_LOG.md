@@ -3141,3 +3141,12 @@ TypeScript clean, 610/610 web tests passed before the final CSS-only height fix.
 - Wired through: the sales KB (plans + google), `sales-reply.ts` (copy, price matchers, and the amount guard now accepts the canonical EUR amounts while still rejecting $/USD), `owner-assistant-engine.ts` (standard price derived; acceptance parser), `owner-turn.ts`, `prospect-offer.ts`, `DownsellFeatureCards`, `DanishCostComparisonCards`, the pricing-review route text, `web/docs/sms.md`, `SCALIX_OUTREACH.md`, `CALL2_DEMO_PLAYBOOK.md`, `CHATGPT_HANDOFF.md` and `test/showcase-checklist.test.ts`.
 - Real bug found while updating: the below-floor detector `\b([1-6][,.]?\d{3}|7[,.]?[0-4]\d{2})\b` counted the floor itself as "below floor", so the assistant's own acceptance chip at the floor price could never be accepted. It now parses the mentioned amounts and compares them with `HARD_FLOOR_PRICE_DKK`.
 - Verified: tsc clean; web 773/773; root checklist 6/6. Not committed or deployed yet.
+
+## 2026-12-18 (local) / 2026-12-18 19:40 UTC — Kilo — Review invitations: owner-approved queue on Today
+
+- New migration `0052_review_invitations` (applied to the LOCAL DB only): one row per completed job (`UNIQUE (job_id)`), RLS for owner/agency, tenant-immutability trigger, status machine queued/snoozed/sending/sent/cancelled/failed.
+- New `web/src/lib/db/review-invitations.ts` (server-owned writer boundary, deliberately allowlisted in `rls-contract` with justification): lazy enqueue three days after completion (opt-out aware), due list, owner decision (later/never), atomic claim before send, receipt-only completion, release on failure.
+- Today card `ReviewNudge` (client) + `portal/review-actions.ts`: owner-only (never demo/preview), re-checks the completed job and opt-out at send time, sends via GatewayAPI only when token+sender+phone exist; otherwise it returns the prepared message to copy. Nothing is marked sent without a provider id.
+- Verified live against the local DB: enqueue -> due -> claim -> double-claim blocked -> receipt -> cleanup. tsc clean; web 777/777.
+- Not done yet: the copilot trigger ("send review to X" through the assistant), applying 0052 to production, and a real SMS provider for tenant sends.
+- Correction: the pricing entry above said "not committed"; that batch was committed as `b4e1c1e`.

@@ -57,6 +57,10 @@ test('owner-pool imports are limited to explicit infrastructure/trusted-write bo
   //   INSERT/UPDATE policy on project_estimates or quote_calculations, so the
   //   dedupe lookup, ask tag and calculation snapshot run on the owner
   //   connection, always scoped by tenant_id + contact_id supplied by the turn.
+  // Added 2026-12-18 (review invitations):
+  // - lib/db/review-invitations.ts: server-owned queue for owner-approved review
+  //   invites. Every statement is tenant-scoped with explicit UUID validation,
+  //   the send is claimed atomically, and only a provider receipt marks it sent.
   assert.deepEqual(files.sort(), [
     'app/api/auth/login/route.ts',
     'app/api/health/route.ts',
@@ -71,6 +75,7 @@ test('owner-pool imports are limited to explicit infrastructure/trusted-write bo
     'lib/calendar/feed.ts',
     'lib/db/chat.ts',
     'lib/db/client.ts',
+    'lib/db/review-invitations.ts',
     'lib/db/trusted-records.ts',
     'lib/showcase/tester-leads.ts',
     'lib/webhooks/dispatcher.ts',

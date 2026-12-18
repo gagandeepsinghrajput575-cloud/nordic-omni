@@ -7,6 +7,8 @@ export interface ActionState {
   field?: string;
   /** Success message, when the action does not redirect. */
   message?: string;
+  /** Prepared customer message, when a send could not happen and the owner must copy it. */
+  reviewMessage?: string;
 }
 
 export const EMPTY_STATE: ActionState = { ok: false };

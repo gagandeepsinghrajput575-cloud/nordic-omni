@@ -16,12 +16,14 @@ import { buttonClass } from '@/components/ui/form';
 import { SubmitButton } from '@/components/ui/SubmitButton';
 import { PwaInstallPrompt } from '@/components/portal/PwaInstallPrompt';
 import { ReceptionistToggle } from '@/components/portal/ReceptionistToggle';
+import { ReviewNudge } from '@/components/portal/ReviewNudge';
 import { resolveEscalationAction } from '@/app/(client)/portal/escalation-actions';
 import { setPreviewReceptionistAction } from '@/app/(client)/portal/reception-actions';
 import { isFeatureEnabled } from '@/lib/features/provisioning';
 import { greetingFor } from '@/lib/i18n/greeting';
 import { formatDkk, formatTime } from '@/lib/i18n/format';
 import type { ContactRow, OpenEscalation, TenantFacts, TenantOverview } from '@/lib/db/queries';
+import type { ReviewInvitationRecord } from '@/lib/db/review-invitations';
 
 interface PortalOverviewProps {
   tenant: Pick<TenantFacts, 'id' | 'name' | 'slug' | 'enabled_features' | 'master_opt_out'> &
@@ -34,6 +36,7 @@ interface PortalOverviewProps {
   escalations: OpenEscalation[];
   ownerName?: string | null;
   receptionistOn?: boolean;
+  reviewNudges?: ReviewInvitationRecord[];
   previewHref?: string;
   previewLeadsHref?: string;
   previewChatHref?: string;
@@ -54,6 +57,7 @@ export function PortalOverview({
   escalations,
   ownerName,
   receptionistOn = true,
+  reviewNudges = [],
   previewHref,
   previewLeadsHref,
   previewChatHref,
@@ -199,6 +203,29 @@ export function PortalOverview({
             )}
           </div>
         </Card>
+
+        {reviewNudges.length > 0 ? (
+          <Card>
+            <div className="min-w-0">
+              <p className="text-[13px] font-semibold text-[var(--text)]">
+                {t('Anmeldelser klar', 'Reviews ready')}
+              </p>
+              <p className="mt-0.5 text-[11.5px] text-[var(--muted)]">
+                {t('Godkend før der sendes noget.', 'Approve before anything is sent.')}
+              </p>
+            </div>
+            <div className="mt-3 space-y-3">
+              {reviewNudges.map((invitation) => (
+                <ReviewNudge
+                  key={invitation.id}
+                  invitation={invitation}
+                  locale={locale}
+                  daysAgo={Math.max(0, Math.floor((Date.now() - new Date(invitation.completed_at).getTime()) / 86_400_000))}
+                />
+              ))}
+            </div>
+          </Card>
+        ) : null}
 
         {direCount > 0 ? (
           singleEmergency && !singleEmergency.contact_id ? (
