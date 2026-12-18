@@ -224,6 +224,14 @@ export interface DeterministicEscalationDecision {
 const LIFE_SAFETY_EMERGENCY_RE =
   /(gaslæk|lugter\s+af\s+gas|gas\s*leak|smell\s+(?:of\s+)?gas|gas\s+smell|\bbrand\b|\bfire\b|strømstød|electric\s*shock|kollaps|collapse)/i;
 
+/**
+ * Gas, fire, electric shock or collapse: safety instructions outrank pricing.
+ * Shared so the turn can decide both the 112 wording and the fee suppression.
+ */
+export function isLifeSafetyEmergency(text: string): boolean {
+  return LIFE_SAFETY_EMERGENCY_RE.test(text);
+}
+
 // Language detection lives in a pure shared module so the widget client and
 // the server use the exact same vocabulary. Re-exported here for existing
 // server-side importers.

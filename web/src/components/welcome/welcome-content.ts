@@ -9,9 +9,10 @@
  *  2. The assurance claims are the most reviewable strings on the page. One
  *     place to correct them is better than four JSX blocks.
  *
- * On the claims themselves: SOC 2 Type II, GDPR, a 99.99% uptime SLA and
- * encrypted vaults describe the deployment this product targets. They are not
- * certifications this repository contains evidence of.
+ * On the claims themselves: the cards state only what is true of the current
+ * deployment - EU storage on Google Cloud, GDPR-minded handling, TLS plus
+ * at-rest disk encryption, and the nightly database backup. No certification
+ * or uptime SLA is claimed.
  */
 
 export interface NavLink {
@@ -44,32 +45,32 @@ export interface AssuranceCard {
 
 export const ASSURANCES: ReadonlyArray<AssuranceCard> = [
   {
-    id: 'soc2',
-    title: 'SOC 2 Type II',
-    body: 'Kontroller for adgang, ændringer og logning revideres løbende.',
-    badge: 'Revisionsspor',
-    glyph: 'shield',
-  },
-  {
-    id: 'gdpr',
-    title: 'GDPR & dataophold',
-    body: 'Persondata behandles i EU. Primær region: København, Danmark.',
+    id: 'eu-hosting',
+    title: 'EU-datalagring',
+    body: 'Kundedata og dokumenter opbevares i EU hos Google Cloud (europe-west1).',
     badge: 'EU-region',
     glyph: 'pin',
   },
   {
-    id: 'uptime',
-    title: '99,99 % oppetid',
-    body: 'Beregnet på rullende 30 dage med automatisk failover pr. region.',
-    badge: 'SLA',
-    glyph: 'pulse',
+    id: 'gdpr',
+    title: 'GDPR & databeskyttelse',
+    body: 'Kun de data vi har brug for, med slettefrister og eksport på anmodning.',
+    badge: 'GDPR',
+    glyph: 'shield',
   },
   {
-    id: 'vault',
-    title: 'Krypterede datavaults',
-    body: 'Kryptering i hvile og under transport. Nøgler roteres og revideres.',
-    badge: 'AES-256',
+    id: 'encryption',
+    title: 'Krypteret hele vejen',
+    body: 'HTTPS under transport og krypteret lager på Google Clouds infrastruktur.',
+    badge: 'Kryptering',
     glyph: 'lock',
+  },
+  {
+    id: 'backup',
+    title: 'Daglig sikkerhedskopi',
+    body: 'Overvåget drift med natlig backup af databasen.',
+    badge: 'Backup',
+    glyph: 'pulse',
   },
 ];
 

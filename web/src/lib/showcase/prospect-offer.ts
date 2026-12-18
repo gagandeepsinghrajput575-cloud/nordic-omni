@@ -5,10 +5,26 @@ import { createHash, randomBytes } from 'node:crypto';
  * Neither browser inputs nor LLM outputs may override price or included scope.
  * Internal negotiation floors are intentionally excluded from public runtime code.
  */
-export const STANDARD_OFFER_DKK = 4200 as const;
-export const STANDARD_OFFER_USD = 600 as const;
-export const RECEPTIONIST_ONLY_DKK = 2400 as const;
-export const RECEPTIONIST_ONLY_USD = 350 as const;
+import {
+  OFFER_FULL_MONTHLY_DKK,
+  OFFER_FULL_MONTHLY_EUR,
+  OFFER_RECEPTIONIST_ONLY_DKK,
+  OFFER_RECEPTIONIST_ONLY_EUR,
+  offerDa,
+} from './offer-pricing';
+
+export {
+  OFFER_FULL_MONTHLY_DKK,
+  OFFER_FULL_MONTHLY_EUR,
+  OFFER_RECEPTIONIST_ONLY_DKK,
+  OFFER_RECEPTIONIST_ONLY_EUR,
+};
+
+// Kept for existing importers; the numbers come from offer-pricing.ts.
+export const STANDARD_OFFER_DKK = OFFER_FULL_MONTHLY_DKK;
+export const STANDARD_OFFER_USD = 490 as const;
+export const RECEPTIONIST_ONLY_DKK = OFFER_RECEPTIONIST_ONLY_DKK;
+export const RECEPTIONIST_ONLY_USD = 270 as const;
 
 export const STANDARD_OFFER_MODULES = [
   '24/7 AI Receptionist',
@@ -68,7 +84,8 @@ export function hashProspectToken(rawToken: string): string {
 
 /** Recognize plan follow-ups without treating a customer's project budget as a plan. */
 export function asksAboutFullPlan(text: string): boolean {
-  const amount = /(?:^|[^\d])4[., \u00a0]?200(?!\d)/.test(text);
+  // Matches the full-plan price in either currency form (450 € / 3.355 kr.).
+  const amount = /(?:^|[^\d])(?:450|3[., \u00a0]?355)(?!\d)/.test(text);
   const inclusion = /what (?:do (?:i|we) |would (?:i|we) |(?:i|we) )?get|what(?: exactly)?(?:'s| is) included|hvad får (?:jeg|vi|man)|hvad (?:er med|indeholder|indgår)|inkluderet/i.test(text);
   const subscription = /per month|monthly|om måneden|pr\.?\s*m[då]|abonnement|scalix|full (?:system|plan)|hele (?:systemet|pakken)/i.test(text);
   const project = /m²|\bm2\b|fliser|tiles?|murerarbejde|bathroom|badeværelse|materialer|arbejdsløn|per hour/i.test(text);
@@ -76,8 +93,8 @@ export function asksAboutFullPlan(text: string): boolean {
 }
 
 export function fullPlanAnswer(english: boolean): string {
-  const monthly = STANDARD_OFFER_DKK.toLocaleString('da-DK');
+  const monthly = offerDa(OFFER_FULL_MONTHLY_EUR);
   return english
-    ? `For ${monthly} kr. per month you get the AI receptionist, call screening, enquiry summaries and quote drafts based on your rates and measurements. You approve each quote before sending. AI, calls and SMS are included. Setup costs 0 kr. and there’s no lock-in. Monthly service excludes Google Business Profile management. It’s included when you prepay for three months.`
-    : `For ${monthly} kr. om måneden får du en AI-receptionist, der tager telefonen, afklarer opgaven og samler henvendelserne i din app. Du får også tilbudsudkast baseret på dine priser og mål. Du godkender selv hvert tilbud. AI, opkald og sms er inkluderet. Opstart koster 0 kr., og der er ingen binding. Drift af Google-profilen er kun med, når du betaler tre måneder forud.`;
+    ? `For €${OFFER_FULL_MONTHLY_EUR} per month (about ${OFFER_FULL_MONTHLY_DKK.toLocaleString('en-US')} kr.) you get the AI receptionist, call screening, enquiry summaries and quote drafts based on your rates and measurements. You approve each quote before sending. AI, calls and SMS are included. Setup costs 0 kr. and there’s no lock-in. Monthly service excludes Google Business Profile management. It’s included when you prepay for three months.`
+    : `For ${monthly} om måneden får du en AI-receptionist, der tager telefonen, afklarer opgaven og samler henvendelserne i din app. Du får også tilbudsudkast baseret på dine priser og mål. Du godkender selv hvert tilbud. AI, opkald og sms er inkluderet. Opstart koster 0 kr., og der er ingen binding. Drift af Google-profilen er kun med, når du betaler tre måneder forud.`;
 }

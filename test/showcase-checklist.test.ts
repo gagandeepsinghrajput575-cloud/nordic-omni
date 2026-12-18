@@ -77,14 +77,14 @@ test('Owner Assistant 6-turn logistic ladder progresses cleanly and enforces the
   assert.equal(push2.dossier.proposedPriceDkk, HARD_FLOOR_PRICE_DKK);
   assert.equal(push2.dossier.negotiated, true);
 
-  // Pushing below 7500 DKK must refuse to drop below HARD_FLOOR_PRICE_DKK
-  const lowball = advanceOwnerAssistant(push2.nextTurn, 'Can you do 5000 DKK?', 'Aarhus Tømrer ApS', push2.dossier);
+  // Pushing below the hard floor must refuse to drop below HARD_FLOOR_PRICE_DKK
+  const lowball = advanceOwnerAssistant(push2.nextTurn, 'Can you do 1000 DKK?', 'Aarhus Tømrer ApS', push2.dossier);
   assert.equal(lowball.dossier.proposedPriceDkk, HARD_FLOOR_PRICE_DKK);
   assert.throws(() => enforcePricingFloor(HARD_FLOOR_PRICE_DKK - 1));
   assert.equal(enforcePricingFloor(HARD_FLOOR_PRICE_DKK), HARD_FLOOR_PRICE_DKK);
 
-  // Accepting 7,500 DKK must advance cleanly to contact_capture (NOT re-trigger negotiation)
-  const accept = advanceOwnerAssistant(lowball.nextTurn, 'Yes — submit 7,500 DKK/mo to Gagan', 'Aarhus Tømrer ApS', lowball.dossier);
+  // Accepting the hard floor must advance cleanly to contact_capture (NOT re-trigger negotiation)
+  const accept = advanceOwnerAssistant(lowball.nextTurn, `Yes — submit ${HARD_FLOOR_PRICE_DKK} DKK/mo to Gagan`, 'Aarhus Tømrer ApS', lowball.dossier);
   assert.equal(accept.nextTurn, 'contact_capture');
   assert.equal(accept.readyToSubmit, true);
 });

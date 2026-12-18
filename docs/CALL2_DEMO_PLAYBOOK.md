@@ -49,7 +49,7 @@ Run these exact commands in the Agency AI Command Center:
 | **2** | `/showcase/[slug]` | Sections 02 & 05 | Zero-telephony Danish AI Voice test room |
 | **3** | `/portal/leads/[id]` | Sections 03, 04 & 06 | Qualified lead detail: DAWA address, media, offer, & neutral review link |
 | **4** | `/portal/chat` | Section 04 (Closer) | Personal Client AI: `"Forklar prisen for Mikkel"` + `"Lær af fejl..."` |
-| **5** | Prospect's real Google Business Profile + 1-page ROI Sheet | Sections 06 & 07 | Real local visibility observation + Call 1 numbers vs. 8.500 kr./mo |
+| **5** | Prospect's real Google Business Profile + 1-page ROI Sheet | Sections 06 & 07 | Real local visibility observation + Call 1 numbers vs. 450 € (ca. 3.355 kr.)/mo |
 
 ---
 
@@ -90,8 +90,8 @@ Run these exact commands in the Agency AI Command Center:
 - Flip back to **Tab 3 (`/portal/leads/[id]`)** → point to **Neutral kundeanmeldelse** → open `/review/[token]` for 15 seconds.
 - **Compliance framing:** Never pitch filtering out bad reviews (illegal under *Markedsføringsloven*). Frame it as: *"Every completed job automatically gets one clean, compliant link straight to Google—zero awkward chasing—while our team handles your Google profile and local SEO alongside it."*
 
-### 07–10 — Financial Case, Rollout, 8.500 kr. Investment & Close (Min 23–30)
-- Switch to **Tab 5 (ROI Sheet)**: walk through `X` hours/month saved + value of **just 1 extra project** vs. **8.500 kr./month** (no setup fee, no separate AI bills, 10-business-day rollout starting with overflow/after-hours).
+### 07–10 — Financial Case, Rollout, 450 € Investment & Close (Min 23–30)
+- Switch to **Tab 5 (ROI Sheet)**: walk through `X` hours/month saved + value of **just 1 extra project** vs. **450 € (ca. 3.355 kr.)/month** (no setup fee, no separate AI bills, 10-business-day rollout starting with overflow/after-hours).
 - State the price cleanly, then **stop speaking** and let them respond.
 
 ---
@@ -106,7 +106,7 @@ Run these exact commands in the Agency AI Command Center:
    *Counter:* "No—review gating is illegal under Danish *Markedsføringsloven* and gets profiles penalized. Our system sends a clean, compliant link only after a job is marked completed, which safely multiplies your real 5-star reviews."
 4. **"I don't have time to set up software."**  
    *Counter:* "You don't set up anything. You send us 3–5 past quotes and your hourly/material rates on our 30-minute onboarding call, and we configure, test, and launch everything within 10 business days."
-5. **"8.500 kr. is a lot every month."**  
+5. **"450 € is a lot every month."**  
    *Counter:* "Compare it to a part-time office person at 18.000–25.000 kr./month—or just **one** extra bathroom/roof/VVS job you would've missed while on site. One extra job pays for several months."
 
 ---

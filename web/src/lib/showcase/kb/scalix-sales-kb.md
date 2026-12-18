@@ -5,9 +5,9 @@ This is the shared product reference for showcase sales and owner support. Use o
 ## plans
 
 Receptionist-only setup fees, setup time and lock-in are unconfirmed. Team size limits and seat charges are unconfirmed for all plans.
-- Full monthly service costs 4.200 kr./md, with 0 kr. setup and no lock-in. Includes AI receptionist, screening, summaries, pipeline and quote drafting. AI, voice, SMS and quote usage within the plan are included. Go-live takes up to two days. Google Business Profile management and ranking work are excluded.
-- Three months prepaid costs 12.600 kr. upfront, equivalent to 4.200 kr./md. Includes the full system, priority 3–4 hour setup and Google Business Profile management. Optimization is ongoing work over 60–90 days. No promise of verification, ranking, leads or revenue.
-- Receptionist only costs 2.400 kr./md. Offer only for a smaller-scope request or price objection. Includes answering, screening and saving enquiries. Excludes quote drafting and Google management.
+- Full monthly service costs 450 € (about 3.355 kr.) per month, with 0 kr. setup and no lock-in. Includes AI receptionist, screening, summaries, pipeline and quote drafting. AI, voice, SMS and quote usage within the plan are included. Go-live takes up to two days. Google Business Profile management and ranking work are excluded.
+- Three months prepaid costs 1.300 € (about 9.700 kr.) upfront, equivalent to about 433 €/month. Includes the full system, priority 3–4 hour setup and Google Business Profile management. The Manager-access invite for the Google profile is only sent after this payment. Optimization is ongoing work over 60–90 days. No promise of verification, ranking, leads or revenue.
+- Receptionist only costs 250 € (about 1.865 kr.) per month. Offer only for a smaller-scope request or price objection. Includes answering, screening and saving enquiries. Excludes quote drafting and Google management.
 - The personalized demo is free to try. Do not invent discounts or trial periods. B2B billing is by invoice after team approval. No payment is taken in the demo. Never substitute the contractor’s price list for Scalix prices.
 
 ## calls

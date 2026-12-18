@@ -5,6 +5,7 @@ import {
   buildDeterministicEscalationTurn,
   detectDeterministicChatEscalation,
   ensureChatComplianceReply,
+  isLifeSafetyEmergency,
   stripUnbackedEstimateProse,
 } from '../src/lib/ai/customer-chat';
 import { authorizeAuthenticatedMutation } from '../src/lib/auth/guard';
@@ -46,6 +47,36 @@ test('Emergency chat routing is deterministic, independent of model availability
   assert.equal(waterTurn.estimate, null);
   assert.equal(waterTurn.inspection_request, null);
   assert.doesNotMatch(waterTurn.reply, /kan ikke svare sikkert/i);
+});
+
+test('A life-safety reply keeps its 112 instruction through the compliance guard, and never carries a fee', () => {
+  const gasDecision = detectDeterministicChatEscalation('Det lugter af gas i kælderen!', {});
+  assert.ok(gasDecision);
+  const gasTurn = buildDeterministicEscalationTurn({
+    ...gasDecision,
+    text: 'Det lugter af gas i kælderen!',
+    isDanish: true,
+  });
+  const guarded = ensureChatComplianceReply({
+    reply: gasTurn.reply,
+    isDanish: true,
+    hasPriorAiTurn: true,
+    templateA: null,
+  });
+  assert.match(guarded, /112/, 'the safety instruction must survive the price guard');
+
+  assert.equal(isLifeSafetyEmergency('Det lugter af gas i kælderen!'), true);
+  assert.equal(isLifeSafetyEmergency('Der er brand i køkkenet'), true);
+  assert.equal(isLifeSafetyEmergency('Vi har et sprunget rør og vandskade!'), false);
+
+  const turn = read('src/lib/ai/receptionist-text-turn.ts');
+  const guardIndex = turn.indexOf('result.reply = ensureChatComplianceReply({');
+  const feeIndex = turn.indexOf('emergencyFee(receptionistFacts({');
+  assert.ok(guardIndex >= 0 && feeIndex > guardIndex, 'the fee is appended after the compliance guard, never before it');
+  assert.match(turn, /if \(emergency && !isLifeSafetyEmergency\(text\)\)/);
+
+  const guard = read('src/lib/showcase/receptionist-guard.ts');
+  assert.doesNotMatch(guard, /vat \+ '\./, 'the fee sentence must not add a second period after "kr."');
 });
 
 test('Complaint routing takes precedence over generic human handoff request', () => {

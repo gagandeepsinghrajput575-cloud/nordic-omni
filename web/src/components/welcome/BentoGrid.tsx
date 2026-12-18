@@ -66,23 +66,23 @@ export function BentoGrid({ className }: BentoGridProps) {
         <BentoCard
           index={1}
           span="wide"
-          title="Meta & Google Ads"
-          blurb="Bygger kreative hooks og stager kampagner, så budgettet først frigives ved godkendelse."
-          glyph={<TargetGlyph />}
-          meta={<span>Kampagner står klar · intet budget brugt</span>}
+          title="Vidensbase"
+          blurb="Læser dit website og dine dokumenter ind, så receptionisten svarer ud fra dine egne fakta."
+          glyph={<BookGlyph />}
+          meta={<span>Website · PDF · noter · opdateres fra dit materiale</span>}
         >
-          <CampaignWell />
+          <KnowledgeWell />
         </BentoCard>
 
         <BentoCard
           index={2}
           span="narrow"
-          title="AI SEO / GEO"
-          blurb="Sporer hvordan Perplexity og ChatGPT citerer dine sider — og hvor kilderne mangler."
-          glyph={<GraphGlyph />}
-          meta={<span>Citationsgraf · 2 kilder mangler</span>}
+          title="Kalender & booking"
+          blurb="Finder ledige tider og sender besøgsønsker ind i kalenderen, klar til din bekræftelse."
+          glyph={<CalendarGlyph />}
+          meta={<span>Ingen dobbeltbooking · du bekræfter</span>}
         >
-          <CitationWell />
+          <BookingWell />
         </BentoCard>
 
         <BentoCard
@@ -136,84 +136,36 @@ function ReceptionWell() {
   );
 }
 
-function CampaignWell() {
-  const rows = [
-    { label: 'Meta', value: 72 },
-    { label: 'Google', value: 54 },
-    { label: 'Retarget', value: 31 },
-  ];
+function KnowledgeWell() {
   return (
-    <>
-      <div className="bento-chips">
-        <span className="bento-chip" data-tone="armed">Klar til godkendelse</span>
-        <span className="bento-chip">3 hooks</span>
-        <span className="bento-chip">4 annoncegrupper</span>
-      </div>
-      <div className="bento-bars" aria-hidden="true">
-        {rows.map((row) => (
-          <div className="bento-bars__row" key={row.label}>
-            <span>{row.label}</span>
-            <span className="bento-bars__track">
-              <span className="bento-bars__fill" style={{ width: `${row.value}%` }} />
-            </span>
-            <span>{row.value}%</span>
-          </div>
-        ))}
-      </div>
-    </>
+    <div className="bento-chips">
+      <span className="bento-chip">Website</span>
+      <span className="bento-chip">PDF</span>
+      <span className="bento-chip">Noter</span>
+      <span className="bento-chip" data-tone="armed">Svar fra dine kilder</span>
+    </div>
   );
 }
 
-/**
- * A citation graph: one hub, four sources.
- *
- * Drawn as inline SVG at a fixed viewBox so it scales without a layout pass.
- * Every class is styled from a token; the SVG carries no `fill` attribute of
- * its own, so nothing can drift chromatic.
- */
-function CitationWell() {
-  const sources = [
-    { x: 18, y: 16, label: 'Perplexity' },
-    { x: 122, y: 12, label: 'ChatGPT' },
-    { x: 14, y: 66, label: 'Google' },
-    { x: 118, y: 62, label: 'Bing' },
+function BookingWell() {
+  const steps = [
+    { label: 'Forespørgsel', value: 'samtale' },
+    { label: 'Ledig tid', value: 'kalender' },
+    { label: 'Bekræftelse', value: 'fra dig' },
   ];
-  const hub = { x: 68, y: 40 };
   return (
-    <svg
-      className="bento-graph"
-      viewBox="0 0 140 84"
-      role="img"
-      aria-label="Citationsgraf: fire kilder peger på ét fælles svar"
-    >
-      {sources.map((source) => (
-        <line
-          key={`edge-${source.label}`}
-          className="bento-graph__edge"
-          x1={hub.x}
-          y1={hub.y}
-          x2={source.x}
-          y2={source.y}
-        />
+    <div className="bento-pipe">
+      {steps.map((step, index) => (
+        <div
+          className="bento-pipe__step"
+          key={step.label}
+          data-stage={index === steps.length - 1 ? 'final' : undefined}
+        >
+          <span className="bento-pipe__label">{step.label}</span>
+          <span className="bento-pipe__value">{step.value}</span>
+        </div>
       ))}
-      {sources.map((source) => (
-        <g key={source.label}>
-          <circle className="bento-graph__node" cx={source.x} cy={source.y} r={5} />
-          <text
-            className="bento-graph__label"
-            x={source.x}
-            y={source.y + (source.y > hub.y ? 14 : -9)}
-            textAnchor="middle"
-          >
-            {source.label}
-          </text>
-        </g>
-      ))}
-      <circle className="bento-graph__node" data-hub="true" cx={hub.x} cy={hub.y} r={9} />
-      <text className="bento-graph__label" x={hub.x} y={hub.y + 20} textAnchor="middle">
-        Svar
-      </text>
-    </svg>
+    </div>
   );
 }
 
@@ -265,23 +217,30 @@ function PhoneGlyph() {
   );
 }
 
-function TargetGlyph() {
+function BookGlyph() {
   return (
     <svg {...glyphProps}>
-      <circle cx="7" cy="7" r="5.2" stroke="currentColor" strokeWidth="1.1" />
-      <circle cx="7" cy="7" r="2.1" stroke="currentColor" strokeWidth="1.1" />
-      <circle cx="7" cy="7" r="0.8" fill="currentColor" />
+      <path
+        d="M2.4 2.4h4.2c.8 0 1.4.6 1.4 1.4v8.2c0-.9-.6-1.5-1.4-1.5H2.4V2.4Z"
+        stroke="currentColor"
+        strokeWidth="1.05"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M11.6 2.4H7.4c-.8 0-1.4.6-1.4 1.4v8.2c0-.9.6-1.5 1.4-1.5h4.2V2.4Z"
+        stroke="currentColor"
+        strokeWidth="1.05"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 }
 
-function GraphGlyph() {
+function CalendarGlyph() {
   return (
     <svg {...glyphProps}>
-      <circle cx="2.6" cy="3.4" r="1.6" stroke="currentColor" strokeWidth="1.05" />
-      <circle cx="11.4" cy="3.4" r="1.6" stroke="currentColor" strokeWidth="1.05" />
-      <circle cx="7" cy="10.8" r="1.6" stroke="currentColor" strokeWidth="1.05" />
-      <path d="M4 4.4 6.2 9.4M10 4.4 7.8 9.4M4.2 3.4h5.6" stroke="currentColor" strokeWidth="1.05" />
+      <rect x="1.8" y="3" width="10.4" height="9.2" rx="1.4" stroke="currentColor" strokeWidth="1.05" />
+      <path d="M1.8 6h10.4M4.6 1.6v2.8M9.4 1.6v2.8" stroke="currentColor" strokeWidth="1.05" strokeLinecap="round" />
     </svg>
   );
 }

@@ -2249,7 +2249,7 @@ button.pill[aria-pressed='true'], button.pill.is-active { color: var(--pill-acce
   color: var(--el-ink-muted);
 }
 
-/* ---------- Well B: campaign staging ------------------------------------- */
+/* ---------- Well B: knowledge sources ------------------------------------ */
 .bento-chips {
   display: flex;
   flex-wrap: wrap;
@@ -2273,60 +2273,6 @@ button.pill[aria-pressed='true'], button.pill.is-active { color: var(--pill-acce
 .bento-chip[data-tone='armed'] {
   border-color: var(--border-control);
   color: var(--text-primary);
-}
-
-.bento-bars {
-  display: grid;
-  gap: 7px;
-  margin-top: 12px;
-}
-
-.bento-bars__row {
-  display: grid;
-  grid-template-columns: 62px minmax(0, 1fr) 34px;
-  align-items: center;
-  gap: 8px;
-  font-size: 0.6875rem;
-  color: var(--el-ink-muted);
-}
-
-.bento-bars__track {
-  height: 5px;
-  border-radius: 999px;
-  background: var(--line);
-  overflow: hidden;
-}
-
-.bento-bars__fill {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: color-mix(in srgb, var(--text-primary) 62%, transparent);
-}
-
-/* ---------- Well C: citation graph --------------------------------------- */
-.bento-graph { width: 100%; height: auto; display: block; overflow: visible; }
-
-.bento-graph__node {
-  fill: var(--panel);
-  stroke: var(--border-control);
-  stroke-width: 1;
-}
-
-.bento-graph__node[data-hub='true'] { fill: var(--el-elevated); stroke: var(--text-primary); }
-
-.bento-graph__edge {
-  stroke: var(--border-control);
-  stroke-width: 1;
-  fill: none;
-  opacity: 0.75;
-}
-
-.bento-graph__label {
-  fill: var(--el-ink-muted);
-  font-size: 6.5px;
-  font-weight: 560;
-  letter-spacing: 0.02em;
 }
 
 /* ---------- Well D: inbound pipeline ------------------------------------- */

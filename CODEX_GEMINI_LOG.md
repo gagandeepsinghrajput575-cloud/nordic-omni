@@ -3122,3 +3122,22 @@ TypeScript clean, 610/610 web tests passed before the final CSS-only height fix.
 - Verified locally at 390x844 with a demo-link session (fallback off, dev server then stopped): before the fix every bubble showed "Translation unavailable" and stayed Danish; after it the same lead page rendered English bubbles (25 -> 0/1/3 unavailable across runs, the rest being provider-latency flakes). New test in `i18n-lead-read-time-translation-2026-12-18.test.ts`. tsc clean; web 772/772.
 - Found but NOT changed (need a decision): `/api/quotes/offers` also 401s in demo views (read-only endpoint, same class of problem); the AI itself replies in Danish to English-speaking customers (receptionist language logic); `estimate.project_type` and `inspection.requested_time_text` render untranslated.
 - Not deployed.
+
+## 2026-12-18 (local) / 2026-12-18 18:00 UTC — Kilo — 112 safety fix and factual assurance copy
+
+- Life-safety bug fixed (operator approved): `receptionist-text-turn.ts` appended the emergency call-out fee BEFORE `ensureChatComplianceReply`, whose unbacked-price guard then replaced the whole reply - including "ring 112 nu" - with a generic price refusal. The fee is now appended AFTER the guard and only for non-life-safety emergencies (`isLifeSafetyEmergency`, newly exported from `customer-chat.ts`); `emergencyFee` no longer emits "kr..". A regression test in `qa-fixes-regressions.test.ts` proves the 112 text survives the guard.
+- Welcome assurance cards (`welcome-content.ts`) rewritten to only defensible claims: EU data storage on Google Cloud (europe-west1), GDPR-minded handling, TLS plus at-rest disk encryption, nightly DB backup. Removed the SOC 2 Type II, 99.99% uptime SLA/failover and Copenhagen-region claims; the test now rejects those strings.
+- Verified: tsc clean; web 773/773.
+
+## 2026-12-18 (local) / 2026-12-18 18:20 UTC — Kilo — Removed the three advertised-but-fake features; plain-language diary
+
+- GEO tracking / voice cloning / ads builder were marketing-only (verified: no implementation anywhere in web, worker, loom-engine, shared, db or tests). `BentoGrid`: the "Meta & Google Ads" and "AI SEO / GEO" cards and their decorative `CampaignWell`/`CitationWell` SVGs are replaced by real cards - "Vidensbase" (`KnowledgeWell`, reusing the chip styles) and "Kalender & booking" (`BookingWell`, reusing the pipe styles); `HeroSection` studio tile "Klon" -> "Dansk & engelsk"; `globals.css` dropped the now-unused `.bento-bars*` and `.bento-graph*` blocks; `command-engine.ts` dropped the dead `meta_ads`/`ai_seo` tokens. `welcome-bento` tests updated accordingly.
+- Added `docs/today-2026-12-18-in-simple-words.md`: a plain-language, in-depth diary of the whole day (what changed, why, and what is still open).
+- Verified: tsc clean; web 773/773.
+
+## 2026-12-18 (local) / 2026-12-18 19:00 UTC — Kilo — Offer moved to EUR: 450 €/md, 1.300 €/3 months with GBP, 250 € receptionist-only
+
+- New single source of truth `web/src/lib/showcase/offer-pricing.ts`: EUR is canonical (450 full plan, 1.300 three months prepaid incl. GBP, 250 receptionist-only) and DKK is derived at a fixed 7.46 display rate for the database and Danish copy. The GBP Manager invite is documented as sent only after the 1.300 payment. The negotiation floor stays 2.400 DKK (DB CHECK from 0049, unchanged).
+- Wired through: the sales KB (plans + google), `sales-reply.ts` (copy, price matchers, and the amount guard now accepts the canonical EUR amounts while still rejecting $/USD), `owner-assistant-engine.ts` (standard price derived; acceptance parser), `owner-turn.ts`, `prospect-offer.ts`, `DownsellFeatureCards`, `DanishCostComparisonCards`, the pricing-review route text, `web/docs/sms.md`, `SCALIX_OUTREACH.md`, `CALL2_DEMO_PLAYBOOK.md`, `CHATGPT_HANDOFF.md` and `test/showcase-checklist.test.ts`.
+- Real bug found while updating: the below-floor detector `\b([1-6][,.]?\d{3}|7[,.]?[0-4]\d{2})\b` counted the floor itself as "below floor", so the assistant's own acceptance chip at the floor price could never be accepted. It now parses the mentioned amounts and compares them with `HARD_FLOOR_PRICE_DKK`.
+- Verified: tsc clean; web 773/773; root checklist 6/6. Not committed or deployed yet.

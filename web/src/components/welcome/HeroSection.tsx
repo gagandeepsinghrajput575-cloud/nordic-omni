@@ -43,7 +43,7 @@ export const STUDIO_TILES: Record<StudioMode, readonly StudioTile[]> = {
   ],
   studio: [
     { id: 'voice', title: 'Stemmebibliotek', caption: 'Vælg og finjuster en stemme', ramp: 1 },
-    { id: 'clone', title: 'Klon', caption: 'Din egen stemme, samme tone', ramp: 2, featured: true },
+    { id: 'language', title: 'Dansk & engelsk', caption: 'Skifter sprog midt i samtalen', ramp: 2, featured: true },
     { id: 'mix', title: 'Lyddesign', caption: 'Pause, tempo og betoning', ramp: 0 },
   ],
 };

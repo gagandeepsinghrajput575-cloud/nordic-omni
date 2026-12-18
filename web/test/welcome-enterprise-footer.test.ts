@@ -76,15 +76,19 @@ test('the shell reserves the fixed nav height', () => {
 
 test('the four assurance cards exist, with text badges', () => {
   const ids = ASSURANCES.map((card) => card.id);
-  assert.deepEqual(ids, ['soc2', 'gdpr', 'uptime', 'vault']);
+  assert.deepEqual(ids, ['eu-hosting', 'gdpr', 'encryption', 'backup']);
   assert.equal(ASSURANCES.length, 4);
   for (const card of ASSURANCES) {
     assert.ok(card.badge.length > 0, `${card.id} needs a badge label`);
     assert.ok(card.title.length > 0);
     assert.ok(card.body.length > 0);
   }
-  // Copenhagen / EU is stated in text, not implied by an icon.
-  assert.ok(ASSURANCES[1].body.includes('København'));
+  // Hosting is stated in text, and only what is actually true.
+  assert.ok(ASSURANCES[0].body.includes('EU'));
+  assert.ok(ASSURANCES[0].body.includes('Google Cloud'));
+  for (const card of ASSURANCES) {
+    assert.doesNotMatch(`${card.title} ${card.body} ${card.badge}`, /SOC 2|99,99|København|AES-256/i);
+  }
 });
 
 test('cards are glass with a hairline border and a hover lift', () => {

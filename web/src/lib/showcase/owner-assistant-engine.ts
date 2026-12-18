@@ -33,7 +33,9 @@ interface AssistantReply {
   faqAnswered?: string;
 }
 
-export const STANDARD_PRICE_DKK = 4200;
+import { OFFER_FULL_MONTHLY_DKK, OFFER_FULL_MONTHLY_EUR } from './offer-pricing';
+
+export const STANDARD_PRICE_DKK = OFFER_FULL_MONTHLY_DKK;
 export const HARD_FLOOR_PRICE_DKK = 2400;
 
 export function createInitialDossier(): OwnerAssistantDossier {
@@ -229,7 +231,7 @@ function getTurnPromptAndChips(
         ? `catching just one extra ${dossier.typicalJobValue} job every couple of months`
         : 'catching just one extra residential job every couple of months';
       return {
-        text: `Here is your setup mapped for ${companyName}: private phone app with AI Toggle, 24/7 post-16:00 Danish receptionist + visit filter, post-inspection voice/photo VAT quoting, and hands-off Google Business Profile + auto-copy reviews. Even conservatively — ${hoursClause} and ${jobClause} — the standard setup is ${STANDARD_PRICE_DKK.toLocaleString('en-US')} DKK/month (billed via B2B invoice + Skydo transfer after Gagan's approval). Does that work for you?`,
+        text: `Here is your setup mapped for ${companyName}: private phone app with AI Toggle, 24/7 post-16:00 Danish receptionist + visit filter, post-inspection voice/photo VAT quoting, and hands-off Google Business Profile + auto-copy reviews. Even conservatively — ${hoursClause} and ${jobClause} — the standard setup is ${OFFER_FULL_MONTHLY_EUR} EUR/month (${STANDARD_PRICE_DKK.toLocaleString('en-US')} DKK; billed via B2B invoice + Skydo transfer after Gagan's approval). Does that work for you?`,
         chips: ['Looks good — send to Gagan', 'Budget feels a bit tight', 'Can we start smaller?'],
       };
     }
@@ -342,7 +344,10 @@ export function advanceOwnerAssistant(
       if (/\b(call|speak|talk|ring|phone|opkald|ringe)\b/i.test(lower)) {
         return { nextTurn: 'pricing_offer', text: "Of course. If you'd like Gagan to contact you, select the option below and leave your details. Nothing is approved until you decide.", chips: ['Request a call', 'Not now'], dossier };
       }
-      const asksBelowFloor = /\b([1-6][,.]?\d{3}|7[,.]?[0-4]\d{2})\b/.test(lower);
+      const mentionedAmounts = [...lower.matchAll(/\b(\d{1,3}(?:[.,]\d{3})+|\d{3,5})\b/g)].map((m) =>
+        Number(m[1].replace(/[.,]/g, '')),
+      );
+      const asksBelowFloor = mentionedAmounts.some((n) => n > 0 && n < HARD_FLOOR_PRICE_DKK);
       const wantsLowerPrice =
         /tight|expensive|too much|discount|cheaper|lower|negotiate|smaller|budget/i.test(lower);
       const isAcceptance =

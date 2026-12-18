@@ -17,8 +17,8 @@ export function emergencyFee(facts: Business, da: boolean) {
   const fee = item?.listPriceDKK ?? (!candidates.length ? facts.emergency.feeDKK : undefined);
   if (!fee) return '';
   const vat = item ? (item.vatIncluded ? (da ? ' inkl. moms' : ' incl. VAT') : (da ? ' ekskl. moms' : ' excl. VAT')) : '';
-  return da ? ' Udkaldsgebyret er ' + money(fee) + vat + '. Reparation er ikke med i beløbet.'
-    : ' The call-out fee is ' + money(fee) + vat + '. This is separate from repair costs.';
+  return da ? ' Udkaldsgebyret er ' + money(fee) + vat + ' Reparation er ikke med i beløbet.'
+    : ' The call-out fee is ' + money(fee) + vat + ' This is separate from repair costs.';
 }
 
 export function qualify(text: string, patch: ProjectScopeState) {

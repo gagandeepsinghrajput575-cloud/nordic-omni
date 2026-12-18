@@ -1,6 +1,7 @@
 'use client';
 
 import { ExternalLink } from 'lucide-react';
+import { formatEur, OFFER_FULL_MONTHLY_EUR, OFFER_RECEPTIONIST_ONLY_EUR } from '@/lib/showcase/offer-pricing';
 
 interface DanishCostComparisonCardsProps {
   language: 'da' | 'en';
@@ -23,7 +24,7 @@ export function DanishCostComparisonCards({ language, onDismiss }: DanishCostCom
         'Typisk 24.000–33.000 kr./md i det private (Jobindex/HK) · op til ~42.600 kr./md inkl. pension (DST LONS20). Dækker typisk kun 8–16.',
         'Typically 24,000–33,000 DKK/mo private sector (Jobindex/HK) · up to ~42,600 DKK/mo incl. pension (DST LONS20). Daytime hours only.',
       ),
-      ourCost: t('2.400 kr./md (kun receptionist) · 4.200 kr./md (hele systemet)', '2,400 DKK/mo (receptionist only) · 4,200 DKK/mo (full system)'),
+      ourCost: t(`${formatEur(OFFER_RECEPTIONIST_ONLY_EUR)}/md (kun receptionist) · ${formatEur(OFFER_FULL_MONTHLY_EUR)}/md (hele systemet)`, `€${OFFER_RECEPTIONIST_ONLY_EUR}/mo (receptionist only) · €${OFFER_FULL_MONTHLY_EUR}/mo (full system)`),
       sourceLabel: t('Jobindex Løntjek', 'Jobindex Salary Check'),
       sourceHref: 'https://www.jobindex.dk/tjek-din-loen/receptionist-kontorassistent',
     },

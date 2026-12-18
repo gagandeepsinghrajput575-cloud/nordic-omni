@@ -48,7 +48,7 @@ On a **demo** workspace (`workspace.kind === "demo"`), the experience is strictl
 5. **Step 5 — Talk to Agent 2 (Owner Setup Assistant) (`OwnerSetupAssistant.tsx`)**
    - Mounted only when `workspace.kind === "demo"`.
    - Separate private owner-side assistant (`Owner side · Private setup`) with voice STT + 1-tap mobile chips.
-   - Explains setup & quoting rules honestly (e.g., why site measurements / owner approval matter), handles interrupt-and-resume FAQs (GDPR, `+45` forwarding, AI toggle, Google Business Profile management, Skydo billing), walks a 6-turn adaptive setup ladder, and enforces pricing: **8,500 DKK standard** with a **7,500 DKK floor** after budget negotiation (enforced at both app and PostgreSQL `CHECK (proposed_price_dkk >= 7500)` levels).
+   - Explains setup & quoting rules honestly (e.g., why site measurements / owner approval matter), handles interrupt-and-resume FAQs (GDPR, `+45` forwarding, AI toggle, Google Business Profile management, Skydo billing), walks a 6-turn adaptive setup ladder, and enforces pricing: **450 € standard (about 3,355 DKK)** with a **2,400 DKK floor** after budget negotiation (enforced at both app and PostgreSQL `CHECK (proposed_price_dkk >= 2400)` levels).
    - **Truthfulness gate:** Only claims *"I have notified Gagan"* after `POST /api/showcases/pricing-review` returns `{ ok: true, reviewId }`. Rejections (*"No thanks"*) and call requests (*"I need a call first"*) are never treated as pricing acceptance.
 
 ### Stage B: Review & 1-Click Conversion (`/agency`)

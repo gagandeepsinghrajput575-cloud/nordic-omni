@@ -1,5 +1,11 @@
 import { detectActiveChatLanguage } from '../ai/chat-language';
-import { asksAboutFullPlan, fullPlanAnswer, STANDARD_OFFER_DKK, RECEPTIONIST_ONLY_DKK } from '../showcase/prospect-offer';
+import { asksAboutFullPlan, fullPlanAnswer } from '../showcase/prospect-offer';
+import {
+  OFFER_FULL_MONTHLY_EUR,
+  OFFER_PREPAID_3M_EUR,
+  OFFER_RECEPTIONIST_ONLY_EUR,
+  offerDa,
+} from '../showcase/offer-pricing';
 import { respondToClient, type CopilotContext } from './engine';
 import type { CopilotReply } from '@/contracts/schemas';
 
@@ -17,14 +23,14 @@ export function scalixPricing(text: string, danish: boolean): string | null {
   if (asksAboutFullPlan(text)) return fullPlanAnswer(!danish);
   if (!/\b(?:scalix\s*(?:elite)?|nordic[- ]?omni|ai[- ]?receptionist(?:en)?|jeres system|your system)\b/i.test(text)
       || !/\b(?:pris\w*|koster|abonnement\w*|betaling|price\w*|pricing|cost\w*|how much|monthly fee|subscription|per month|pr\. md)\b/i.test(text)) return null;
-  const amount = (v: number) => v.toLocaleString('da-DK') + ' kr.';
+  const amount = (eur: number) => danish ? offerDa(eur) : `€${eur.toLocaleString('en-US')}`;
   if (/(?:receptionist(?:en)? (?:alone|only|alene)|receptionist-only|(?:just|only|kun|bare) (?:the |en |an )?(?:ai[- ]?)?receptionist|uden tilbud|without quot)/i.test(text)) {
     return danish
-      ? `Scalix Elite med kun AI-receptionisten koster ${amount(RECEPTIONIST_ONLY_DKK)} om måneden uden tilbudsmodul og Google-profilstyring.`
-      : `The Scalix Elite receptionist alone costs ${amount(RECEPTIONIST_ONLY_DKK)} per month, excluding quoting and Google Business Profile management.`;
+      ? `Scalix Elite med kun AI-receptionisten koster ${amount(OFFER_RECEPTIONIST_ONLY_EUR)} om måneden uden tilbudsmodul og Google-profilstyring.`
+      : `The Scalix Elite receptionist alone costs ${amount(OFFER_RECEPTIONIST_ONLY_EUR)} per month, excluding quoting and Google Business Profile management.`;
   }
-  const monthly = amount(STANDARD_OFFER_DKK);
-  const prepaid = amount(3 * STANDARD_OFFER_DKK);
+  const monthly = amount(OFFER_FULL_MONTHLY_EUR);
+  const prepaid = amount(OFFER_PREPAID_3M_EUR);
   return danish
     ? `Scalix Elite koster ${monthly} om måneden for hele systemet med 0 kr. i opstart og ingen binding. Betaler du tre måneder forud (${prepaid}), inkluderer vi også administration af din Google-virksomhedsprofil.`
     : `The full Scalix Elite system costs ${monthly} per month with no setup fee or lock-in. Paying for three months upfront (${prepaid}) also includes Google Business Profile management.`;

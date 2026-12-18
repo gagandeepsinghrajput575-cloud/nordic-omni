@@ -10,11 +10,11 @@ import { ASSURANCES, type AssuranceGlyphId } from './welcome-content';
  *
  * Glass cards with a hairline border, a 2px hover lift, and a text-first badge.
  *
- * On the claims: SOC 2 Type II, GDPR, a 99.99% uptime SLA and encrypted vaults
- * describe *the deployment this product is designed for*, not a certification
- * this repository has evidence of. They are rendered from a data array so the
- * copy can be corrected in one place, and the badge is always text — a green
- * dot beside "SOC 2 Type II" is decorative, never the claim itself.
+ * On the claims: the cards state only what is true of the current deployment
+ * (EU storage on Google Cloud, GDPR-minded handling, TLS and at-rest disk
+ * encryption, the nightly backup). No certification or uptime SLA is claimed.
+ * They are rendered from a data array so the copy can be corrected in one
+ * place, and the badge is always text.
  */
 
 

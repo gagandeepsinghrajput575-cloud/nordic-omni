@@ -33,6 +33,7 @@ import {
   detectDeterministicChatEscalation,
   ensureChatComplianceReply,
   generateChatTurnWithMeta,
+  isLifeSafetyEmergency,
 } from '@/lib/ai/customer-chat';
 import { recordEscalation } from '@/lib/ai/escalation';
 import { calculateEstimate, type CatalogItem } from '@/lib/estimation';
@@ -162,12 +163,6 @@ export async function handleReceptionistTextTurn({
         fallbackUsed = outcome.fallbackUsed;
         return outcome.result;
       })();
-  if (emergency) {
-    result.reply += emergencyFee(receptionistFacts({
-      pricing_catalog: context.tenant.pricing_catalog,
-      emergency_fee_dkk: context.agent.escalation_policy.emergency_fee_dkk,
-    }), isDanish);
-  }
   // Any escalation (deterministic or LLM-detected) must clear pricing and
   // inspection payloads, exactly like the forced path.
   if (forced || result.escalation?.needed) {
@@ -427,6 +422,17 @@ export async function handleReceptionistTextTurn({
       : null,
     customerAcceptanceIntent: acceptanceIntent,
   });
+
+  // The call-out fee is appended AFTER the compliance guard: the guard treats
+  // any DKK figure as unbacked prose and would otherwise replace the whole
+  // message - including a 112 instruction - with a generic price refusal.
+  // Life-safety emergencies never hear a fee at all.
+  if (emergency && !isLifeSafetyEmergency(text)) {
+    result.reply += emergencyFee(receptionistFacts({
+      pricing_catalog: context.tenant.pricing_catalog,
+      emergency_fee_dkk: context.agent.escalation_policy.emergency_fee_dkk,
+    }), isDanish);
+  }
 
   let inspectionId: string | null = null;
   if (result.inspection_request) {

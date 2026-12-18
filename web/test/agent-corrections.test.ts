@@ -9,6 +9,7 @@ import { confirmedRule, prepareSalesReply, turnActions } from '../src/lib/showca
 import { demoPrice, emergencyFee, guardDemoReply, qualify } from '../src/lib/showcase/receptionist-guard';
 import { receptionistFacts } from '../src/lib/showcase/receptionist-facts';
 import { detectDeterministicChatEscalation } from '../src/lib/ai/customer-chat';
+import { OFFER_FULL_MONTHLY_EUR, OFFER_RECEPTIONIST_ONLY_EUR } from '../src/lib/showcase/offer-pricing';
 import type { BusinessHours } from '../src/contracts/schemas';
 
 const rate = { id:'hour', service:'Labour', unit:'pr. time', estimate_model:'per_hour' as const,
@@ -57,11 +58,11 @@ test('confirmed rules, preferences and decisions are distinct',()=>{
 });
 test('targeted downsell without stale comparison and no unsupported billing terms',()=>{
   const turns=[{role:'owner' as const,text:'Can I get just the receptionist?'}];
-  const reply=prepareSalesReply(turns,'en','The receptionist alone costs 2,400 kr. per month.',[],false,true);
+  const reply=prepareSalesReply(turns,'en',`The receptionist alone costs €${OFFER_RECEPTIONIST_ONLY_EUR} per month.`,[],false,true);
   assert.equal(reply.showDownsellCards,true);
   assert.equal(reply.showCostComparisonCards,false);
-  assert.ok(!reply.reply.includes('4.200'));
-  assert.ok(prepareSalesReply(turns,'en','Only 2,400 kr. with free setup.',[],true).problems.length);
+  assert.ok(!reply.reply.includes(`€${OFFER_FULL_MONTHLY_EUR}`));
+  assert.ok(prepareSalesReply(turns,'en',`Only €${OFFER_RECEPTIONIST_ONLY_EUR} with free setup.`,[],true).problems.length);
 });
 test('handoff, acknowledged gap and testing are separate actions',()=>{
   assert.equal(turnActions('Does Outlook work?', 'I cannot confirm it.',null).gap,'Outlook');
@@ -169,7 +170,7 @@ test('both languages recognise explicit receptionist-only intent',()=>{
   for(const language of ['da','en'] as const) {
     const da = language==='da';
     const prepared=prepareSalesReply([{role:'owner',text:da?'Kan jeg kun få receptionisten?':'I only want the receptionist.'}],language,
-      da?'Ja, receptionist-only koster 2.400 kr./md.':'The receptionist alone costs 2,400 kr. per month.',[],false,true);
+      da?`Ja, receptionist-only koster ${OFFER_RECEPTIONIST_ONLY_EUR} €/md.`:`The receptionist alone costs €${OFFER_RECEPTIONIST_ONLY_EUR} per month.`,[],false,true);
     assert.equal(prepared.showDownsellCards,true);
     assert.equal(prepared.showCostComparisonCards,false);
     assert.deepEqual(prepared.problems,[]);

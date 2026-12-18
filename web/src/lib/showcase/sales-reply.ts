@@ -1,5 +1,24 @@
 import { DANISH_LANGUAGE_SIGNAL_RE, ENGLISH_LANGUAGE_SIGNAL_RE } from '../ai/chat-language';
 import { asksAboutFullPlan, RECEPTIONIST_ONLY_DKK, STANDARD_OFFER_DKK, type ProspectTurn } from './prospect-offer';
+import {
+  APPROVED_DKK_AMOUNTS,
+  APPROVED_EUR_AMOUNTS,
+  OFFER_FULL_MONTHLY_DKK,
+  OFFER_FULL_MONTHLY_EUR,
+  OFFER_PREPAID_3M_DKK,
+  OFFER_PREPAID_3M_EUR,
+  OFFER_RECEPTIONIST_ONLY_DKK,
+  OFFER_RECEPTIONIST_ONLY_EUR,
+  offerDa,
+} from './offer-pricing';
+
+/** Matches a number in any written form: 1.300, 1,300, 1 300 or 1300. */
+const anyWrittenForm = (values: number[]) =>
+  new RegExp(
+    `\\b(?:${values
+      .map((n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '[., \\u00a0]?'))
+      .join('|')})\\b`,
+  );
 
 type Language = 'en' | 'da';
 
@@ -90,8 +109,8 @@ function completeObjection(owner: string, reply: string, da: boolean, small: boo
       extra.push(t('Teamet skal bekræfte bindingsvilkårene for receptionisten alene.',
         'The team needs to confirm the contract terms for receptionist-only service.'));
     } else if (!small && !commitment.test(reply)) {
-      extra.push(t('Den fulde månedspakke til 4.200 kr. har ingen binding.',
-        'The full monthly plan at 4.200 kr. has no lock-in.'));
+      extra.push(t(`Den fulde månedspakke til ${offerDa(OFFER_FULL_MONTHLY_EUR)} har ingen binding.`,
+        `The full monthly plan at €${OFFER_FULL_MONTHLY_EUR} has no lock-in.`));
     }
   }
   if (asksAboutTeamSize(owner) && !/(?:team|antal|bruger|medarbejder|staff|headcount|seats?).{0,60}(?:bekræft|confirm|verify|tjek)|(?:bekræft|confirm|verify|tjek).{0,60}(?:team|antal|bruger|medarbejder|staff|headcount|seats?)/i.test(reply)) {
@@ -117,8 +136,9 @@ export function prepareSalesReply(turns: ProspectTurn[], language: Language, raw
   const questions = prior.flatMap(text => text.match(questionPattern) ?? []);
   const explicitSmall = !/\b(?:ikke kun|not only|not just|don't want|don’t want|do not want|vil ikke have)\b/i.test(owner) && /\b(?:receptionist(?:en)?[ -]only|only (?:want |need |get |have |use |buy )?(?:the |your |an? )?(?:ai[ -])?receptionist|just (?:the |an? )?(?:ai[ -])?receptionist|receptionist(?:en)? (?:alone|alene)|only (?:phone )?calls|kun (?:få |have |bruge |købe |vælge )?(?:en |jeres |selve )?(?:ai[ -])?receptionist(?:en)?|receptionisten alene)\b/i.test(owner);
   const full = asksAboutFullPlan(owner) || /^(?:hvad koster det(?: så)?|what does it cost|how much is it|pricing)[?.!\s]*$/i.test(owner.trim());
-  const cheaperPrice = /\b2[., \u00a0]?400\b/;
-  const standardPrice = /\b4[., \u00a0]?200\b/;
+  const cheaperPrice = anyWrittenForm([OFFER_RECEPTIONIST_ONLY_EUR, OFFER_RECEPTIONIST_ONLY_DKK]);
+  const standardPrice = anyWrittenForm([OFFER_FULL_MONTHLY_EUR, OFFER_FULL_MONTHLY_DKK]);
+  const prepaidPrice = anyWrittenForm([OFFER_PREPAID_3M_EUR, OFFER_PREPAID_3M_DKK]);
   const compareStaff = staffing.test(owner);
   const rejectedSmall = /\b(?:not only|not just|ikke kun|(?:don't|do not|don’t|vil ikke) (?:want|have) (?:only|just|kun))\b/i.test(owner);
   const budget = explicitSmall || (!rejectedSmall && !compareStaff && !full && (budgetRequest(owner) ||
@@ -142,25 +162,29 @@ export function prepareSalesReply(turns: ProspectTurn[], language: Language, raw
   if (!explicitSmall && budget && cheaperPrice.test(reply) &&
       !standardPrice.test(reply)) {
     reply = (language === 'da'
-      ? 'Hele løsningen med tilbudsudkast koster 4.200 kr. om måneden. '
-      : 'The full plan with quote drafting costs 4.200 kr. per month. ') + reply;
+      ? `Hele løsningen med tilbudsudkast koster ${offerDa(OFFER_FULL_MONTHLY_EUR)} om måneden. `
+      : `The full plan with quote drafting costs €${OFFER_FULL_MONTHLY_EUR} per month. `) + reply;
   }
   if (full && !budget && standardPrice.test(reply) &&
-      ![...prior, reply].some(text => /\b12[., \u00a0]?600\b/.test(text))) {
+      ![...prior, reply].some(text => prepaidPrice.test(text))) {
     const prepaid = language === 'da'
-      ? 'Med tre måneder forud betaler du 12.600 kr. i alt. Så er drift af Google-profilen med.'
-      : 'Three months prepaid costs 12.600 kr. in total and includes Google Business Profile management.';
+      ? `Med tre måneder forud betaler du ${offerDa(OFFER_PREPAID_3M_EUR)} i alt. Så er drift af Google-profilen med.`
+      : `Three months prepaid costs €${OFFER_PREPAID_3M_EUR} in total and includes Google Business Profile management.`;
     const pivot = reply.match(questionPattern)?.at(-1);
     const split = pivot && reply.endsWith(pivot) ? reply.length - pivot.length : reply.length;
     reply = [reply.slice(0, split).trim(), prepaid, reply.slice(split).trim()].filter(Boolean).join(' ');
   }
   reply = completeObjection(owner, reply, language === 'da', explicitSmall || cheaperPrice.test(owner));
   const key = questionKey(reply);
-  const pricing = full || budget || /4[., ]?200|12[., ]?600|abonnement|om måneden|per month|human receptionist|fysisk receptionist|løn|salary|\broi\b/i.test(owner);
-  const mentionsPlan = /4[., ]?200|12[., ]?600|2[., ]?400/.test(reply);
+  const pricingMention = new RegExp(
+    `${standardPrice.source}|${prepaidPrice.source}|abonnement|om måneden|per month|human receptionist|fysisk receptionist|løn|salary|\\broi\\b`,
+    'i',
+  );
+  const pricing = full || budget || pricingMention.test(owner);
+  const mentionsPlan = new RegExp(`${standardPrice.source}|${prepaidPrice.source}|${cheaperPrice.source}`).test(reply);
   const benchmark = /(?:24[., ]?000|33[., ]?000|35[., ]?700|47[., ]?400)/.test(reply);
   const comparison = !explicitSmall && (compareStaff || (benchmark && staffing.test(reply) && (pricing || suggestedComparison)) ||
-    (pricing && /12[.,]600/.test(reply) && /4[.,]200/.test(reply)));
+    (pricing && prepaidPrice.test(reply) && standardPrice.test(reply)));
   const smaller = !comparison && budget && cheaperPrice.test(reply);
   const chips = removed.length ? [] : [...new Set(options.map(x => localize(x.trim())))].filter(x =>
     x && (languageOf(x) ?? language) === language && !repeatedQuestion(x, questions));
@@ -199,9 +223,9 @@ export function prepareSalesReply(turns: ProspectTurn[], language: Language, raw
     problems.push('Remove repeated or extra follow-ups. It is fine to end without a question.');
   if (bookingClaim.test(reply.replace(/(?:cannot|can't|does not|doesn’t|ikke)\s+(?:book|confirm|schedule|booke|bekræfte)/gi, '')))
     problems.push('Only offer screening or a booking link. The contractor decides on visits.');
-  if (full && (!/4[., ]?200/.test(reply) || !/tilbud|quot/i.test(reply) || !/reception|opkald|telefon|calls?/i.test(reply)))
+  if (full && (!standardPrice.test(reply) || !/tilbud|quot/i.test(reply) || !/reception|opkald|telefon|calls?/i.test(reply)))
     problems.push('Answer the full-plan question with its actual monthly price, receptionist and quote scope.');
-  if (budget && !/2[., ]?400/.test(reply) && !/kontakt|@human|speak to|talk to|call me|ring mig/i.test(owner))
+  if (budget && !cheaperPrice.test(reply) && !/kontakt|@human|speak to|talk to|call me|ring mig/i.test(owner))
     problems.push('Explain the receptionist-only option and its price for this budget request.');
   if (/ansvar|liabilit|responsib/i.test(owner) && !/ansvar|aftal|liabilit|responsib|agreement/i.test(reply))
     problems.push('Also address responsibility without making a legal determination.');
@@ -209,11 +233,13 @@ export function prepareSalesReply(turns: ProspectTurn[], language: Language, raw
     problems.push('Remove private fields, sales terminology and competitor names.');
   const visible = [reply, ...chips].join(' ');
   const amounts = [...visible.matchAll(/\b(\d{1,3}(?:[. ,\u00a0]\d{3})+|\d+)\s*(?:kr\b|DKK\b)/gi)];
-  const approved = new Set([0, STANDARD_OFFER_DKK, STANDARD_OFFER_DKK * 3, RECEPTIONIST_ONLY_DKK,
-    24000, 33000, 35700, 47400, 3000, 6000, 1500, 2500]);
-  if ((comparison || mentionsPlan || /abonnement|per month|om måneden|kr\.\s*\/md/i.test(visible)) &&
-      (amounts.some(m => !approved.has(Number(m[1].replace(/\D/g,'')))) || /[$€]|\b(?:USD|EUR)\b/i.test(visible)))
-    problems.push('Use only verified subscription amounts in Danish kr. Leave calculations to the estimate card.');
+  const euroAmounts = [...visible.matchAll(/\b(\d{1,3}(?:[. ,\u00a0]\d{3})*|\d+)\s*(?:€|EUR\b)/gi)];
+  const approved = new Set([...APPROVED_DKK_AMOUNTS, 24000, 33000, 35700, 47400, 3000, 6000, 1500, 2500]);
+  if ((comparison || mentionsPlan || /abonnement|per month|om måneden|kr\.\s*\/md|€\s*\/md/i.test(visible)) &&
+      (amounts.some(m => !approved.has(Number(m[1].replace(/\D/g,'')))) ||
+       euroAmounts.some(m => !APPROVED_EUR_AMOUNTS.has(Number(m[1].replace(/\D/g,'')))) ||
+       /\$|\bUSD\b/i.test(visible)))
+    problems.push('Use only verified subscription amounts (EUR, or the derived Danish kr.). Leave calculations to the estimate card.');
   if (/google|gbp/i.test(reply) && /styring|administr|drift af|passer (?:din|jeres)|manag|opdaterer/i.test(reply)
       && !/forud|prepa|upfront|tre måneder|three months|ikke med|exclud|not included/i.test(reply))
     problems.push('Clarify the prepaid condition for Google profile management.');

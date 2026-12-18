@@ -1,6 +1,13 @@
 'use client';
 
 import { ArrowRight, Check, Sparkles } from 'lucide-react';
+import {
+  formatEur,
+  OFFER_FULL_MONTHLY_EUR,
+  OFFER_PREPAID_3M_EUR,
+  OFFER_PREPAID_MONTHLY_EUR,
+  OFFER_RECEPTIONIST_ONLY_EUR,
+} from '@/lib/showcase/offer-pricing';
 
 interface DownsellFeatureCardsProps {
   language: 'da' | 'en';
@@ -27,7 +34,7 @@ export function DownsellFeatureCards({
       id: 'receptionist',
       badge: t('Mindre startpakke', 'Starter tier'),
       title: t('Kun AI-receptionist', 'AI Receptionist Only'),
-      price: '2.400 kr./md',
+      price: `${formatEur(OFFER_RECEPTIONIST_ONLY_EUR)}/md`,
       sub: t('0 kr. opstart · ingen binding', '0 DKK setup · no lock-in'),
       math: t('Spar ~4–6 timer/uge på telefon & tilbagekald', 'Save ~4–6 hrs/wk on calls & callbacks'),
       points: [
@@ -36,8 +43,8 @@ export function DownsellFeatureCards({
         t('Al telefoni- & SMS-forbrug inkluderet', 'All telephony & SMS usage included'),
       ],
       prompt: t(
-        'Jeg vil starte med AI-receptionisten alene til 2.400 kr./md — hvad er næste skridt?',
-        'I want to start with the AI Receptionist Only tier at 2,400 DKK/mo — what is the next step?',
+        `Jeg vil starte med AI-receptionisten alene til ${formatEur(OFFER_RECEPTIONIST_ONLY_EUR)}/md — hvad er næste skridt?`,
+        `I want to start with the AI Receptionist Only tier at €${OFFER_RECEPTIONIST_ONLY_EUR}/mo — what is the next step?`,
       ),
       recommended: false,
     },
@@ -45,7 +52,7 @@ export function DownsellFeatureCards({
       id: 'full_monthly',
       badge: t('Hele systemet', 'Full system'),
       title: t('Receptionist + Tilbudsflow', 'Receptionist + Quoting'),
-      price: '4.200 kr./md',
+      price: `${formatEur(OFFER_FULL_MONTHLY_EUR)}/md`,
       sub: t('0 kr. opstart · opstart inden for 2 dage', '0 DKK setup · live within 2 days'),
       math: t('Spar ~6–10 aftentimer/uge på tilbud & telefon', 'Save ~6–10 evening hrs/wk on quotes & calls'),
       points: [
@@ -54,8 +61,8 @@ export function DownsellFeatureCards({
         t('Ret priser med ord eller direkte i PDF’en', 'Edit prices by voice/text or directly in the PDF'),
       ],
       prompt: t(
-        'Hele systemet til 4.200 kr./md måned-for-måned giver bedst mening for mig.',
-        'The full system at 4,200 DKK/mo month-to-month makes the most sense for me.',
+        `Hele systemet til ${formatEur(OFFER_FULL_MONTHLY_EUR)}/md måned-for-måned giver bedst mening for mig.`,
+        `The full system at €${OFFER_FULL_MONTHLY_EUR}/mo month-to-month makes the most sense for me.`,
       ),
       recommended: false,
     },
@@ -63,8 +70,8 @@ export function DownsellFeatureCards({
       id: 'three_month',
       badge: t('Anbefalet · Inkl. gratis GBP', 'Recommended · Free GBP'),
       title: t('3 mdr. forud + Google-vækst', '3 Months Upfront + Google'),
-      price: '12.600 kr.',
-      sub: t('Svarer til 4.200 kr./md · express-opstart på 3–4 timer', '4,200 DKK/mo · express 3–4 hr go-live'),
+      price: formatEur(OFFER_PREPAID_3M_EUR),
+      sub: t(`Svarer til ${formatEur(OFFER_PREPAID_MONTHLY_EUR)}/md · express-opstart på 3–4 timer`, `€${OFFER_PREPAID_MONTHLY_EUR}/mo · express 3–4 hr go-live`),
       math: t('Gratis Google Business Profile + hurtigst live', 'Free Google Business Profile + fastest launch'),
       points: [
         t('Alt i hele systemet uden ekstra AI-/SMS-regninger', 'Full system with all AI & SMS costs included'),
@@ -72,8 +79,8 @@ export function DownsellFeatureCards({
         t('Auto-anmeldelseslink efter afsluttede opgaver', 'Auto-copy Google review link after finished jobs'),
       ],
       prompt: t(
-        'Jeg vil gerne tage 3-måneders pakken til 12.600 kr. så Google Business Profile og express-opstart kommer med.',
-        'I want the 3-month upfront plan at 12,600 DKK so free Google Business Profile and express setup are included.',
+        `Jeg vil gerne tage 3-måneders pakken til ${formatEur(OFFER_PREPAID_3M_EUR)} så Google Business Profile og express-opstart kommer med.`,
+        `I want the 3-month upfront plan at €${OFFER_PREPAID_3M_EUR} so Google Business Profile and express setup are included.`,
       ),
       recommended: true,
     },

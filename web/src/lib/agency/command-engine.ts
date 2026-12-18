@@ -791,12 +791,12 @@ async function handleFeatureToggle(
   input: string,
 ): Promise<AgencyCommandResponse> {
   const enable = !/\b(off|false|disable|deaktiver|fra)\b/i.test(input);
-  const rawMatch = input.match(/\b(ai_caller|voice|caller|chatbot|chat|leads_crm|leads|crm|antigravity|copilot|settings|meta_ads|meta|ai_seo|seo|calendar)\b/i);
+  const rawMatch = input.match(/\b(ai_caller|voice|caller|chatbot|chat|leads_crm|leads|crm|antigravity|copilot|settings|calendar)\b/i);
   const featureKey = rawMatch ? FEATURE_ALIASES[rawMatch[1].toLowerCase()] : null;
 
   const cleaned = input
     .replace(/^\/feature\s*/i, '')
-    .replace(/\b(enable|disable|toggle|aktiver|deaktiver|slå|til|fra|on|off|true|false|for|ai_caller|voice|caller|chatbot|chat|leads_crm|leads|crm|antigravity|copilot|settings|meta_ads|meta|ai_seo|seo|calendar)\b/gi, ' ')
+    .replace(/\b(enable|disable|toggle|aktiver|deaktiver|slå|til|fra|on|off|true|false|for|ai_caller|voice|caller|chatbot|chat|leads_crm|leads|crm|antigravity|copilot|settings|calendar)\b/gi, ' ')
     .trim();
 
   const tenant = matchTenant(tenants, cleaned);
@@ -804,7 +804,7 @@ async function handleFeatureToggle(
     return {
       ok: false,
       action: 'tenant.toggle_feature',
-      summary: 'Specify a client, feature (ai_caller, chatbot, leads_crm, antigravity, settings, meta_ads, ai_seo, calendar), and on/off.',
+      summary: 'Specify a client, feature (ai_caller, chatbot, leads_crm, antigravity, settings, calendar), and on/off.',
       card: {
         kind: 'error',
         title: 'Incomplete Feature Command',

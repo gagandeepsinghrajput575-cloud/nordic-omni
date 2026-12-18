@@ -98,13 +98,13 @@ test('all four platform cards are present with their wells', () => {
   const source = code(grid);
   for (const title of [
     'Autonom AI-reception',
-    'Meta & Google Ads',
-    'AI SEO / GEO',
+    'Vidensbase',
+    'Kalender & booking',
     'Universal inbound webhook',
   ]) {
     assert.ok(source.includes(title), `missing card: ${title}`);
   }
-  for (const well of ['<ReceptionWell />', '<CampaignWell />', '<CitationWell />', '<PipelineWell />']) {
+  for (const well of ['<ReceptionWell />', '<KnowledgeWell />', '<BookingWell />', '<PipelineWell />']) {
     assert.ok(source.includes(well), `missing well: ${well}`);
   }
   // Indices drive the stagger, so they must be sequential and complete.
@@ -122,10 +122,10 @@ test('the reception well is a CSS keyframe waveform, not a second RAF loop', () 
   assert.match(source, /Math\.sin\(index \* 1\.7 \+ 0\.6\)/);
 });
 
-test('the citation well is an accessible inline SVG with no colour of its own', () => {
+test('the knowledge well lists only real sources and every svg stays token-coloured', () => {
   const source = code(grid);
-  assert.match(source, /role="img"/);
-  assert.match(source, /aria-label="Citationsgraf/);
+  assert.match(source, /function KnowledgeWell\(\)/);
+  assert.match(source, /className="bento-chip"/);
   // Presentation attributes would bypass the theme layer.
   const svgPaths = source.match(/<svg[\s\S]*?<\/svg>/g) ?? [];
   assert.ok(svgPaths.length > 0);

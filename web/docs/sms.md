@@ -34,7 +34,7 @@ Given a prospect's **Company Name** (and optional custom domain `APP_URL`, defau
 - **Template 2 — Follow-Up / "Test as Customer" Challenge:**
   > `Hej {{company_name}}, prøv at ringe eller skrive til jeres demo-receptionist som den mest besværlige kunde, I får i røret: {{showcase_link}}`
 - **Template 3 — Direct Callback Follow-Up:**
-  > `Hej {{company_name}}, her er linket til jeres opsætning og prisoversigt (4.200 kr./md, 0 kr. opstart): {{showcase_link}}`
+  > `Hej {{company_name}}, her er linket til jeres opsætning og prisoversigt (450 €/md, 0 kr. opstart): {{showcase_link}}`
 
 ### Approved English Template (Only if prospect prefers English)
 - > `Hi {{company_name}}, thanks for speaking with me. Here is your video and live AI demo from Scalix Elite: {{showcase_link}}`
@@ -109,7 +109,7 @@ A missing link, failed capture or missing hours does not establish that a busine
 - **SMS & Video Workflow:** `web/docs/sms.md` (this file)
 
 ### B. What MUST Stay the Same (Do NOT Break)
-- **Pricing & Currency:** Always quote in Danish `kr.` (`4.200 kr./md` full system, `12.600 kr.` 3-month upfront incl. free GBP, `2.400 kr./md` receptionist-only). Never quote USD `$` in Danish copy.
+- **Pricing & Currency:** Quote the offer in EUR (`450 €/md` full system, `1.300 €` 3-month upfront incl. GBP, `250 €/md` receptionist-only), with the Danish kr. approximation only as "ca.". Never quote USD `$` in Danish copy.
 - **Guardrails:** Never trash-talk or compare against competitors/*Svarservice*; never leak `internalStrategy` or `[S0..S5]` tags into replies.
 - **Master Audio & Format:** Keep `1920x1080`, `30 FPS`, and the continuous master audio track (`mix.wav` / `master.m4a`) untouched.
 
