@@ -1,5 +1,6 @@
 'use client';
 
+import { formatTime } from '@/lib/i18n/format';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import {
@@ -68,11 +69,8 @@ const ACTOR: Record<
   },
 };
 
-const clockOf = (iso: string): string => {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '--:--';
-  return date.toLocaleTimeString('da-DK', { hour: '2-digit', minute: '2-digit' });
-};
+const clockOf = (iso: string) =>
+  formatTime(iso, 'da', { hour: '2-digit', minute: '2-digit' }) || '--:--';
 
 export function AgencyClientChatPanel({
   tenantId,

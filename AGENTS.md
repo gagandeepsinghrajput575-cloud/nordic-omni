@@ -23,6 +23,8 @@ Start with `CHATGPT_HANDOFF.md` and `READMEFIRST.md` for project context. Verify
 | Create or revise a rendered product video | [Animator](skills/animator/SKILL.md) for deterministic rendering and QA. Also read [Motion Video Director](skills/motion-video-director/SKILL.md) when planning shots or story beats. |
 | Personalized prospect demo flow | Read [Personalized SaaS Demo](.claude/skills/personalized-saas-demo/SKILL.md) alongside the skill that covers the requested change. |
 
+For personalized Scalix outreach videos and timing estimates, use [the prospect swap baseline](SCALIX_OUTREACH.md#3-what-stays-fixed-and-what-gets-swapped) and the current renderer cut map. Apply the full baseline when the user says “personalized video” unless they specify a smaller edit.
+
 Preserve active work. Require explicit user authorization for commits, resets, cleans, discarding working-tree changes, and production or remote database mutations. For Animator experiments, record baselines and revisions without Git commit or reset unless authorized. Scope Animator's media restrictions to rendered video work. Keep Unslop's direction review within the approval requirements of the current request.
 
 ## Mandatory UI-First Design Inspiration Rule

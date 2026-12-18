@@ -47,11 +47,28 @@ class CallMemoryExtractionTests(unittest.TestCase):
         self.assertIn("2100", summary)
         # Refusals captured
         self.assertIn("photos", refusals)
-        self.assertIn("budget", refusals)
+        self.assertNotIn("budget", refusals)  # Unknown is not a refusal.
         # Zero verbatim prose or PII leaked
         self.assertNotIn("test@example.com", summary)
         self.assertNotIn("010180-1234", summary)
         self.assertNotIn("nej vent", summary.lower())
+
+    def test_negated_keywords_are_not_recorded_as_emergency_or_visit(self) -> None:
+        result = build_structured_call_summary(
+            [{"role": "user", "content": "Det er ikke akut, men taget lækker lidt vand. Jeg kan ikke komme ud i dag."}],
+            language="da",
+            recorded=False,
+        )
+        # A real leak still counts as urgent, but the negated visit does not.
+        self.assertEqual(result["scope_patch"].get("urgency"), "emergency")
+        self.assertFalse(result["scope_patch"].get("inspection_requested"))
+
+        calm = build_structured_call_summary(
+            [{"role": "user", "content": "Det er ikke akut. Jeg har en lækker ny bil, vil I se den?"}],
+            language="da",
+            recorded=False,
+        )
+        self.assertNotEqual(calm["scope_patch"].get("urgency"), "emergency")
 
     def test_recorded_call_omits_unrecorded_tag_and_handles_english(self) -> None:
         turns = [

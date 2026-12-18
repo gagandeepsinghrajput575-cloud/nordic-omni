@@ -1,0 +1,13 @@
+{
+  "webBaseUrl": "http://localhost:3111",
+  "publicBaseUrl": "https://scalixelite.com",
+  "sharedDir": "",
+  "approveKnowledge": false,
+  "youtubePrivacy": "unlisted",
+  "renderConcurrency": 4,
+  "renderGl": "",
+  "renderImageFormat": "jpeg",
+  "allowPhotoFallback": true,
+  "fastCaptures": false,
+  "renderTimeoutSeconds": 3600
+}

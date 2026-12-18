@@ -1,5 +1,7 @@
 'use client';
 
+import { leadSummary } from '@/lib/copilot/lead-records';
+
 import { useEffect, useId, useMemo, useRef, useState, useTransition } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
@@ -22,19 +24,41 @@ import {
 import type { ContactRow } from '@/lib/db/queries';
 import { TranslatableText } from '@/components/portal/TranslatableText';
 import { useEffectiveDanish } from '@/lib/i18n/LocaleContext';
+import { getDictionary } from '@/lib/i18n/locale';
 import { STAGES } from '@/lib/pipeline';
 import { moveCallerStageAction } from '@/app/(client)/portal/leads/actions';
 import { Badge, Card, StagePill } from '@/components/ui/core';
+import { Term } from '@/components/ui/Term';
 import { Avatar, EmptyState, ScoreBar } from '@/components/ui/feedback';
 import { buttonClass, Input, Select } from '@/components/ui/form';
 import { useFocusTrap } from '@/components/ui/overlay';
 import { SPRING, SPRING_DRAWER, springFor } from '@/lib/motion/springs';
 import { formatDkk } from '@/lib/i18n/format';
 
-export function CallerDirectory({ contacts, isDanish, previewHref, previewQuoteHref }: { contacts: ContactRow[]; isDanish: boolean; previewHref?: string; previewQuoteHref?: string }) {
+export function CallerDirectory({
+  contacts,
+  isDanish,
+  previewHref,
+  previewQuoteHref,
+  initialStage,
+  initialQuery,
+  initialSelectedId,
+  emergencyContactIds,
+}: {
+  contacts: ContactRow[];
+  isDanish: boolean;
+  previewHref?: string;
+  previewQuoteHref?: string;
+  initialStage?: string;
+  initialQuery?: string;
+  initialSelectedId?: string;
+  /** Contact ids with an open urgency>=4 escalation; drives the emergency filter. */
+  emergencyContactIds?: string[];
+}) {
   const id = useId();
   const reduceMotion = useReducedMotion();
   const effectiveDanish = useEffectiveDanish(isDanish);
+  const dict = getDictionary(effectiveDanish ? 'da' : 'en');
   const t = (da: string, en: string) => (effectiveDanish ? da : en);
   const dkk = (value: number) => formatDkk(value, effectiveDanish ? 'da' : 'en');
   const [items, setItems] = useState<ContactRow[]>(contacts);
@@ -43,10 +67,16 @@ export function CallerDirectory({ contacts, isDanish, previewHref, previewQuoteH
     setItems(contacts);
   }, [contacts]);
   const [viewMode, setViewMode] = useState<'kanban' | 'list'>('kanban');
-  const [query, setQuery] = useState('');
-  const [stage, setStage] = useState('all');
+  const [query, setQuery] = useState(initialQuery ?? '');
+  const [stage, setStage] = useState(
+    initialStage && STAGES.some(([key]) => key === initialStage) ? initialStage : 'all',
+  );
+  // ?stage= focuses a column (highlight + scroll). It never reorders cards.
+  const [focusStage, setFocusStage] = useState<string | null>(
+    initialStage && STAGES.some(([key]) => key === initialStage) ? initialStage : null,
+  );
   const [ai, setAi] = useState('all');
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(initialSelectedId ?? null);
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [dragOverStage, setDragOverStage] = useState<string | null>(null);
   const [moveError, setMoveError] = useState<string | null>(null);
@@ -59,6 +89,26 @@ export function CallerDirectory({ contacts, isDanish, previewHref, previewQuoteH
       setViewMode('list');
     }
   }, []);
+
+  // A tile on Today (or a stage counter) can navigate here while this component
+  // is already mounted, so follow changes to the URL's stage param.
+  useEffect(() => {
+    if (!initialStage || !STAGES.some(([key]) => key === initialStage)) return;
+    setStage(initialStage);
+    setFocusStage(initialStage);
+  }, [initialStage]);
+
+  const columnRefs = useRef<Record<string, HTMLElement | null>>({});
+  useEffect(() => {
+    if (!focusStage || viewMode !== 'kanban') return;
+    const node = columnRefs.current[focusStage];
+    if (!node) return;
+    node.scrollIntoView({
+      behavior: reduceMotion ? 'auto' : 'smooth',
+      block: 'nearest',
+      inline: 'center',
+    });
+  }, [focusStage, viewMode, reduceMotion]);
 
   const selectedContact = useMemo(
     () => (selectedId ? items.find((c) => c.id === selectedId) ?? null : null),
@@ -76,6 +126,7 @@ export function CallerDirectory({ contacts, isDanish, previewHref, previewQuoteH
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [selectedId]);
 
+  const emergencyIds = useMemo(() => new Set(emergencyContactIds ?? []), [emergencyContactIds]);
   const filtered = useMemo(
     () =>
       items.filter((contact) => {
@@ -84,11 +135,14 @@ export function CallerDirectory({ contacts, isDanish, previewHref, previewQuoteH
           .includes(query.trim().toLocaleLowerCase());
         return (
           matchesQuery &&
-          (stage === 'all' || contact.pipeline_stage === stage) &&
+          (stage === 'all' ||
+            (stage === 'dire_escalated'
+              ? emergencyIds.has(contact.id)
+              : contact.pipeline_stage === stage)) &&
           (ai === 'all' || contact.ai_auto_reply_enabled === (ai === 'on'))
         );
       }),
-    [items, query, stage, ai],
+    [items, query, stage, ai, emergencyIds],
   );
 
   const clear = () => {
@@ -141,6 +195,11 @@ export function CallerDirectory({ contacts, isDanish, previewHref, previewQuoteH
   return (
     <>
       <div data-guide="leads-board">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-1 pb-2.5 text-[12px] text-[var(--muted)]">
+        <Term k="pipeline" />
+        <Term k="lead" />
+        <Term k="caller" />
+      </div>
       <Card className="max-w-full overflow-hidden">
         <div className="table-toolbar flex-wrap">
           <div className="table-search" data-search>
@@ -232,10 +291,16 @@ export function CallerDirectory({ contacts, isDanish, previewHref, previewQuoteH
                 const colItems = filtered.filter((c) => c.pipeline_stage === stageKey);
                 const colValue = colItems.reduce((sum, c) => sum + (c.estimated_value_dkk || 0), 0);
                 const isOver = dragOverStage === stageKey;
+                const isFocused = focusStage === stageKey;
                 return (
                   <section
                     key={stageKey}
+                    ref={(node) => {
+                      columnRefs.current[stageKey] = node;
+                    }}
                     aria-label={t(daLabel, enLabel)}
+                    data-stage={stageKey}
+                    data-focused={isFocused ? 'true' : undefined}
                     onDragOver={(e) => {
                       e.preventDefault();
                       setDragOverStage(stageKey);
@@ -251,7 +316,9 @@ export function CallerDirectory({ contacts, isDanish, previewHref, previewQuoteH
                     className={`flex min-h-[320px] flex-col rounded-xl border p-2.5 transition-colors duration-200 ${
                       isOver
                         ? 'border-[var(--accent-primary)] bg-[var(--surface-raised)]'
-                        : 'border-[var(--line)] bg-[var(--panel)]'
+                        : isFocused
+                          ? 'border-[var(--accent-primary)] bg-[var(--surface-raised)] ring-1 ring-[var(--accent-primary)]'
+                          : 'border-[var(--line)] bg-[var(--panel)]'
                     }`}
                   >
                     <header className="mb-2.5 flex items-center justify-between gap-2 border-b border-[var(--line)] pb-2">
@@ -373,7 +440,7 @@ export function CallerDirectory({ contacts, isDanish, previewHref, previewQuoteH
                 <tr>
                   <th scope="col">{t('Kunde', 'Caller')}</th>
                   <th scope="col">{t('Stadie', 'Stage')}</th>
-                  <th scope="col">{t('Score', 'Score')}</th>
+                  <th scope="col">{dict.labels.quality}</th>
                   <th scope="col" className="num">
                     {t('Værdi · DKK', 'Value · DKK')}
                   </th>
@@ -415,8 +482,11 @@ export function CallerDirectory({ contacts, isDanish, previewHref, previewQuoteH
                     <td data-label={t('Stadie', 'Stage')}>
                       <StagePill stage={contact.pipeline_stage} danish={effectiveDanish} />
                     </td>
-                    <td data-label={t('Score', 'Score')}>
-                      <ScoreBar score={contact.lead_score} />
+                    <td data-label={dict.labels.quality}>
+                      <ScoreBar
+                        score={contact.lead_score}
+                        label={`${contact.lead_score} · ${dict.labels.leadQuality}`}
+                      />
                     </td>
                     <td className="num font-medium" data-label={t('Værdi · DKK', 'Value · DKK')}>
                       {dkk(contact.estimated_value_dkk)}
@@ -539,7 +609,7 @@ export function CallerDirectory({ contacts, isDanish, previewHref, previewQuoteH
                     </a>
                   ) : null}
                   <Link
-                    href={previewQuoteHref ?? previewHref ?? `/portal/chat?contactId=${selectedContact.id}`}
+                    href={previewQuoteHref ?? previewHref ?? `/portal/leads/${selectedContact.id}#quote-draft`}
                     onClick={() => setSelectedId(null)}
                     className={`flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface-raised)] px-3 text-[13px] font-medium text-[var(--text)] transition-colors hover:border-[var(--accent-primary)] ${
                       selectedContact.phone_number ? '' : 'col-span-2'
@@ -570,9 +640,14 @@ export function CallerDirectory({ contacts, isDanish, previewHref, previewQuoteH
                     </p>
                   </div>
                   <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-raised)] p-3.5">
-                    <p className="text-[11px] text-[var(--muted)]">{t('Kvalificeringsscore', 'Lead score')}</p>
+                    <p className="text-[11px] text-[var(--muted)]">
+                      {selectedContact.lead_score} · {dict.labels.leadQuality}
+                    </p>
                     <div className="mt-2">
-                      <ScoreBar score={selectedContact.lead_score} />
+                      <ScoreBar
+                        score={selectedContact.lead_score}
+                        label={`${selectedContact.lead_score} · ${dict.labels.leadQuality}`}
+                      />
                     </div>
                   </div>
                 </div>
@@ -625,11 +700,11 @@ export function CallerDirectory({ contacts, isDanish, previewHref, previewQuoteH
                     <span>{t('Opsummering fra opkald & chat', 'Call & chat dossier')}</span>
                   </div>
                   <p className="whitespace-pre-wrap text-[13px] leading-6 text-[var(--text-secondary)]">
-                    <TranslatableText text={selectedContact.shared_memory_summary?.replace(/\[(?:visitor|unverified_caller_id):[^\]]+\]/g, '').trim() ||
+                    <TranslatableText text={leadSummary(selectedContact.shared_memory_summary) ||
                       t(
                         'Ingen noter endnu. Så snart kunden ringer eller skriver, samles hele sagen her.',
                         'No notes yet. As soon as this customer calls or messages, their full dossier appears here.',
-                      )} />
+                      )} auto />
                   </p>
                 </div>
               </div>

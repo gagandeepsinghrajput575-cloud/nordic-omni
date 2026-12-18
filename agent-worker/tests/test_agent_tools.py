@@ -84,7 +84,8 @@ class CustomerToolTests(unittest.IsolatedAsyncioTestCase):
         )
 
     async def test_media_link_matches_node_hmac_vector(self):
-        with patch.dict(os.environ, {"SESSION_SECRET": "  " + "test" * 10 + "  "}), patch(
+        with patch.dict(os.environ, {"SESSION_SECRET": "  " + "test" * 10 + "  ",
+                                     "NEXT_PUBLIC_APP_URL": "https://app.example.dk"}), patch(
             "agents.customer_agent.time.time", return_value=2_000_000_000
         ):
             await self.agent.send_photo_upload_link(None)

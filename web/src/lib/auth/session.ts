@@ -4,6 +4,7 @@ import { createHmac, timingSafeEqual } from 'crypto';
 import { adminSql } from '@/lib/db/client';
 import { env } from '@/lib/env';
 import { verifyPassword } from '@/lib/auth/password';
+import { DEMO_TENANT_COOKIE, verifyDemoTenantToken } from '@/lib/auth/demo-access';
 
 /**
  * Server-side session cookies.
@@ -29,6 +30,8 @@ export interface SessionUser {
   mustChangePassword: boolean;
   /** True when synthesized by LOCAL_VIEWER_NO_AUTH in local dev. Strictly read-only. */
   isLocalViewerFallback?: boolean;
+  /** True when synthesized from a signed demo-link capability. Strictly read-only. */
+  isDemoViewer?: boolean;
 }
 
 function sign(value: string): string {
@@ -85,6 +88,50 @@ export async function createSession(userId: string, userAgent?: string): Promise
   });
 }
 
+/**
+ * Builds a read-only viewer for a public demo link.
+ *
+ * The capability is verified first, then the workspace must still be an active
+ * `demo` workspace. The viewer borrows a real (non-agency) member identity so
+ * RLS can scope reads to that workspace, but the session is marked read-only:
+ * every mutation path rejects it, exactly like the local viewer fallback.
+ */
+async function readDemoViewerSession(rawToken: string | undefined): Promise<SessionUser | null> {
+  const tenantId = verifyDemoTenantToken(rawToken);
+  if (!tenantId) return null;
+
+  const tenantRows = await adminSql`
+    select id from tenants
+    where id = ${tenantId}::uuid and workspace_type = 'demo' and status = 'active'
+    limit 1
+  `;
+  if (!tenantRows[0]) return null;
+
+  const memberRows = await adminSql`
+    select tm.user_id
+    from tenant_members tm
+    join users u on u.id = tm.user_id
+    where tm.tenant_id = ${tenantId}::uuid
+      and not exists (select 1 from agency_members am where am.user_id = u.id)
+    order by case when tm.role = 'owner' then 0 else 1 end,
+             (select count(*) from tenant_members other where other.user_id = u.id) asc,
+             tm.created_at asc
+    limit 1
+  `;
+  const userId = memberRows[0]?.user_id as string | undefined;
+  if (!userId) return null;
+
+  return {
+    userId,
+    email: '',
+    fullName: null,
+    isAgency: false,
+    tenantIds: [tenantId],
+    mustChangePassword: false,
+    isDemoViewer: true,
+  };
+}
+
 async function readSession(): Promise<SessionUser | null> {
   const jar = await cookies();
   const raw = jar.get(SESSION_COOKIE)?.value;
@@ -114,6 +161,8 @@ async function readSession(): Promise<SessionUser | null> {
         };
       }
     }
+    const demo = await readDemoViewerSession(jar.get(DEMO_TENANT_COOKIE)?.value);
+    if (demo) return demo;
     return null;
   }
 

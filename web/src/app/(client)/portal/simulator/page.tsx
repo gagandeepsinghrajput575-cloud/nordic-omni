@@ -8,6 +8,7 @@ import { getServerLocale } from '@/lib/i18n/server';
 import { formatDkk, formatTime } from '@/lib/i18n/format';
 import { isFeatureEnabled } from '@/lib/features/provisioning';
 import { Card, CardHeader } from '@/components/ui/core';
+import { Term } from '@/components/ui/Term';
 import { EmptyState, PageHeader } from '@/components/ui/feedback';
 import { buttonClass } from '@/components/ui/form';
 import { CallPanel } from '@/components/call/CallPanel';
@@ -15,7 +16,7 @@ import { OwnerSimulator } from '@/components/portal/OwnerSimulator';
 
 export const dynamic = 'force-dynamic';
 
-export const metadata: Metadata = { title: 'Simulator' };
+export const metadata: Metadata = { title: 'AI receptionist' };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -64,6 +65,10 @@ export default async function SimulatorPage({
         }
       />
 
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[12px] text-[var(--muted)]">
+        <Term k="receptionist" />
+      </div>
+
       <OwnerSimulator tenantId={tenantId} isDanish={isDanish} />
 
       {contacts.length > 0 ? (
@@ -76,7 +81,7 @@ export default async function SimulatorPage({
             id="simulator-contact"
             name="contact"
             defaultValue={selected?.id ?? ''}
-            className="select w-auto max-w-[280px] py-1 text-[12.5px]"
+            className="select min-h-11 w-auto max-w-[280px] py-1 text-[12.5px]"
           >
             {contacts.map((contact) => (
               <option key={contact.id} value={contact.id}>
@@ -84,7 +89,7 @@ export default async function SimulatorPage({
               </option>
             ))}
           </select>
-          <button type="submit" className="btn btn-secondary btn-sm">
+          <button type="submit" className="btn btn-secondary btn-sm min-h-11 min-w-11">
             {t('Vis', 'Show')}
           </button>
         </form>
@@ -97,10 +102,12 @@ export default async function SimulatorPage({
             <div className="flex flex-1 flex-col justify-center p-4">
               {selected ? (
                 <CallPanel
+                  key={selected.id}
+                  simulator
                   tenantId={tenant.id}
                   tenantSlug={tenant.slug}
                   contactId={selected.id}
-                  contactName={selected.full_name ?? 'Caller'}
+                  contactName={selected.full_name ?? t('Opkalder', 'Caller')}
                   isDanish={isDanish}
                 />
               ) : (

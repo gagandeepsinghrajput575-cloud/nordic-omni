@@ -27,12 +27,13 @@ export function AskReviewButton({
   useFocusTrap(dialogRef, open, () => setOpen(false));
   const t = (da: string, en: string) => (isDanish ? da : en);
 
-  const politeMessage = reviewUrl
+  const shareUrl = open && reviewUrl ? new URL(reviewUrl, window.location.origin).href : null;
+  const politeMessage = shareUrl
     ? isDanish
-      ? `Hej ${customerName || 'du'}, tusind tak for samarbejdet med ${businessName}! Linket her fører til vores side, hvor du kan skrive en ærlig anmeldelse — den hjælper os med at nå flere som dig og med at være nemme at finde og stole på i vores område. Det tager cirka 30 sekunder: ${reviewUrl}${
+      ? `Hej ${customerName || 'du'}, tusind tak for samarbejdet med ${businessName}! Linket her fører til vores side, hvor du kan skrive en ærlig anmeldelse — den hjælper os med at nå flere som dig og med at være nemme at finde og stole på i vores område. Det tager cirka 30 sekunder: ${shareUrl}${
           googleReviewUrl ? `\n\nVores side: ${googleReviewUrl}` : ''
         }`
-      : `Hi ${customerName || 'there'}, thank you so much for choosing ${businessName}! This link takes you to our page where you can leave an honest review — it helps us reach more people like you and stay easy to find and trust in our area. It takes about 30 seconds: ${reviewUrl}${
+      : `Hi ${customerName || 'there'}, thank you so much for choosing ${businessName}! This link takes you to our page where you can leave an honest review — it helps us reach more people like you and stay easy to find and trust in our area. It takes about 30 seconds: ${shareUrl}${
           googleReviewUrl ? `\n\nOur page: ${googleReviewUrl}` : ''
         }`
     : '';
@@ -77,8 +78,8 @@ export function AskReviewButton({
                     </h3>
                     <p className="mt-0.5 text-[12px] text-[var(--text-muted)]">
                       {t(
-                        'Sender en høflig besked med direkte anmeldelses-popup.',
-                        'Sends a polite message that opens a quick review popup.',
+                        'Forbereder en høflig besked med dit anmeldelseslink. Du sender eller deler den selv.',
+                        'Prepares a polite message with your review link. You send or share it yourself.',
                       )}
                     </p>
                   </div>
@@ -128,8 +129,8 @@ export function AskReviewButton({
                 ) : (
                   <div className="mt-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-4 text-[12.5px] leading-relaxed text-[var(--text-secondary)]">
                     {t(
-                      'Anmeldelseslinket bliver klar, så snart kundens opgave er markeret som afsluttet.',
-                      'The review link unlocks as soon as this customer’s job is marked completed.',
+                      'Anmeldelseslinket bliver tilgængeligt, når der findes en afsluttet opgave på kundens profil.',
+                      'The review link becomes available once a job is completed on this customer’s profile.',
                     )}
                   </div>
                 )}

@@ -56,7 +56,7 @@ export function BentoGrid({ className }: BentoGridProps) {
           index={0}
           span="wide"
           title="Autonom AI-reception"
-          blurb="Tager telefonen døgnet rundt, forstår dansk og booker direkte i kalenderen."
+          blurb="Tager telefonen døgnet rundt, forstår dansk og engelsk og sender ønsker om besøg videre til dig."
           glyph={<PhoneGlyph />}
           meta={<span>Live samtale · under 300 ms svartid</span>}
         >

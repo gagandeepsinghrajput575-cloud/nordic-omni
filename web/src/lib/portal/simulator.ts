@@ -1,3 +1,5 @@
+import { applyDanishVatOnce } from '../quotes/quote-compliance';
+import { legacyQuantity } from '../estimation';
 import {
   detectActiveChatLanguage,
   detectCustomerAcceptanceIntent,
@@ -86,12 +88,12 @@ export function analyzeSimulation(
         const estimate = calculateEstimate(
           options.catalog,
           options.selectedCatalogItemId,
-          effectiveSquareMeters,
+          legacyQuantity(options.catalog.find(i => i.id === options.selectedCatalogItemId), effectiveSquareMeters, text),
         );
         estimatePreview = {
           service: estimate.service,
-          minimum: Math.round(estimate.minimum),
-          maximum: Math.round(estimate.maximum),
+          minimum: applyDanishVatOnce(estimate.minimum, estimate.vatIncluded),
+          maximum: applyDanishVatOnce(estimate.maximum, estimate.vatIncluded),
         };
       } catch {
         estimateSkippedReason =

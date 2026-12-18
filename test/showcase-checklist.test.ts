@@ -30,7 +30,7 @@ test('buildPlaygroundPresets uses first configured service when present', () => 
   assert.ok(presets[1].toLowerCase().includes('wood flooring'));
 });
 
-test('Owner Assistant 6-turn logistic ladder progresses cleanly and enforces 8500 -> 7500 DKK floor', () => {
+test('Owner Assistant 6-turn logistic ladder progresses cleanly and enforces the DKK floor', () => {
   let dossier = createInitialDossier();
   let turn: Parameters<typeof advanceOwnerAssistant>[0] = 'opener';
 
@@ -80,8 +80,8 @@ test('Owner Assistant 6-turn logistic ladder progresses cleanly and enforces 850
   // Pushing below 7500 DKK must refuse to drop below HARD_FLOOR_PRICE_DKK
   const lowball = advanceOwnerAssistant(push2.nextTurn, 'Can you do 5000 DKK?', 'Aarhus Tømrer ApS', push2.dossier);
   assert.equal(lowball.dossier.proposedPriceDkk, HARD_FLOOR_PRICE_DKK);
-  assert.throws(() => enforcePricingFloor(7499));
-  assert.equal(enforcePricingFloor(7500), 7500);
+  assert.throws(() => enforcePricingFloor(HARD_FLOOR_PRICE_DKK - 1));
+  assert.equal(enforcePricingFloor(HARD_FLOOR_PRICE_DKK), HARD_FLOOR_PRICE_DKK);
 
   // Accepting 7,500 DKK must advance cleanly to contact_capture (NOT re-trigger negotiation)
   const accept = advanceOwnerAssistant(lowball.nextTurn, 'Yes — submit 7,500 DKK/mo to Gagan', 'Aarhus Tømrer ApS', lowball.dossier);

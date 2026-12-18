@@ -1,5 +1,6 @@
 'use client';
 
+import { formatDateTime } from '@/lib/i18n/format';
 import { useState, useTransition } from 'react';
 import {
   createWebhookAction,
@@ -361,7 +362,7 @@ export function WebhookManager({
                         </Badge>
                       </td>
                       <td className="px-3 py-2 font-mono text-[10px] text-[var(--text-muted)]">
-                        {new Date(d.created_at).toLocaleString()}
+                        {formatDateTime(d.created_at, 'en')}
                       </td>
                     </tr>
                   ))}

@@ -1,4 +1,5 @@
-import { inferenceJson, isLiveKitInferenceConfigured } from '@/lib/ai/inference';
+import { routerEnabled } from './openrouter';
+import { inferenceJson, isLiveKitInferenceConfigured, quoteInferenceOptions } from '@/lib/ai/inference';
 
 export interface WebResearchSource {
   title: string;
@@ -23,7 +24,7 @@ export function isLiveWebSearchConfigured(): boolean {
   return Boolean(
     process.env.TAVILY_API_KEY?.trim() ||
       process.env.BRAVE_SEARCH_API_KEY?.trim() ||
-      process.env.GEMINI_API_KEY?.trim(),
+      (!routerEnabled() && process.env.GEMINI_API_KEY?.trim()),
   );
 }
 
@@ -199,11 +200,12 @@ export async function runLiveWebResearch(input: {
   directUrl?: string | null;
   isDanish: boolean;
   tenantName?: string;
+  quoteTask?: boolean;
 }): Promise<WebResearchResult> {
   const cleanQuery = input.query.trim().slice(0, 400);
   const tavilyKey = process.env.TAVILY_API_KEY?.trim();
   const braveKey = process.env.BRAVE_SEARCH_API_KEY?.trim();
-  const geminiKey = process.env.GEMINI_API_KEY?.trim();
+  const geminiKey = routerEnabled() ? undefined : process.env.GEMINI_API_KEY?.trim();
 
   let provider: WebResearchResult['provider'] = 'unconfigured';
   let sources: WebResearchSource[] = [];
@@ -231,8 +233,8 @@ export async function runLiveWebResearch(input: {
         provider: 'unconfigured',
         query: cleanQuery,
         summary: input.isDanish
-          ? 'Live internetsøgning er ikke forbundet endnu. Tilføj TAVILY_API_KEY, BRAVE_SEARCH_API_KEY eller GEMINI_API_KEY i miljøvariablerne — eller indsæt et direkte https://-link fra f.eks. Stark, AO eller BR18, så læser og gemmer jeg det for dig.'
-          : 'Live web search is not connected yet. Add TAVILY_API_KEY, BRAVE_SEARCH_API_KEY, or GEMINI_API_KEY in your environment variables — or paste a direct https:// supplier/regulation link and I will read, reason over, and save it for you.',
+          ? 'Live internetsøgning er ikke forbundet endnu. Tilføj TAVILY_API_KEY eller BRAVE_SEARCH_API_KEY i miljøvariablerne — eller indsæt et direkte https://-link fra f.eks. Stark, AO eller BR18, så læser og gemmer jeg det for dig.'
+          : 'Live web search is not connected yet. Add TAVILY_API_KEY or BRAVE_SEARCH_API_KEY in your environment variables — or paste a direct https:// supplier/regulation link and I will read, reason over, and save it for you.',
         keyFindings: [],
         recommendedAction: '',
         sources: [],
@@ -275,6 +277,7 @@ export async function runLiveWebResearch(input: {
         maxTokens: 900,
         temperature: 0.2,
         timeoutMs: 20_000,
+        ...quoteInferenceOptions(cleanQuery, input.quoteTask),
       })) as Record<string, unknown>;
 
       const summary = String(reasoned.summary ?? rawGroundedAnswer ?? '').trim();

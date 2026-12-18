@@ -97,8 +97,8 @@ export function localReceptionistReply(message: string, context: LocalContext): 
   // 1b. Danish legal compliance: "sort arbejde" (undeclared black-market cash work)
   if (/(sort arbejde|uden regning|uden moms|under bordet|kontant uden|cash without invoice|under the table|skip vat)/i.test(lower)) {
     const text = lang === 'da'
-      ? `Hos ${context.workspace.name} udfører vi udelukkende lovligt arbejde med faktura, 25 % moms og fuld garanti. Hvis du ønsker et normalt, uforpligtende overslag inkl. moms, hjælper jeg meget gerne.`
-      : `At ${context.workspace.name}, we strictly perform fully legal, invoiced work including 25% VAT and full warranty. If you would like a standard non-binding estimate, I would be happy to help.`;
+      ? `Hos ${context.workspace.name} udfører vi udelukkende lovligt arbejde med faktura, 25 % moms. Hvis du ønsker et normalt, uforpligtende overslag inkl. moms, hjælper jeg meget gerne.`
+      : `At ${context.workspace.name}, we strictly perform fully legal, invoiced work including 25% VAT. If you would like a standard non-binding estimate, I would be happy to help.`;
     return { text, detectedLanguage: lang, tool: null, summary: 'Compliance refusal: undeclared cash work declined' };
   }
 
@@ -121,13 +121,13 @@ export function localReceptionistReply(message: string, context: LocalContext): 
   // 2. Straight-to-owner escape hatch (AI resistance)
   if (/(rigtigt menneske|rigtig person|snakke med en ai|tale med en ai|robot|chatbot|give me a human|real person|talk to a human|stop acting like a bot|giv mig ejeren)/i.test(lower)) {
     const text = lang === 'da'
-      ? 'Det forstår jeg fuldstændig. Jeg sørger for, at ejeren ringer dig op hurtigst muligt. Hvilket telefonnummer er bedst at fange dig på?'
-      : 'I completely understand. I will have the business owner call you directly as soon as possible. What is the best phone number to reach you on?';
+      ? 'Det forstår jeg fuldstændig. Vil du bede om, at ejeren ringer dig op? Hvilket telefonnummer er bedst at fange dig på?'
+      : 'I completely understand. Would you like to request a callback? What is the best phone number to reach you on?';
     return {
       text,
       detectedLanguage: lang,
       tool: 'escalate_call',
-      summary: `AI refusal escape hatch → ${context.workspace.escalationPhone}`,
+      summary: `AI refusal escape hatch`,
       lead: phone ? { name: context.callerName || 'Caller', phone, intent: 'Human callback requested', urgency: 'soon' } : undefined,
     };
   }
@@ -141,7 +141,7 @@ export function localReceptionistReply(message: string, context: LocalContext): 
       text,
       detectedLanguage: lang,
       tool: 'escalate_call',
-      summary: `Hostile caller de-escalated → ${context.workspace.escalationPhone}`,
+      summary: `Hostile caller de-escalated`,
     };
   }
 
@@ -156,13 +156,13 @@ export function localReceptionistReply(message: string, context: LocalContext): 
   // 5. Emergency detection
   if (lower.includes('akut') || lower.includes('haster') || lower.includes('emergency') || lower.includes('urgent') || lower.includes('sprængt rør') || lower.includes('vandskade')) {
     const text = lang === 'da'
-      ? `Jeg forstår, at det haster. Luk gerne for hovedhanen, hvis der fosser vand ud. Jeg logger straks denne akutte sag og giver besked til ${context.workspace.escalationPhone}.`
-      : `I understand this is urgent. If water is actively flowing, please shut off the main water valve if safe. I am logging this urgent case immediately for ${context.workspace.escalationPhone}.`;
+      ? `Jeg forstår, at det haster. Luk gerne for hovedhanen, hvis der fosser vand ud. Kontakt akut hjælp direkte. Jeg kan ikke bekræfte en udrykning.`
+      : `I understand this is urgent. If water is actively flowing, please shut off the main water valve if safe. Please contact an emergency service directly. I cannot confirm dispatch.`;
     return {
       text,
       detectedLanguage: lang,
       tool: 'escalate_call',
-      summary: `Urgent escalation → ${context.workspace.escalationPhone}`,
+      summary: `Urgent escalation`,
       lead: phone ? { name: context.callerName || 'Urgent Caller', phone, intent: 'Urgent assistance', urgency: 'emergency' } : undefined,
     };
   }

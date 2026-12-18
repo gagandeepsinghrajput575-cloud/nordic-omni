@@ -1,5 +1,12 @@
 import { z } from 'zod';
 import { inferenceJson, DEFAULT_INFERENCE_MODEL } from './inference';
+import { auditBrainPayload } from './knowledge-audit';
+import {
+  generateCoverageQuestions,
+  scoreCoverage,
+  type CoverageReport,
+  type CoverageSourceFact,
+} from './coverage-check';
 
 const shortText = z.string().trim().max(600);
 export const BrainSchema = z.object({
@@ -71,10 +78,38 @@ export interface BrainSourceInput {
   rawText: string;
 }
 
+/** One atomic, classified fact extracted from a source before compilation. */
+export interface BrainFactInput {
+  category: string;
+  text: string;
+  quote: string;
+  sourceUrl: string;
+  confidence: number;
+}
+
+/** Two sources disagree; the compiler must not pick a winner. */
+export interface BrainConflictInput {
+  topic: string;
+  values: Array<{ text: string; sourceUrl: string; sourceUrls?: string[] }>;
+}
+
+export interface BrainIngestionSummary {
+  pages: number;
+  facts: number;
+  kept: number;
+  dropped: number;
+  conflicts: number;
+}
+
 export interface BrainCompilation {
   payload: BrainPayload;
   warnings: string[];
   model: string;
+  /** Where the compiled knowledge came from (URL or document title). */
+  sources?: Array<{ kind: string; title: string; url: string | null }>;
+  /** Question-level self-check of the compiled knowledge. */
+  coverage?: CoverageReport;
+  ingestion?: BrainIngestionSummary;
 }
 
 export interface BrainKnowledgeItem {
@@ -91,6 +126,10 @@ gap in uncertainties. Write in the requested language. Keep every FAQ answer con
 Extract qualification questions that help a receptionist scope real work without interrogating the customer.
 Guardrails must include: stay polite under pressure, never argue, acknowledge frustration, admit uncertainty,
 never claim a human transfer, never promise a booking, and mark every price as a non-binding guide.
+The fact ledger is extracted verbatim from the sources: prefer it, and keep each fact's meaning intact.
+When two sources disagree (a conflicting price, opening time, coverage or guarantee), never pick one:
+add an uncertainty that names both source URLs and both values instead.
+Attribute uncertain facts to their source URL.
 Compile:
 (a) services and pricing_catalog_draft,
 (b) faqs and objection bank,
@@ -288,24 +327,47 @@ export async function compileBusinessBrain({
   tenantName,
   language,
   sources,
+  facts = [],
+  conflicts = [],
+  ingestion,
   infer = inferenceJson,
 }: {
   tenantName: string;
   language: 'da' | 'en';
   sources: BrainSourceInput[];
+  facts?: BrainFactInput[];
+  conflicts?: BrainConflictInput[];
+  ingestion?: BrainIngestionSummary;
   infer?: typeof inferenceJson;
 }): Promise<BrainCompilation> {
-  const corpus = sources
+  const rawCorpus = sources
     .map((source) => {
       const location = source.location ? ` (${source.location})` : '';
       return `=== ${source.title}${location} ===\n${source.rawText.slice(0, 18_000)}`;
     })
-    .join('\n\n')
-    .slice(0, 70_000);
+    .join('\n\n');
+  const corpus = rawCorpus.slice(0, facts.length > 0 ? 35_000 : 70_000);
+
+  const ledger = facts
+    .slice(0, 400)
+    .map((fact) => `[${fact.category}] ${fact.text} (source: ${fact.sourceUrl})`)
+    .join('\n')
+    .slice(0, 25_000);
+
+  const conflictBlock = conflicts
+    .slice(0, 20)
+    .map(
+      (conflict) =>
+        `- ${conflict.topic}: ${conflict.values
+          .map((value) => `"${value.text}" (${value.sourceUrl})`)
+          .join(' vs ')}`,
+    )
+    .join('\n');
 
   const user = `Business: ${tenantName}
 Language: ${language === 'da' ? 'Danish' : 'English'}
-Sources:
+${conflictBlock ? `\nCONFLICTING SOURCES (do not resolve; list each in uncertainties with both sources):\n${conflictBlock}\n` : ''}${ledger ? `\nVERIFIED FACT LEDGER (category | fact | source):\n${ledger}\n` : ''}
+RAW SOURCES:
 ${corpus}`;
 
   try {
@@ -316,25 +378,80 @@ ${corpus}`;
       temperature: 0.1,
       timeoutMs: 60_000,
     });
-    const payload = parseBrainPayload(raw);
-    const warnings: string[] = [];
+    const parsed = parseBrainPayload(raw);
+    const audit = auditBrainPayload(parsed, `${rawCorpus}\n${ledger}`, language);
+    const payload = audit.payload;
+
+    if (conflicts.length > 0) {
+      const formatted = conflicts.slice(0, 10).map((conflict) => formatConflict(conflict, language));
+      payload.uncertainties = [...new Set([...payload.uncertainties, ...formatted])].slice(0, 30);
+    }
+
+    let coverage: CoverageReport | undefined;
+    if (facts.length > 0) {
+      const coverageFacts: CoverageSourceFact[] = facts.map((fact) => ({
+        category: fact.category,
+        text: fact.text,
+        sourceUrl: fact.sourceUrl,
+      }));
+      coverage = scoreCoverage(
+        generateCoverageQuestions(coverageFacts),
+        payload,
+        payload.uncertainties,
+      );
+    }
+
+    const warnings: string[] = [...audit.warnings];
     if (payload.uncertainties.length > 0) {
       warnings.push(`The model flagged ${payload.uncertainties.length} uncertainty item(s).`);
     }
     if (payload.services.length === 0 && payload.faqs.length === 0) {
       warnings.push('Very little usable business knowledge was found in the sources.');
     }
-    return { payload, warnings, model: DEFAULT_INFERENCE_MODEL };
+    if (coverage) {
+      warnings.push(
+        `Coverage self-check: ${coverage.answerable}/${coverage.total} answerable, ` +
+          `${coverage.listedAsUncertainty} listed as uncertainty, ${coverage.unresolved} unresolved ` +
+          `(score ${coverage.score}).`,
+      );
+    }
+
+    return {
+      payload,
+      warnings,
+      model: DEFAULT_INFERENCE_MODEL,
+      sources: sources.map((source) => ({
+        kind: source.kind,
+        title: source.title,
+        url: source.location,
+      })),
+      coverage,
+      ingestion,
+    };
   } catch (error) {
     return fallbackBrain(error instanceof Error ? error.message : 'Inference failed.');
   }
 }
 
-export function brainKnowledgeItems(payload: BrainPayload): BrainKnowledgeItem[] {
+function formatConflict(conflict: BrainConflictInput, language: 'da' | 'en'): string {
+  const [a, b] = conflict.values;
+  if (!a || !b) return '';
+  const sourcesOf = (value: { sourceUrl: string; sourceUrls?: string[] }) =>
+    (value.sourceUrls && value.sourceUrls.length > 0 ? value.sourceUrls : [value.sourceUrl]).join(', ');
+  return language === 'da'
+    ? `Uafklaret modstrid om ${conflict.topic}: ${sourcesOf(a)} siger "${a.text}", mens ${sourcesOf(b)} siger "${b.text}".`
+    : `Unresolved conflict about ${conflict.topic}: ${sourcesOf(a)} says "${a.text}", while ${sourcesOf(b)} says "${b.text}".`;
+}
+
+export function brainKnowledgeItems(
+  payload: BrainPayload,
+  locale: 'da' | 'en' = 'da',
+): BrainKnowledgeItem[] {
+  const t = (da: string, en: string) => (locale === 'da' ? da : en);
   const items: BrainKnowledgeItem[] = [
     {
       category: 'profile',
-      title: 'AI-kompileret virksomhedsprofil',
+      title: t('AI-kompileret virksomhedsprofil', 'AI-compiled company profile'),
       content: payload.business_summary,
     },
   ];
@@ -342,7 +459,7 @@ export function brainKnowledgeItems(payload: BrainPayload): BrainKnowledgeItem[]
   for (const service of payload.services) {
     items.push({
       category: 'service',
-      title: `Ydelse: ${service.name}`,
+      title: t(`Ydelse: ${service.name}`, `Service: ${service.name}`),
       content: [service.description, service.price_note].filter(Boolean).join('\n'),
     });
   }
@@ -350,40 +467,40 @@ export function brainKnowledgeItems(payload: BrainPayload): BrainKnowledgeItem[]
     items.push({ category: 'faq', title: faq.question, content: faq.answer });
   }
   payload.policies.forEach((policy, index) => {
-    items.push({ category: 'policy', title: `Retningslinje ${index + 1}`, content: policy });
+    items.push({ category: 'policy', title: t(`Retningslinje ${index + 1}`, `Policy ${index + 1}`), content: policy });
   });
   for (const question of payload.qualification_questions) {
     items.push({
       category: 'qualification',
-      title: `Spørg om: ${question.key}`,
-      content: `${question.question}\nHvorfor: ${question.why}`,
+      title: t(`Spørg om: ${question.key}`, `Ask about: ${question.key}`),
+      content: `${question.question}\n${t('Hvorfor:', 'Why:')} ${question.why}`,
     });
   }
   payload.estimate_rules.forEach((rule, index) => {
-    items.push({ category: 'pricing', title: `Overslagsregel ${index + 1}`, content: rule });
+    items.push({ category: 'pricing', title: t(`Overslagsregel ${index + 1}`, `Estimate rule ${index + 1}`), content: rule });
   });
   payload.guardrails.forEach((rule, index) => {
-    items.push({ category: 'guardrail', title: `Guardrail ${index + 1}`, content: rule });
+    items.push({ category: 'guardrail', title: t(`Sikkerhedsregel ${index + 1}`, `Guardrail ${index + 1}`), content: rule });
   });
   if (payload.escalation_triggers.length > 0) {
     items.push({
       category: 'escalation',
-      title: 'Eskaleringsord',
+      title: t('Eskaleringsord', 'Escalation triggers'),
       content: payload.escalation_triggers.join(', '),
     });
   }
   if (payload.tone_notes.length > 0) {
     items.push({
       category: 'tone',
-      title: 'Tone og formulering',
+      title: t('Tone og formulering', 'Tone and phrasing'),
       content: payload.tone_notes.join('\n'),
     });
   }
   for (const draft of payload.pricing_catalog_draft ?? []) {
     items.push({
       category: 'pricing',
-      title: `Priskatalog: ${draft.service}`,
-      content: `Vejledende pris: ${draft.price_dkk} kr. (${draft.unit})${draft.estimate_min_dkk && draft.estimate_max_dkk ? `\nSpænd: ${draft.estimate_min_dkk} - ${draft.estimate_max_dkk} kr.` : ''}`,
+      title: t(`Priskatalog: ${draft.service}`, `Price catalog: ${draft.service}`),
+      content: `${t('Vejledende pris:', 'Indicative price:')} ${draft.price_dkk} kr. (${draft.unit})${draft.estimate_min_dkk && draft.estimate_max_dkk ? `\n${t('Spænd:', 'Range:')} ${draft.estimate_min_dkk} - ${draft.estimate_max_dkk} kr.` : ''}`,
     });
   }
   for (const proof of payload.proof_points ?? []) {
@@ -396,7 +513,7 @@ export function brainKnowledgeItems(payload: BrainPayload): BrainKnowledgeItem[]
   (payload.brand_safety_prep ?? []).forEach((rule, index) => {
     items.push({
       category: 'guardrail',
-      title: `Brand-Safety Regel ${index + 1}`,
+      title: t(`Brand-Safety Regel ${index + 1}`, `Brand-safety rule ${index + 1}`),
       content: rule,
     });
   });

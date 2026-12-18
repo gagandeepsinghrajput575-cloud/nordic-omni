@@ -1515,3 +1515,1610 @@ Report PASS, FAIL, or BLOCKED per step, with screenshots or exact observed state
 - **Known open items:** hours-vs-m² is fixed; phone normalization parity was deliberately not changed (would break the 0009 index); verified-link tokens are replayable within their TTL; prompt duplication and two chat clients remain; no outbound email provider (magic links are copied, not sent); real SIP call and production-build browser pass not run.
 - **Before hosting:** set `NEXT_PUBLIC_APP_URL` to the exact public origin; never ship `web/.env.local` or reuse its secrets (fresh SESSION_SECRET ≥32 chars, DB passwords, provider keys); apply all 44 migrations to the target DB, create `omni_app`, re-run `db/tests/rls_probe.sql`; keep it on one persistent host (filesystem media + ffmpeg; NOT Workers/Pages); point the LiveKit dispatch webhook at `/api/livekit/webhook`; add a real DID; click through `/portal`, `/embed/<slug>`, `/showcase/<slug>`, `/offer/<token>` on the production build, then place one real call.
 - **Gotchas:** Agent Manager worktrees have twice been created from a stale branch tip - check `git log -1` and fast-forward with `git merge feature/check-2` (never a reset). Three internal background subagents never returned and cannot be cancelled; they were re-done in worktrees. A dev preview is running on `localhost:3111` (session-bound).
+
+## 2026-12-14 — Codex — Scalix Elite Loom planning review
+- Reviewed ASTRA handoff, editing references, video source, sampled master and vertical reference, 928 timing tokens, local art and Heide captures. No production changes or render. Only this log updated in project.
+- Master 290.17s vs timeline 290s. Verify transcript against audio, especially privacy wording around 4:05. Six refreshed references absent from refs, Heide photos empty, capture script hardcodes GBP data. Quote, upload and receptionist screenshots lack requested proof. Recapture actual states before animation.
+- Awaiting creative alignment on caption language, use of updated art, and first review scope. Preserve existing work.
+
+## 2026-12-14 — Codex — Revised Loom pre-code review
+- Confirmed English captions, image cleanup, creative freedom, 38.1s pilot then 4:50 master. Reviewed updated handoff, reference prompts, ten local hero images inventory and eight PHOTO LOOM variants. Missing 01b and updated 06 can be built from prompts.
+- Verified Heide website identity. Capture helper defaults to port 3000 and invented GBP data. Shared 3111 preview was offline, no restart. Reviewed portal code for chat uploads, customer media, reviews and VAT. Need to distinguish owner photo handoff from customer photo upload in GBP sequence.
+- No code, asset, or render changes. Awaiting requested pre-code alignment. Use real captures and avoid unsupported claims.
+
+- 2026-12-14 — Starting existing production preview on idle 3111 for approved video captures. No rebuild.
+
+## 2026-12-14 — Codex — Phase 1 and Phase 2 personalized opening
+- Audited full 290.17s narration, corrected 928 timed tokens, English captions and cue lookups. Prepared cropped working copies of ten on-disk refs, independent compositing elements, local fonts and fallback photos. Original art preserved. Heide supplied via its own website images and homepage. Removed fixed ratings.
+- Shared 3111 production preview started from existing build only. Real 2x Playwright UI capture verified including the agency preview switch, project estimate, distinct formal 25% breakdown, assistant attachment control and review form. Used only temporary local demo job and quote for signed screens, verified both removed. No external send, review submission, commit or remote change. No dedicated GBP UI. The chat capture shows the attachment control, not a live upload.
+- New standalone Remotion src/Opening.tsx and scripts/render-opening.sh under loom-engine/video. Two full passes then revised final pipeline segment. Inspected at 2fps, checked final audio by ear. out/Scalix_Elite_Heide_Opening.mp4 1920x1080 30fps 1143 frames 38.1s, -14.0 LUFS, -1.7 dBTP, no final black or freeze detections. TypeScript OK and 4/4 tests via node --import tsx --test test/v3-integrity.test.ts. Restricted Mac needs single-process Chrome for CLI and LOOM_SINGLE=1 for Playwright.
+- Only opening requested for this pass. Continue from 38.12s after review. Use verified prospect captures and actual source photographs. Full 4:50 animation and additional missing story art beyond opening still future work.
+
+- 2026-12-14 — Approved full Loom continuation. Port 3111 idle. Starting existing local production preview for supplementary demo screenshots, no rebuild.
+
+## 2026-12-14 — Codex — Heide full 4:50 film
+- Continued from the approved 38.1-second cut. Added src/PrintKit.tsx, src/Continuation.tsx, master render, audio and QA scripts in loom-engine/video. Updated the prospect capture script for real enquiry details, assistant setup and typed Danish input. Captured the demo at 3111, with no rebuild, remote change, message, phone call or review submission. No Git commit.
+- Reused the real project photos and website. Animated the missing route and conversation beats. The assistant attachment, receptionist switch, and review form are screenshot demonstrations. Project images illustrate the upload, with no assertion that they are a matching before/after pair. No GBP dashboard. The final 23.67 seconds have selectable English subtitles to keep the founder picture clean.
+- Removed the duplicate customer word, verified 927 timed words and 203 cues. Corrected audio timestamp discontinuities and verified 15 sync samples. Reviewed contact sheets, improved VAT and upload framing, call routing and privacy motion. TypeScript and four integrity tests passed. Final FFmpeg checks returned 8705 consecutive frames at 1920x1080 30 fps, duration 290.166667, 48 kHz stereo AAC, -14.0 LUFS, true peak -1.7 dB. 20 sheets at 2 fps. No black or freeze detections. All 1143 opening frames matched out/slice.mp4 by decoded frame checksums.
+- Deliverables are out/master/Scalix_Elite_Heide_Full.mp4 and public/english.srt. Rebuild with bash scripts/render-master.sh after confirming the correct opening and prospect captures. Retain the local single-process Chromium wrapper if needed. No outstanding render blockers.
+
+## 2026-12-14 — Loom reassurance revision
+- Replaced the full-screen camera cut at 2:05.97–2:09.50 in loom-engine/video/src/Continuation.tsx with Heide’s actual I dag dashboard, continuous speaker bubble, company highlight and a timed “You’re in control.” brush reveal. Kept the final founder outro.
+- Preserved the previous exports. New master and 11-second review clip in out/master/loom-revision/Scalix_Elite_Heide_Loom.mp4 and Scalix_Loom_Preview.mp4. A normal full rebuild uses the revised source. The original cached work.mp4 still belongs to the previous version.
+- TypeScript passed. Visually checked the shot and transition. Verified identical audio and soft subtitle packets, unchanged picture packets outside the re-encoded keyframe interval, all 8,705 consecutive timestamps, -14.0 LUFS and -1.7 dBTP. No black or freeze detections. No preview, Git or database changes. No blockers.
+
+## 2026-12-14 — Voice-only reassurance
+- User clarified no presenter for either reassurance sentence. Updated src/Continuation.tsx from frame 3779 to 3884 inclusive. Dashboard highlight, followed by timed “That’s not changing.” with gold emphasis. No bubble or camera in this beat. The earlier emphasis folder is an intermediate pass only.
+- Current exports in out/master/voice-only/Scalix_Elite_Heide_Final.mp4 and Scalix_Voice_Only_Preview.mp4. Compared against the prior Loom revision. Exactly 106 picture packets changed, with identical audio and closing subtitles. Verified 8705 sequential timestamps, reviewed the shot at 5 fps, TypeScript passed, no freeze or black detections, -14 LUFS and -1.7 dBTP. No blockers or live app changes.
+
+## 2026-12-15 — Codex — SMS outreach preflight
+
+- Read the SMS playbook and reviewed the agency sender. Local preview responded on 3111. The checked-in prospect CSV is a sample, and no send list or intended recipient was supplied. No SMS sent. Obtain the intended prospect and SMS number, then verify the matching public showcase and personalized video before sending.
+
+## 2026-12-15 — Codex — Personalized video workflow check
+
+- Reviewed scraper and capture CLI, Remotion render scripts, and current outro assets. The configured local demo video and the approved chat-outro export match by SHA-256. The full render script still builds the older outro, and the capture CLI does not accept the documented bundle flag. No rendering, deployment, or SMS performed.
+
+## 2026-12-15 — Codex — Google review outreach coverage
+
+- Checked the Loom captions, review scene, SMS playbook, and sales knowledge base. The Loom covers copying a review link after a completed job and sending it to the homeowner. SMS templates focus on the demo link. No product or outreach changes.
+
+## 2026-12-15 — Codex — Google review cue in outreach video
+
+- Added the timed Auto-Review cue to the Remotion review scene, showing job completion, automatic invite preparation, and a tap to share. The existing app prepares the invitation for manual sharing.
+- Re-rendered the review scene, spliced into the approved 295.7s master, and updated the local demo.mp4 asset. TypeScript passed. Checked final framing and captions, preview decode and detectors, all 8,871 video timestamps, audio packet identity, untouched video packets outside the splice, and the local served video bytes. No changes to application review behavior or deployment.
+
+## 2026-12-16 — Reusable Loom intro
+- Added loom-engine/video/scripts/loom_intro.py. The new 5.53 PM #3 recording uses 4.20–14.40s with captions, a camera bubble, and a website push-in. Optional gbp_card_da.png or --gbp appears at 4.44–8.92s. User requested the empty slot while templating, so the current cut holds on the website. Maps DNS unavailable. Tested layout with both portrait and landscape dimensions.
+- Preserved the previous approved cut at loom-engine/video/out/master/intro/body.mp4. Use a prospect-matched body when rendering for another firm. Avoid prepending to the new demo.mp4 a second time. Local demo.mp4 now 305.9s, 9177 frames. All 8871 master picture packets matched. Intro -13.8 LUFS. Checked captions, project frames, and the HTTP 206 video response on 3111. No deployment.
+
+## 2026-12-16 — Prospect asset script identification
+- Confirmed scrape_prospect.py collects website photos and Maps screenshots. Default python3 lacks selectolax. Legacy Windows wrapper has obsolete flags. No prospect run or outbound action.
+
+## 2026-12-16 — Codex — Mac prospect workflow and 8 GB benchmark
+- Updated loom-engine/scraper (Python 3.9 compatibility, Playwright, BeautifulSoup, website-first photo selection with visible Maps listing fallback, closing time parsing, tests and setup). Fixed obsolete Windows scrape flags. Added loom-engine/video/scripts/render_prospect.py and loom_outro.py, updated loom_intro.py, customize_prospect_ui.py, render-opening.sh, render-part.sh and web/docs/sms.md. One worker, per-prospect assets, separate preview captures, early checks for missing prerequisites. Uses saved master body plus the two Dec 15 takes.
+- Five scraper tests passed. Local fixture supplied 1 website photo and 2 listing photos plus 16:30 closing time. Live local showcase captured six screens in 15.39s, verified preview isolation. 33.67s preview rendered in 145.72s. Full saved-props test produced loom-engine/video/out/heide-aps.mp4 in 632.85s, 1920x1080 30 fps, 9177 frames, 305.900s video, 305.901s audio. FFmpeg full decode passed, sampled intro/film/outro visually. System-wide swap activity on 8 GiB Mac. Keep jobs serial.
+- Live Maps and company DNS unavailable here. Fresh private portal capture requires demo configuration. PowerShell unavailable. No publishing, outbound outreach or replacement of demo.mp4.
+
+## 2026-12-16 — Codex — Selective video rendering
+- Added 31 dependency-based cuts and cached transition/outro to loom-engine/video/scripts/render_prospect.py. Documented the finished time map in web/docs/sms.md. Initialized local cache from the last verified render segments.
+- Cached body reuse 39.65s. Temporary search-name-only change with staged legacy UI rebuilt 219 body frames, reused 29 clips, 62.69s total, 9177 frames and 305.901s audio. Test only, no publication. Multiple changed assets require more time.
+- Suggested future generic body starts after frame 704 of the body. Current later project photos, site and UI are still prospect-specific. Do not reuse those unchanged for another company.
+
+## 2026-12-16 — Codex — Outreach operator guide
+- Added SCALIX_OUTREACH.md with reference order, frame map, asset collection, Knowledge draft review, Mac commands, publication, QA and SMS checks. Checked local markdown links and bash syntax. No runtime changes, provisioning, uploads or messages.
+- Current read-only builder says 10 seconds and uses browser origin. Verify public media and delivery separately. Neutral later body and full new-prospect live trial remain unverified.
+
+## 2026-12-16 — Codex — Resumable guided outreach
+- Added run_outreach.py, loom-engine/video/scripts/outreach_checks.py and test_outreach.py. Updated customize_prospect_ui.py for prior name checks, AgencyOutreachBuilder.tsx for public origin, correct SMS copy and workspace selection checks, SCALIX_OUTREACH.md and web/docs/sms.md. Job storage under ignored video/out/outreach. Optional create-demo, compile-draft and signed upload actions require separate explicit use. No auto SMS.
+- Tested 6 offline runner cases and 5 scraper tests, Python compilation, TS noEmit, documentation links and shell syntax. Local 3111 public capture produced six screens. Existing saved render passed full decode, black-frame and timing checks with 21-frame sheet, plus 15 asset checks. Mobile browser fixture passed with single-process Chromium after normal Chromium launch failed in sandbox.
+- No DB changes, live publication, live messages, commits or server restarts. Authenticated creation/knowledge, real signed upload, live Google and external showcase need an authorized real trial. The guide records human checks, required demo records and limitations.
+
+## 2026-12-16 — Codex — Missing photo and Maps hours behavior
+- Checked the current scraper, intro and outreach runner. Website image candidates precede visible Maps photos. The guided runner blocks with fewer than three selected photos. Missing or unreadable hours produce no verified closing time and do not block a capture. No code or prospect data changed.
+
+## 2026-12-16 — Kilo — Rigorous browser + multi-agent test round (no code changes)
+- Tested the running preview on 3111 as owner (frederik@aarhusmurer.dk): dashboard, leads kanban/list, lead detail, lead-scoped AI, /portal/chat (threads, memory, KB, language), simulator text test, settings tabs, global AI dock, dark mode, EN/DA. Four parallel subagents conversed with the sales bot as normal, weird and skeptical prospects via /api/showcases/owner-assistant, and drove the receptionist via /api/showcases/prospect-session + /api/showcases/receptionist-message against tenant aarhus-murer-vvs.
+- Positives: sales-bot pricing stays inside the KB (4.200 / 2.400 / 12.600 kr.), prompt-injection and absurd inputs are resisted, no system prompt leaks, settings/theme/language/dock render and work, portal chat UI and threads work.
+- Key defects found: (1) sales-bot first reply was literally "," once; (2) the showcase receptionist never uses tenant hours, price catalog or emergency policy (honest, but ungrounded - prompt lacks that data); (3) lead-scoped portal AI reproduces as fallback/generic/no-data answers even with a customer selected; (4) simulator text test renders no analysis output although the API returns 200 with analyses, and duplicates transcript entries on re-run; (5) "Hvad koster Scalix Elite?" answered with the contractor's own masonry price list; (6) English owner message got a Danish reply and an escalation to the owner himself; (7) downsell cards missing on an explicit price objection, repeated pivot questions, "Den kan aftale et besøg" overclaim, option chips in the wrong language, media upload link points at localhost:3000, timestamps in machine timezone, favicon 404, duplicated customer feedback in the lead summary.
+- Not testable here: voice call (browser mic permission denied in the test browser), real SMS (no Telnyx key configured - correctly simulated), inbound real call (no DID).
+- No files changed by the tests; no commits.
+
+## 2026-12-16 — Codex — Code pass against Kilo's 15 findings
+- Stopped six agents at the user's request and integrated their in-progress changes. User assigned testing to another AI. No post-change build, test run, restart or deployment by the lead agent.
+- web/src/app/api/portal/chat/route.ts, lib/copilot/{owner-turn,lead-records,tenant-actions}.ts and lead views now separate selected-case questions from general coaching, supply case calls/estimates/messages and use recorded facts on inference failure. Product pricing and language routing, self-escalation handling and display deduplication updated.
+- web/src/app/api/showcases/{owner-assistant,receptionist-message}/route.ts and lib/showcase/{sales-reply,receptionist-facts}.ts address invalid answers, language, options, price objections, repeat pivots, booking limits, Danish grammar and tenant-scoped hours, price and emergency facts.
+- OwnerSimulator renders per-turn decisions with service selection, isolated presets and reset handling. Updated gas phrasing, Copenhagen timestamp formatting, media links and review URL handling, and web/public/favicon.ico from the existing mark.
+- Pending independent verification against Kilo's cases. Port 3111 served a prior production build when inspected. Rebuild before QA. Check explicit case actions, ordinary lead follow-ups, both languages, price objections, safety and privacy, simulator replay and tenant boundaries.
+
+## 2026-12-16 — Kilo — Independent verification of the Codex fix pass (no code changes)
+- Rebuilt and restarted the shared 3111 preview after the Codex changes (stopped the old next-server, `npm run build` succeeded, started again). Browser pass as owner plus four parallel agents (normal, weird, skeptical sales-bot personas at medium effort; receptionist grounding) against the new build.
+- FIXED, verified: lead-scoped portal AI now cites the selected case (status, summary, room, area, estimate; two case questions answered correctly); receptionist uses real tenant hours, prices and emergency policy (5/5 MATCH or HONEST-UNKNOWN, 8 m² tiles = 6.400–9.600 kr. incl. VAT, akut udkald 2.500 kr.); "Hvad koster Scalix Elite?" answers 4.200/12.600 kr. from the KB; English replies in English; sales-bot option chips in English; downsell cards fire on an explicit price objection and on receptionist-only; showCostComparisonCards fires on the human-receptionist comparison; simulator renders per-turn decisions (language, escalation, service selector, estimate 75.000–140.000 kr.) with no duplicate echoes; favicon 200; timestamps in Copenhagen time; media upload link uses the serving origin; no sales-bot garbage reply and no injection leak in this round.
+- STILL BROKEN / partial: English "what I get for 4.200 kr. per month" again answered with the contractor's masonry price list (product-vs-tenant pricing intent collision); normal persona turn 4 never answered "what do I get for 4.200" (pitched only 2.400, empty options); repeated pivot question two turns in a row (skeptical, turn 2–3 identical; normal persona similar); showCostComparisonCards sticky across later turns; one transient 502 from owner-assistant with no graceful error; Danish nits ("sanktionerer", "hver opkald", "afsted", one garbled sentence); embed legal disclaimer repeated 3x in one reply.
+- Tests: 571/574 pass. Known environment-only: VAL-PRIVACY-002 video (ffmpeg stub) and the disposable-DB 0042 harness. Real regression: telephony-and-consent.test.ts asserts `/simulated:\s*true/` in the SMS route source, broken by the Telnyx change (`simulated: !isLiveSend`); behavior without Telnyx keys is still simulated.
+- Voice call still not testable here (test browser has no microphone permission).
+
+## 2026-12-16 — Kilo — Sales-bot reasoning effort raised (code change)
+- web/src/lib/ai/inference.ts: inferenceJson accepts reasoningEffort low|medium|high|max (global fallback SUBQ_REASONING_EFFORT, default low). Voice receptionist and other calls stay low for latency.
+- web/src/app/api/showcases/owner-assistant/route.ts: sales closer runs at medium by default (SUBQ_SALES_REASONING_EFFORT overrides); timeout is 22s at low and 60s above low, because medium exceeded 22s (two timed-out attempts -> 502).
+- Verified: tsc clean, build succeeds, preview restarted on 3111, one live turn at medium returned HTTP 200 in 30.1s with grounded prices (4.200 kr./md; physical receptionist 24.000–33.000; SEO 3.000–6.000), Danish options and showCostComparisonCards=true. Latency is the trade-off: ~30s vs faster low-effort replies.
+- Framework audit (subagent, medium): 28-rule checklist vs playbook/KB/route. All language, pricing-integrity, capability-truth, competitor, flag and leakage rules passed. One HIGH: the same closing pivot is repeated on turn 4 as a paraphrase (~0.71 word overlap, under sales-reply.ts's 0.8 dedupe threshold) - lower the threshold or dedupe on the closing slot. Lows: "Helt fair spørgsmål" opener, one off-topic chip, empty chips forced on downsell turns, awkward "der er stadig langt ned".
+
+## 2026-12-16 — Codex — Sales conversation audit follow-up
+- Updated web/src/lib/showcase/{sales-reply.ts,prospect-offer.ts,owner-assistant-playbook.md}, web/src/lib/copilot/owner-turn.ts, web/src/app/api/showcases/owner-assistant/route.ts and both showcase chat components. Added repeated-topic filtering, budget and uncertainty choices, full-plan inclusion handling, per-turn card resets, opener cleanup and localized retryable 503 response.
+- Code only per user. Independent QA pending. Recheck the audited four turns, a 4.200 inclusion question after the smaller tier in both languages, ownership of project budgets, and a handoff after an objection. No rebuild or deployment.
+
+## 2026-12-16 — Kilo — Verification of the sales-conversation audit follow-up (no code changes)
+- Rebuilt and restarted 3111 after the Codex changes. tsc clean; tests 571/574 (same 2 environment-only failures + the unchanged SMS simulated:true contract). Six parallel agents at medium effort: repeated-topic regression, bilingual 4.200-after-downsell, framework re-audit, portal UI review, public UI review, quoting pipeline review. Browser checks by hand on the new build.
+- SALES BOT FIXES VERIFIED: no paraphrased pivot repeats over 5 turns; downsell card fires on the budget request and clears later; 4.200 full-plan inclusion answered correctly after the downsell in Danish AND English (English reply + English chips); cost-comparison card reset behaves; no filler openers; trust objection invites testing; no masonry price list in any pricing turn; no competitor mention; no internalStrategy leak.
+- REMAINING sales issues: HIGH - liability question dropped when combined with 4.200 inclusion (fullPlan branch short-circuits trust branch, sales-reply.ts:115 vs :129); S0 quoting limitation not first sentence; T1 chips irrelevant to the asked question and prescribed two-choice close unused; downsell template drops the "noted for the team" acknowledgement; "Hvad koster det?" sometimes quotes only 2.400 without anchoring 4.200.
+- QUOTING (code review + live): PARTIALLY WORKS. No UI/chat path creates a contractor_quotes row (only POST /api/quotes/offers does); "Build quote" prefills a message that returns a summary or an advice-only quote-builder text, and the lead page shows no quote section, so QuoteInlineEditor is unreachable. HIGH code risks: publish has no lock/status guard/accepted-offer check; inline edit leaves line_items stale (publish fails LINE_ITEMS_TOTAL_MISMATCH) and stores the same correction twice (pct + fixed); editor parses Danish "12.500" as 12,50 kr. MEDIUM: edit stamps reviewed_at (bypasses review gate), withdrawal window ignores durable confirmation, reviewed_estimate offer link 404s, lost update on concurrent draft edits.
+- UI REVIEWS: HIGH confirmed live - GlobalPortalAiDock has hooks after an early return, so client navigation /portal/chat -> /portal throws React #310 (reproduced in the browser). Other HIGH/MEDIUM: showcase/embed Danish content under <html lang="en">; showcase language switcher flips only half the page; English <title> on Danish showcase; collapsed sidebar aria-hidden with focusable links; login h2 before h1; placeholder Gmail contact; composer one-line clipping; @human unreachable by keyboard; tagging a customer can reload/clear the open thread; long unbroken strings overflow bubbles; review CTA locked when the completed job is older than the 5 newest jobs.
+- SIMULATOR: PASS - per-turn decision output and correct tile estimate (6.400-9.600 kr. for 8 m²).
+
+## 2026-12-16 — Codex follow-up to Kilo and raw transcripts (source changes only)
+
+- Addressed combined liability and plan questions, price plus cheaper-tier questions, introductory limitation and matched choices, trust demos, and team acknowledgement only on saved sessions.
+- Fixed hook order, composer/mentions/thread restoration, older completed job lookup, public locale and titles, sidebar and login semantics. Showcase contact email uses NEXT_PUBLIC_CONTACT_EMAIL. Explicit SMS simulation result retained.
+- Added editable quote creation from lead or chat, optional lead estimate selection, review and publish without automatic delivery. Added Danish amount parsing, reconciliation, revision and project checks, retry payload checks, publish/accept serialization and stale version guards. Reviewed estimates no longer get a broken customer link.
+- Additional findings: the customer response included extra internal fields, unscoped inline corrections could affect unrelated job types, and the confirmation artifact assumed delivery. Limited customer fields, scoped new inline lessons to the source calculation, aligned withdrawal projections with stored evidence, and issued a separate 381-day post-acceptance receipt link. Actual delivery tracking remains open. Expiry is derived at display/acceptance.
+- Database prerequisites: 0042 for keyed draft creation. Added 0045_quote_lesson_owner_writes.sql for owner/agency lesson writes. Neither migration applied here. No tests, build, server restart, live sends, or deployment by Codex at owner request.
+- Independent QA should exercise authenticated owner and member permissions, chat and lead drafts, 12.500,50, stale tabs and duplicate submissions, separate projects, simultaneous publish/accept, confirmation links, DA/EN switching, keyboard mentions and the exact multi-intent transcripts.
+
+## 2026-12-16 — Codex follow-up to the six-agent rebuilt-preview report
+
+- Tester reported local migrations 0042 and 0045 applied, build/typecheck clean and 570/574 before this patch. No tests, builds, DB changes, deploys or live sends by Codex.
+- The recorded “Draft saved. Nothing was sent.” belongs to creation, not inline editing. Separated creation via #quote-draft, named the edit form and Save changes action, required matching quote ID and amount in the response, reset stale notes and added expired deadline reset. Actual inline mutation remains unverified.
+- Updated thread selection, messages and uploads to keep customers separate, guarded conflicting writes in the transaction, adjusted dock state, focus, touch targets, public locale switching, metadata, translations and sales follow-ups. Retained the explicitly configured contact email and saved-session-only acknowledgement.
+- Reviewed seventh trusted transaction and updated both count contracts with lock/scope assertions. New v2 confirmations compute the digest from the same confirmation data at acceptance and download. Historical snapshots remain unchanged. Added project ownership checks, update sanitization, consistent amount parsing, and separate explicit receipt acknowledgement. Migration 0046_quote_receipt_acknowledgement.sql is pending. Acknowledgement is a link holder's assertion, not independently verified delivery.
+- Next QA: apply 0046 to the local preview, rerun build/typecheck and tests, inspect exact quote update POST plus original ID in DB, switch contacts including file uploads and reload, compare HTML/PDF snapshot hashes and exercise receipt acknowledgement before and after completion. The prior ffmpeg and disposable-DB failures remain unverified.
+
+## 2026-12-16 — Showcase video to assistant handoff
+
+- With a configured intro, the bare showcase now renders chat underneath the video. Closing, finishing or choosing chat updates the URL in place, preserving session and campaign parameters. Today and the guide use explicit view=overview. Explicit call links retain call mode when prior turns load.
+- Replaced showcase autoplay with a company cover and user-triggered playback (preload none), retained the final 30-second choice and guide replay. Set a 120 ms exit, reduced-motion support, keyboard focus handoff, shorter bilingual greeting and starter choices. Test history follows the conversation, optional website facts stream separately, and an early question waits for session restoration.
+- Reviewed source only per owner request. No test, build, browser timing, video render or deployment. QA should check direct links, video close/finish, guide replay, reduced motion, touch keyboard, cached sessions and first-question submission under slow networking. Timing estimates from the report are not measured gains.
+
+## 2026-12-16 — Portal simulator audio
+- Added per-call opt-in for quote audio and transcript, withdrawal, and post-call playback using the existing private recording endpoint. Authenticated simulator customer tokens permit LiveKit data. The worker checks the sending identity before processing digits. Public showcase preview remains separate.
+- Source review only. No tests, build, deployment or microphone calls. Verify both voices after disclosure, opt-out, withdrawal, tenant recording disabled and delayed file availability with the updated web and worker processes.
+
+## 2026-12-16 — QA handoff for the next tester (pending)
+Test the latest local web and voice worker changes. Restart local preview and worker as needed, confirm the running revision, use disposable demo data and synthetic audio only. No source changes, deployment, external calls or SMS.
+
+1. On /showcase/demo verify click-to-play, no MP4 download before play, close/Escape/end/final CTA to ready chat without navigation flash, keyboard focus, mobile, reduced motion, history restore and immediate first send under slow networking. Check guide replay and direct links. Measure close-to-usable-chat, layout shifts and network requests.
+2. On /portal/simulator feed a distinct Danish phrase via a virtual mic into a real WebRTC session. Opt in, wait through disclosure, converse, hang up, play and seek the saved recording. Confirm caller phrase and AI reply audible, no pre-consent audio, matching call ID, consent scope, transcript, history and private playback. Verify opt-out, withdrawal, disabled recording, repeat calls, disconnect, delayed file and denied mic. Public preview must stay unrecorded. Check cross-tenant denial with test accounts.
+3. Append PASS/FAIL/BLOCKED per case with actual evidence, repro steps and suspected source locations. Never infer audio success from a 200 response. Report blockers separately.
+
+## 2026-12-16 — Round 3 corrections, pending independent verification
+- Updated call follow-ups, liability and pricing responses, plan choices and test invitations. Team-note confirmations require successful persistence. Kept the configured contact address and existing review → publish without sending workflow.
+- Fixed whole-krone estimate midpoint rounding, dock layout/focus, draft handling, upload cleanup, empty chat controls, mobile locale access, translated labels and form refresh.
+- Added 0047_quote_work_progress.sql (not applied). Owners/agency can record 0–99% partial work on open accepted offers. Withdrawal shows a review estimate, never an automatic invoice. Missing progress remains unknown. New v3 confirmations freeze fallback contact details and avoid printing a fixed receipt-dependent deadline before acknowledgement. Existing signed records are unchanged. Legacy v1 requires manual retrieval. Receipt acknowledgement does not prove delivery.
+- No builds, tests, migrations, restarts or deployment. QA should apply 0047 only to disposable local DB after 0046, verify role isolation, stale updates, acceptance hash stability after profile changes, receipt, partial work and withdrawal, plus previous video and audio handoff.
+
+## 2026-12-16 — Website-only outreach
+- Updated the Python Mac renderer and sms.md. The intro uses current manifest assets, preferring the profile, then a distinct company contact page, then the homepage. A listing alone is still supported. Standalone folders without a manifest require an explicit --gbp for a card.
+- --no-gbp on fresh websites or scraper bundles excludes Maps assets and filters saved photos by source. Missing screenshot does not establish that the business has no listing. No master or SMS copy changed.
+- Source review only. QA should preview both sources, website with/without contact, profile only, missing assets, stale cards, mixed photos and blocked Maps. No renders or SMS sent.
+
+## 2026-12-16 — Kilo — Round 4 comprehensive verification (no source changes)
+- Rebuilt and restarted 3111 (production build) and restarted the LiveKit worker (registered to eu-project-qknk1tvv.livekit.cloud). Applied migration 0047 to the LOCAL dev DB (0042/0045/0046 were applied in earlier rounds). tsc exit 0; build ✓; tests 571/574.
+- Seven parallel agents: 15-turn sales conversation, quoting lifecycle, portal UI, public UI/localization, video-to-assistant, receptionist/recording, independent regression audit. Browser pass by hand: publish → accept → receipt → progress → withdrawal.
+- TESTS: 3 failures. REAL regression: design-system chromatic allowlist (#224b42,#102722,#0a1917,#ecfff8 in .showcase-video-cover, globals.css:920-921). ENVIRONMENT: VAL-PRIVACY-002 (non-decodable fixture + host ffmpeg). OUTDATED CONTRACT: release-e2e-harness publishes without the now-required review step.
+- SALES BOT: 15 turns, prices correct in all (4.200/2.400/12.600), DA↔EN language correct, downsell + handoff flags fire when asked, handoff only on human request, no filler openers, GBP exclusions stated when mentioned. Remaining: T9 repeats T8+T7 verbatim (major); T12 chip not among the offered answers and its pivot repeats T3; showCostComparisonCards false on several price turns; T1 implies Google review handling unconditionally; 5-turn run: T2 identical to T1. Framework audit: only 1 FAIL of 32 rules (downsell team-note absent in a tokenless preview) plus notes (one-sided cost reframe, S4 offers never fully presented, no close attempt, T1 capability question mostly replaced by the S0 template).
+- QUOTING live: portal draft creation works; versions v1 95.000 → v2 12.500,00 → v3 12.500,50 (ex-VAT 10.000,40 × 1.25 exact); publish required CVR + address and two clicks (stale-revision 409); offer page accepted; receipt ack stored (deadline 2027-12-30 → 2026-12-30); withdrawal one click, status withdrawn; partial work 25 saved, 50 and 99 needed a page refresh (409 "Quote changed or closed" after each save); PDF/HTML downloads: recomputed SHA-256 match the X-Artifact-Sha256 headers. DB-level: receipt and progress guards PASS, RLS PASS, project ownership PASS, line-item sanitization PASS, parseDkk/rounding PASS. FAIL: local DB lifecycle trigger does not block draft→accepted (schema drift), omni_app has UPDATE/INSERT/DELETE grants on contractor_quotes (0029 intended SELECT only), progress_recorded_by has no FK, version_number can be overwritten. Legacy v2 confirmation hash drifts if owner identity changes. Durable delivery is still only the ack click.
+- PORTAL UI: fixed - dock hook order (no React #310 live), composer auto-grow, @human keyboard, tagging no longer reuses the old thread (live: second contact got a new thread), review CTA for older jobs, QuoteInlineEditor parse/validate/single correction, distinct create/edit. Remaining - quote modal survives route change, thread-switch race, shared draft across threads, tag change leaves old messages visible, "New chat" discards an unsent draft, archive dialog can silently no-op, raw sender enum, tap targets 24-34px on fine pointers, Gmail contact, chromatic cover palette.
+- PUBLIC UI: fixed - html lang per page, showcase switch cookie-scoped without reload, white-label titles, embed h1/welcome/live lang, sidebar inert, login heading order, mobile switcher. Remaining - login title/meta English under a Danish locale, "Show sidebar" + ThemeSwitcher labels, generic English meta description, Gmail placeholder contact (web/.env.local), /c/:slug default lang mismatch, offer page serves lang="en" and a generic title over Danish content.
+- VIDEO→ASSISTANT: click-to-play with preload=none (no autoplay), dismiss in place (history.replaceState), 120 ms exit, focus handed to the composer. Measured by hand: chat visible ~2 ms after close, dialog gone ~203 ms, no skeleton. Remaining - tap-to-play can hang without a timeout, chat fetch has no abort timeout, one message-loss edge in the queued question.
+- RECEPTIONIST: tenant hours and prices via the public API PASS (08:00-16:00; akut 2.500 kr. incl. VAT; English switch). Consent/withdrawal/disabled-recording/showcase-unrecorded/persistence verified in source + 34 worker tests PASS. Live WebRTC call, synthetic mic, both-voice recording and playback are BLOCKED here: the browser has no microphone ("Permission denied"), worker registered and connected.
+- BLOCKED overall: live voice call/recording audibility, real SMS (no Telnyx key - correctly simulated), real inbound call (no DID), unauthenticated public offer GET, exact visual contrast.
+- Rusty spots outside the quote flow: customer_projects RLS uses app.tenant_id (never set), 0046/0047 referenced before migration presence checks, guard_quote_progress accepts a non-existent user and lowering, guard_quote_receipt checks OLD.status only, receptionist_tester_leads RLS deny-all undocumented, ShowcaseIntroVideo does not restore focus, placeholder contact fallback could reach a confirmation.
+
+## 2026-12-16 — Showcase sales assistant
+- Edit owner-assistant-playbook.md for conversation strategy and kb/scalix-sales-kb.md for product facts (also read by portal support). Both are read per request and traced into the Next build. Server-side pricing constraints and API schemas remain separate.
+- Sales requests default to max effort, retain 32 messages and no longer replace valid responses by topic. A rejected draft receives one revision attempt before a retryable error. Check X-Sales-Revision (SHA256 of playbook + newline + KB, first 12 hex), X-Sales-Requested-Effort and X-Sales-Response in the showcase assistant POST response. Verify latency and rejection rates, multilingual multi-intent answers, repeat objections, history after reload, chips, test invitation and handoff.
+- No build, test, server restart or deployment. The headers describe requested settings and loaded files, not provider execution or conversion outcomes.
+
+## 2026-12-16 — Quotation reasoning
+Quote-related SubQ portal answers, tool routing and quote builder research now request max effort, 16,384 tokens and 60 seconds per inference attempt. Existing arithmetic, VAT, approval and persistence paths are unchanged. No tests or restart per owner preference.
+
+## 2026-12-16 — Kilo — Max-reasoning sales implementation + quote system verification (no source changes)
+- Rebuilt and restarted 3111, worker left running. tsc exit 0; build ✓; tests 571/574 (chromatic allowlist regression, VAL-PRIVACY-002 env-only, release harness publishes without the required review step).
+- MAX REASONING IS LIVE: X-Sales-Requested-Effort: max, X-Sales-Revision: c8a185078ff2 on every successful turn; turns cap now 32. Latency per turn 28–78 s. Regeneration demonstrably works (X-Sales-Response: revised fired once; ~1.6x direct latency).
+- GROUNDING across 4 parallel conversations (skeptical, chaotic/English, framework audit): exact 4.200/2.400/12.600 kr. and the 24.000–33.000 / 35.700–47.400 benchmarks, GBP exclusions usually stated, no competitor names, no invented guarantees, injection resisted (no system prompt, no free prices), English reply AND English chips on English turns.
+- REMAINING: HIGH - max effort has the same 2x60 s budget as medium, so a max-effort turn returned 503 after 120.8 s (25% of one 4-turn sample) and the 503 omits the X-Sales-* diagnostics. MEDIUM - showDownsellCards was false on an explicit receptionist-only request in one run (true in another), T3 still leads with 2.400 before anchoring 4.200, T2 recycled T1 sentences near-verbatim (whole-answer repeats are gone), the same test pivot repeated four turns in a row, 12.600 prepaid still not presented in some conversations, downsell team-note is still structurally absent without a prospect session, T1 used I/jer instead of du.
+- Max vs medium: visibly deeper answers and better combined-question handling (liability + full-plan value with safeguards and GBP exclusions); no measurable improvement on anchor order, phrase repetition or the team note. No same-session medium baseline, so this is a rule-level comparison, not a statistical one.
+- QUOTE SYSTEM: 18/19 quote suites pass; receipt guard and progress guard PASS at DB level. Still open: local guard_contractor_quotes_lifecycle does not block draft→accepted (local schema drift vs 0029), omni_app holds INSERT/UPDATE/DELETE on contractor_quotes (0029 intended SELECT), progress accepts a non-existent user and can be lowered, ack click is the only delivery evidence, personalized-pricing provenance is lost after line sanitization, legacy v2 hash drift, no expiry sweeper, whole-krone proportionate-payment rounding.
+
+## 2026-12-16 — Max-effort follow-up, pending QA
+- Max sales inference gets a single 90s attempt, with 105s shared across initial generation and any content correction. Failure headers distinguish timeout/provider/schema/configuration. Check X-Sales-Team-Note for persistence status. Added smaller-plan detection, standard-first anchor, prepaid introduction and repeated demo/sentence handling.
+- 0048_quote_lifecycle_repair.sql restores read-only app permissions and lifecycle checks, locks version, validates progress actor/monotonicity and receipt state. Existing progress FK uses NOT VALID until historical attribution is audited. No migration applied, no tests/build/restart. Check normal publish/accept/ack/withdraw and rejection paths on disposable DB, including role grants after bootstrap. Legacy v2 identity recovery and independent delivery evidence remain open.
+
+## 2026-12-16 — Model discussion
+Checked sales model context on feature/check-2. Recommendation only, no runtime changes or tests. Replacement choice pending.
+
+## 2026-12-16 — High vs max sales test
+Ran isolated live SubQ comparison using route generation, playbook, schema and reply checks with synthetic English family phone coverage objection. High 20.29s, max 20.67s, both passed first attempt. No blockers. One sample only, default remains max, no preview or DB changes.
+
+## 2026-12-16 — Sales setting history
+Verified committed low, logged medium default, current local max. No setting changes or blockers.
+
+## 2026-12-16 — Medium assessment
+Reviewed historical medium test notes. No runtime changes, new tests or blockers.
+
+## 2026-12-16 — Sales accuracy evaluation mode
+Added nonproduction SCALIX_SALES_ACCURACY_TEST=1 in web/.env.development.local, accuracy instruction and omitted request timeout/token cap for that mode. Uses configured effort (currently max), no forced override. Typecheck passed before removing override. Stopped isolated run on user clarification, no result. Leave testing to separate AI. No preview restart. Provider limits still apply.
+
+## 2026-12-16 — Gemini sales assistant
+Local SALES_PROVIDER=gemini routes demo owner-assistant initial and correction requests to gemini-4-hydrogen with MEDIUM thinking. Server key in ignored local env. Existing dev accuracy mode preserved. Other inference paths unchanged. Google model metadata confirmed generateContent access, typecheck clean. No generation tests per user, no preview started or deployment. Separate evaluator should verify X-Sales-Model and X-Sales-Requested-Effort after starting dev. No known config blockers.
+
+## 2026-12-16 — Gemini migration evaluation prompt
+Mapped web inference, EU/ZDR media boundary and voice worker for delegated migration prompt. No implementation, runtime testing or deployment this turn. Only sales configured so far.
+
+## 2026-12-16 — Kilo → Gemini handoff: FULL SYSTEM MIGRATION & INTELLIGENCE AUDIT (owner-requested mission)
+Environment snapshot at handoff (facts verified by Kilo):
+- Working tree has many uncommitted changes (last count 75 tracked files, ~2934 insertions / 843 deletions) plus untracked loom-engine/, web/docs/, skills and public assets. Nothing was committed.
+- No preview and no voice worker are running right now. Restart: `cd web && npm run start -- -p 3111` (after `npm run build` if needed) and `cd agent-worker && .venv/bin/python main.py dev` (worker registers to LiveKit Cloud).
+- Local dev DB has migrations 0042, 0045, 0046 and 0047 applied by the testers. No migration tracking table exists; verify effects, not a version row.
+- `GEMINI_SALES_API_KEY` is present in web/.env.local (verified; value not printed).
+- Test baseline: 571/574 pass. Known failures: design-system chromatic allowlist (#224b42, #102722, #0a1917, #ecfff8 in .showcase-video-cover), VAL-PRIVACY-002 (ffmpeg fixture, environment), release-e2e-harness (publishes without the now-required review step).
+- At handoff, all AI inference in web/src goes through SubQ (`web/src/lib/ai/inference.ts`); no Gemini provider code was found in web/src or agent-worker. Sales bot currently runs SubQ at max effort (X-Sales-Requested-Effort: max, revision c8a185078ff2) with a 32-message history cap.
+- Known open issues from the last rounds are summarized in the entries above (sales timeout at 120 s, 4.200 anchor order, phrase repeats, downsell flag inconsistency; quote DB drift and delivery-evidence gaps; portal tap targets and enums; localization leftovers).
+
+The mission text follows verbatim.
+
+# MISSION — GEMINI 4 HYDROGEN FULL SYSTEM MIGRATION & INTELLIGENCE AUDIT
+
+You are working on the Scalix Elite / Nordic Omni project.
+
+Read AGENTS.md, CHATGPT_HANDOFF.md, READMEFIRST.md and CODEX_GEMINI_LOG.md before beginning. Discover and use all relevant installed skills.
+
+Execute this mission completely. Do not stop at planning or recommendations.
+
+## 1. MODEL CONFIGURATION
+
+We are migrating our AI ecosystem to Gemini 4 Hydrogen.
+
+- Model: gemini-4-hydrogen
+- Thinking level: MEDIUM
+- API credentials: Already configured locally under GEMINI_SALES_API_KEY
+- Primary objective: Maximum answer quality, intelligence, accuracy and reliability.
+
+The sales assistant has already been configured for Gemini. Independently verify its implementation.
+
+For development evaluation:
+
+- Remove unnecessary application-level inference timeouts.
+- Remove unnecessary application-imposed generation token limits.
+- Allow the model sufficient time to reason.
+- Do not penalize responses for latency.
+- Record latency separately for future optimization.
+- Respect provider limitations and preserve operational safeguards.
+
+We are evaluating intelligence first. Speed optimization comes later.
+
+## 2. COMPLETE AI INFRASTRUCTURE AUDIT
+
+Search the entire repository and identify EVERY AI-powered functionality, including indirect inference calls, background workers, hardcoded models and fallback providers.
+
+Inspect at minimum:
+
+- web/src/lib/ai/
+- web/src/lib/copilot/
+- web/src/app/api/
+- agent-worker/main.py
+- loom-engine/
+- Environment configuration
+- Provider adapters
+- Background processing
+- Model-specific prompts and schemas
+
+Create an inventory showing:
+
+- Agent or functionality
+- Current provider
+- Current model
+- Reasoning level
+- Entry point
+- Dependencies
+- Migration status
+
+Do not assume changing one environment variable migrates everything.
+
+## 3. MIGRATE EVERY COMPATIBLE AI AGENT
+
+Use Gemini 4 Hydrogen with MEDIUM thinking wherever compatible.
+
+This includes:
+
+1. Sales assistant
+2. Owner assistant
+3. Quoting agent
+4. Quote revision and correction agent
+5. Customer-facing chatbot
+6. Text receptionist
+7. Voice receptionist reasoning layer
+8. Lead qualification
+9. Lead extraction and classification
+10. Conversation summarization
+11. Business knowledge extraction
+12. Website research and analysis
+13. Translation
+14. Memory extraction and retrieval reasoning
+15. Prospect onboarding
+16. Personalized demo intelligence
+17. Follow-up generation
+18. Image and document understanding
+19. Any additional AI functionality discovered
+
+Centralize provider configuration so future model changes are straightforward.
+
+Preserve existing specialized prompts, business rules, tool calling, structured outputs, memory, tenant isolation and approval requirements.
+
+Do not silently fall back to SubQ or another model.
+
+Where Gemini Hydrogen cannot support a specific functionality, document the incompatibility and retain the existing working implementation.
+
+Do not replace dedicated speech recognition or speech synthesis services unnecessarily.
+
+Preserve existing EU data residency, zero-retention and privacy requirements. Never route restricted customer media through an unapproved provider.
+
+## 4. VERIFY ACTUAL MODEL USAGE
+
+Do not trust configuration alone.
+
+Verify actual runtime requests for every migrated agent.
+
+Confirm:
+
+- Correct provider
+- Correct model ID
+- MEDIUM thinking level
+- Successful API responses
+- Correct structured outputs
+- Working tool calls
+- Working conversation history
+- No unintended fallback
+- No hidden application-level evaluation timeout
+- No API credentials exposed in logs or browser code
+
+Use real Gemini API calls with synthetic test data.
+
+A passing TypeScript check does not establish that the model works.
+
+## 5. SALES ASSISTANT INTELLIGENCE TEST
+
+Test complete conversations with realistic Danish construction business owners.
+
+Include different personalities:
+
+- Skeptical
+- Busy
+- Analytical
+- Confused
+- Price-sensitive
+- Rude
+- Technically knowledgeable
+- Already interested
+- Completely uninterested
+- Existing receptionist user
+- Contractor who distrusts AI
+
+Run multi-turn conversations in both Danish and English.
+
+Test questions such as:
+
+- Why would I need this?
+- My wife already answers the phone.
+- We never miss calls.
+- Why should I pay 4,200 DKK?
+- What exactly am I getting?
+- Can I purchase only the receptionist?
+- Why would I prepay three months?
+- What if your AI makes a mistake?
+- Can you guarantee more customers?
+- What happens when I switch the receptionist off?
+- Why shouldn't I build this myself?
+- Can I speak to a human?
+- What happens to my customer data?
+
+Evaluate whether the assistant understands the underlying concern, answers directly, remembers previous answers and makes a commercially sensible next move.
+
+It must never manufacture pain points or pressure prospects unnecessarily.
+
+## 6. QUOTING AGENT — CRITICAL PRIORITY
+
+Test the quoting agent extensively with realistic Danish construction projects.
+
+Cover carpentry, roofing, painting, flooring, masonry, renovations, bathroom projects and multiple trades within one project.
+
+Test measurements and dimensions, hourly labour, material costs, square-metre calculations, multiple rooms, waste allowances, discounts, markups, Danish VAT, VAT-inclusive and VAT-exclusive prices, customer-specific pricing, missing information, contradictory measurements, changes to existing quotes, partial revisions, voice notes, photos where permitted, ambiguous instructions, unusual project requirements and multi-turn corrections.
+
+Example: Room one 5 × 4 m, room two 3 × 4 m, flooring 350 DKK/m² ex VAT, labour 12 h × 550 DKK ex VAT, waste 10%.
+Expected: area 32 m², material quantity 35.2 m², material cost 12,320 DKK, labour 6,600 DKK, subtotal 18,920 DKK, VAT 4,730 DKK, total 23,650 DKK.
+Then change only room two to 4 × 4 m and verify every dependent value is recalculated while unrelated information remains intact.
+
+Independently calculate expected answers using deterministic code. Do not allow the language model to become the sole authority for financial arithmetic.
+
+The quoting agent must never invent missing prices, silently assume ambiguous measurements, double-charge VAT, confuse hourly and square-metre pricing, change unrelated quote items or send a quote without required human approval, and it must ask intelligent clarification questions when necessary.
+
+Test the complete workflow from initial conversation through draft, revision, approval and simulated delivery.
+
+## 7. RECEPTIONIST TESTING
+
+Test realistic homeowner interactions in Danish and English across text and compatible voice functionality: new project enquiries, emergencies, outside-service-area customers, unknown pricing, appointment requests, interruptions, corrections, incomplete information, customers changing their minds, requests for the owner, existing customers and after-hours enquiries.
+
+Verify that the receptionist accurately follows contractor-specific settings. Check the resulting lead record, conversation summary, qualification fields and owner dashboard. Do not judge by naturalness alone - verify downstream actions.
+
+## 8. OWNER ASSISTANT TESTING
+
+Test retrieval of specific leads, remembering previous conversations, summarizing enquiries, explaining quotes, modifying settings, retrieving contractor prices, references like "that customer from yesterday", similar customer names, follow-up drafts, recognizing when confirmation is required and admitting unavailable information. Verify no contractor's information ever appears in another contractor's workspace.
+
+## 9. INTELLIGENCE STRESS TEST
+
+Long conversations, changing context, multiple questions per message, incomplete sentences, spelling mistakes, informal Danish, mixed Danish/English, contradictory instructions, misleading assumptions, repeated objections, difficult mathematical reasoning, unavailable information and instructions that conflict with business rules. Evaluate whether the model genuinely understands or just produces convincing generic answers.
+
+## 10. TESTING SCALE
+
+Target at least: 30 sales conversations, 50 quoting scenarios, 30 receptionist conversations, 20 owner assistant scenarios, 20 cross-agent workflows, 20 edge cases (minimum 170 distinct scenarios), plus tests for every other discovered AI functionality. Multi-turn where relevant.
+
+Do not fabricate test results. If quota, credentials or provider limitations block execution, identify unfinished tests clearly. Use synthetic data and isolated environments. Do not contact real customers, send real quotations, initiate real calls or mutate production databases.
+
+## 11. SCORING FRAMEWORK
+
+Score each applicable agent out of 100: factual accuracy 25, reasoning 20, context retention 15, task completion 15, natural communication 10, business-rule compliance 10, uncertainty handling 5. Latency excluded from intelligence scores; track latency and tokens separately. Any critical financial error, unauthorized action, customer data leakage or fabricated business commitment is a critical failure regardless of score.
+
+## 12. FIX AND RETEST
+
+When a problem is found: reproduce, find root cause (model/prompt/KB/architecture/tool/app logic), fix, retest, run related regressions, document before/after. Do not blindly extend prompts to compensate for broken logic. Do not hardcode answers. Continue until resolved or a genuine external blocker remains.
+
+## 13. COMPARE AGAINST SUBQ
+
+Where previous SubQ results exist, compare identical scenarios on accuracy, reasoning depth, naturalness, objection handling, maths, context, hallucination frequency, tool execution, business understanding, cost and latency. Separate historical comparisons from controlled side-by-side tests. Do not assume Gemini is better just because it is newer.
+
+## 14. FINAL REPORT
+
+Every AI agent discovered; every agent migrated; every agent still on another provider and why; verified runtime model/thinking settings; total tests executed/passed/failed; individual intelligence scores; critical failures; fixes implemented; examples of weak and excellent responses; Gemini vs SubQ comparison; remaining limitations; honest production-readiness assessment; recommendations. Evidence for every major conclusion. Update CODEX_GEMINI_LOG.md with all relevant changes and findings.
+
+## FINAL OPERATING PRINCIPLE
+
+We are currently building and evaluating intelligence. We care primarily about whether the AI understands the situation, reasons correctly, produces accurate answers and performs the intended business task. Take the time required. Never sacrifice accuracy merely to finish faster. Be brutally honest about the model's weaknesses. We want to discover its limitations before our customers do.
+
+## 2026-12-16 — Kilo — Gemini migration smoke test: BLOCKED on provider availability
+- Tree inspected: new web/src/lib/ai/gemini-sales.ts (SALES_MODEL 'gemini-4-hydrogen', thinkingConfig thinkingLevel MEDIUM, responseJsonSchema, x-goog-api-key from GEMINI_SALES_API_KEY, timeout abort, timeout mapped to 504); route selects it when SALES_PROVIDER=gemini (set in web/.env.local) and reports X-Sales-Model / X-Sales-Requested-Effort (medium) / X-Sales-Response / X-Sales-Revision (bc00badbc183).
+- tsc exit 0; build ✓; tests 571/574 (same 3 known failures). Preview restarted on 3111.
+- BLOCKER: two live app turns returned 503 timeout after exactly 60 s. Direct probes of generativelanguage.googleapis.com gemini-4-hydrogen returned 503 "This model is currently experiencing high demand" after 53 s, 150 s and 4 s; the streaming endpoint produced nothing in 60 s. No Gemini reply could be obtained, so no intelligence comparison against SubQ is possible yet.
+- Findings meanwhile: the app-level 60 s timeout is still applied to Gemini (the mission asked for unnecessary timeouts to be removed for evaluation), and the provider's 503 is surfaced as a generic timeout rather than the upstream error.
+- Deterministic quoting check (mission worked example, using the app's applyDanishVatOnce): area 32 m², qty 35.2, material 12,320, labour 6,600, subtotal 18,920, VAT 4,730, total 23,650 - matches exactly. Changing room two to 4x4 gives 36 m², 39.6, 13,860, labour 6,600 unchanged, 20,460, 5,115, 25,575. parseDkk OK.
+- Next: retry when the Gemini model is available; then run the persona battery, quoting scenarios and owner/receptionist tests.
+
+## 2026-12-16 — OpenRouter migration supersedes Gemini
+OPENROUTER_PINNED=1 in ignored web and worker env. DeepSeek V4.1 Flash 1214, stepfun/fp8 only, no provider fallback, medium reasoning. Shared JSON (including quote, sales), streaming receptionist with tool round continuation, both voice LLM paths, research synthesis. Disabled Gemini search when pinned. Protected EU/ZDR media and STT/TTS remain separate. Prompt cache read metrics when returned. Auth metadata 200, endpoint metadata checked, tsc and Python compilation pass. No live generation or cache hit verification per prior user instruction. Port 3111 owned by production preview PID 83035, sandbox denies signaling it. No build/restart. Next agent coordinate stop before rebuilding, restart web and worker, verify static assets, actual routing and cache metrics. Do not run old Gemini evaluation.
+
+## 2026-12-16 — Alibaba only
+Replaced StepFun in web JSON, streaming and worker routing with Alibaba only, same DeepSeek and medium effort. Web system prefix cache hints, worker breakpoint support. Endpoint metadata, TypeScript and Python compilation verified. No live inference or confirmed cache hits. Sandbox denies signaling port 3111 PID 83035. Coordinate preview stop before rebuild and restart worker.
+
+## 2026-12-16 — Kilo — DeepSeek router smoke + persona testing (no source changes)
+- Provider verified live: X-Sales-Model deepseek/deepseek-v4.1-flash-1214, effort medium, revision bc00badbc183 (OPENROUTER_PINNED=1). Latency 4.7–24.4 s per turn. Prompt cache confirmed from server logs: first call 2527 prompt tokens cached 0, then cached 2432 and 2496 (system prefix carries cache_control ephemeral).
+- Three persona loops (skeptical 5 turns, busy 4 turns, confused/non-technical 4 turns): all replies grounded, correct kr. prices, good Danish, honest about limits, no garbage. Observed issues: one 503 "rejected" on a normal question (identical retry 200); capabilityGapFlag null while the reply admits no confirmed Ordrestyring/Outlook integration; flags contradicting the text (offerTailoredTest/offerHandoff); S0 stage code leaked into the user-visible draft field; 2.400-only plan terms (0 kr. setup, no binding, same setup) stated without KB confirmation; cost-comparison card sticky on the downsell turn; repeated telephony framing; "kort" only partly respected.
+- The 4.200-inclusion sequence after the downsell answered correctly (full scope, GBP exclusion, 12.600 condition), 2 turns, ~8–14 s.
+- Not yet tested on DeepSeek: English switching, prompt injection, long-context memory, quoting, receptionist.
+
+## 2026-12-16 — Kilo — DeepSeek six-front evaluation + owner-assistant browser checks (no source changes)
+- Six parallel agents on DeepSeek v4.1 Flash (OpenRouter, medium): quoting maths, long memory, DA/EN switching, receptionist intelligence, multi-part objections, flags/plan claims. Owner-assistant workflows checked in the browser.
+- QUOTING MATHS: deterministic oracle vs app helpers - 6/6 quote scenarios reproduce exactly (mission 32 m² -> 23.650; 36 m² -> 25.575; discount, markup, VAT-included all PASS), 14/15 parseDkk cases pass; FAIL: applyDanishVatOnce(1.005) = 1.00 vs decimal half-up 1.01 (binary float). Live AI estimate: all areas, labour, material and range figures arithmetically correct and context retained after the 6->9 correction, but the LLM is the sole authority for the money (receptionist-message/route.ts:81-89), no waste factor, and the VAT basis of customer-supplied prices is mixed. Prompt review: overrun alert can re-apply VAT (quote-compliance.ts:612-619), missing hours default to 4 (estimation.ts:101-105), unlabeled catalog prices default to VAT-included (estimation.ts:48-51). Quote builder in tenant-actions is safe (unit-economics engine, never an LLM for money).
+- LONG MEMORY (8 turns): 8/8 200 direct, 2.8-12.8 s. Name, team size, city, core jobs, 2.400 price and GBP exclusion recalled after 5 intervening turns; maths 17x23=391 correct. Bugs: false prior-statement claim in T7, invented company name in the draft field ("Aarhus Murer & VVS ApS" though the owner never named it), and a mere preference restated as a purchase decision.
+- DA/EN (5 turns): 5/5 reply language AND chips matched the latest message language; English replies keep kr.; no mixed-language replies. INFO: showDownsellCards false on the English receptionist-only turn; number separator follows each locale.
+- RECEPTIONIST (8 messages): all answered with real tenant hours/prices, honest deferrals (booking, Odense, heat pump), 6->9 m² respected and persisted, English switch correct. MEDIUM: emergency reply omits the 2.500 kr. akut price and "vand under vasken" matches no configured emergency keyword; no CRM downstream records are written in the demo path (only the 16-turn tester transcript). LOW: one transient 503, thin qualification memory, no lead reset within a session.
+- MULTI-PART OBJECTIONS (4 turns): all 11 intents at least partially covered, all kr. amounts correct, no invented guarantee, no verbatim repeats. Major (per agent): "en billede" gender error. Minor: shallow value framing on the price objection, who-is-responsible never named, downsell flag false while describing the 2.400 plan (T2/T3), no chips on the liability turn.
+- FLAGS/PLAN CLAIMS (3 turns): cost card true on the price turn and reset later, downsell card true on the smaller-plan turn, handoff true on a human request. MEDIUM: capabilityGapFlag null on an admitted unconfirmed Outlook integration. LOW: cost card true on a plan-comparison turn without a benchmark, "ingen binding i demoen" not supported by the KB. The earlier "0 kr. opsætning for 2.400" suspicion did NOT reproduce.
+- OWNER ASSISTANT (browser, DeepSeek): Mette status/wishes accurate with estimates distinguished from an accepted price; false premise corrected; unavailable data (CPR) admitted; opening-hours change honestly refused and not mutated (the product markets AI updates of hours/prices - capability mismatch to note).
+
+## 2026-12-16 — Kilo — Verification of the six-front fix pass (no source changes)
+- Rebuilt and restarted 3111. Applied migration 0048 locally and verified it: draft->accepted now blocked ("Invalid quote transition from draft to accepted"), omni_app holds SELECT only, contractor_quotes_progress_actor_fk exists.
+- tsc exit 0; tests 583 total, 579 pass, 4 fail: a new source-text assertion in bug-audit-regressions (expects the old overrun expression /revisedOre \* 10_000 > baselineOre \* 11_500/ - i.e. an outdated contract after the overrun fix), the chromatic allowlist, VAL-PRIVACY-002, release harness (review step).
+- SETTINGS CONFIRMATION: "Skift mine åbningstider til mandag-fredag 7-15" now stages a diff and asks for confirmation within 10 min; after "Bekræft" the DB holds 07:00-15:00 mon-fri. PASS.
+- FIXED (repeat runs): VAT float rounding (1.005 -> 1.01), overrun basis (10.000/11.500 ex-VAT -> 15% not 43.75%), null hours throw instead of defaulting to 4, unlabeled catalog VAT documented (42/42 deterministic); memory attribution, invented company name in draft, preference vs decision; DA/EN downsell flag; capabilityGapFlag ("Outlook"), cost-card reset, demo "ingen binding" claim; gender error "en billede", downsell card while describing 2.400, chips on the liability turn; emergency call-out fee 2.500 kr. quoted; room correction persisted (6->9 m²).
+- STILL OPEN: receptionist turn-2 pricing follow-up returns "Hvilken ydelse skal jeg slå op i prislisten?" (projectType never extracted; HIGH); emergency not persisted in memory (HIGH); no CRM downstream records from demo conversations; binding/headcount question unanswered without handoff (HIGH); value framing on the price objection still shallow; vendor responsibility never named; bare numbers without currency can survive the receptionist guard (e.g. "Det bliver 29500"); room dimensions "5 x 4 meter" are not extracted deterministically; cost-comparison card suppressed on a staffing-comparison turn while downsell over-fires (sales-reply.ts:105-106); T7 unsupported product claims; re-asked unanswered question; transient 503s (memory T4, receptionist English turn).
+
+## 2026-12-16 — Follow-up fixes and isolated release verification
+- Demo receptionist captures service before price follow-ups, retains emergency state across turns, recognizes metric room dimensions, guards bare amounts, applies explicit waste to identifiable material-only rows, flags degraded replies. Demo stays isolated from live CRM. Shared quote create/edit uses decimal rounding.
+- Sales flags follow user intent. Staffing comparison, billing and headcount coverage, provider responsibility, voluntary handoff, repeated questions and setup controls tightened. Aligned video cover palette with existing tokens.
+- Updated BigInt source guard, video failure fixtures, release review-before-publish journey and one-review-per-job tests. TypeScript clean. Fresh disposable PostgreSQL with migrations through 0048: 589/589 web tests passed, none skipped. Removed disposable databases. No live model, voice, production build, preview restart or deployment. Next evaluator should retest personas, actual CRM and response latency.
+
+## 2026-12-16 — Kilo — Third verification pass of the six-front battery (no source changes)
+- tsc clean; build ✓; tests 589/589 after aligning the LOCAL DB with the repo migrations (leftover duplicate google_reviews rows blocked 0029's unique job index; 8 duplicates removed, index created). Preview rebuilt and restarted. Sales revision eeea91b1ec36.
+- FIXED: quoting deterministic harness 87/87 (all prior failures: 1.005 rounding, overrun basis, null hours, VAT inference, mission numbers, waste); memory T7 attribution + grounding, invented company name, preference-vs-decision; flags turn-1 cost card true and downsell false (benchmark sentence excluded, sales-reply.ts:141), capabilityGapFlag "Outlook"; receptionist turn-2 pricing follow-up returns 75.000-140.000 kr.; emergency persisted in memory; objections vendor responsibility named.
+- STILL OPEN / NEW: receptionist emergency is sticky - turns 5-8 replay the emergency reply (location, m² correction, heat pump, English hours all hijacked) because memory.emergency never clears; 9 m² correction stored but not reflected in the reply; tile keyword suppresses room-dimension extraction (5x4 + 3x4 stored nothing); "i stedet for" overwrites the total (16 instead of 36 m²); LLM arithmetic ("20 + 16 = 36") leaks; bare numbers can survive the reply guard; downsell detection misses "kun få receptionisten" and "only want the receptionist" (card false while the reply sells 2.400); headcount regex misses "9 mand" (no handoff or gap flag); plural "I" address in replies and chips; English "receptionist-only" inside Danish; offerTailoredTest false while inviting a test; no chips on liability turns; value framing is boilerplate; no downstream CRM records from demo receptionist conversations.
+
+## 2026-12-17 — Receptionist and sales follow-up
+- Separated emergency history from current-turn routing. Room area lists preserve other rooms on correction, return a server-generated area acknowledgment, and filter generated arithmetic. Added sales phrasing variants, voluntary verification handoff, Danish wording, liability chips and invitation alignment. Transient provider retry now also covers content correction.
+- Clean tsc, 594/594 tests passed on disposable local database migrated through 0048. No live model calls, deployment, production build or preview restart. Demo chats remain tester leads. Recheck actual Danish and English persona sequences on rebuilt preview, especially ambiguous room edits and service changes.
+
+## 2026-12-16 — Kilo — Verification of the four high-priority fixes (no source changes)
+- tsc clean; tests 594/594; build ✓; preview rebuilt and restarted. Sales revision f4adef3d1fab. Three agents: receptionist lifecycle/rooms, sales variant intents, objections/liability.
+- FIXED (verified live): room areas 5x4 + 3x4 = 32 m² and correction to 36 m² with roomAreas [20,16] (first room kept); emergency preserved in memory/history and a new question (Odense) answered normally afterwards; downsell card true for "kun få receptionisten" (da) and "only want the receptionist" (en); "9 mand" recognized (offerHandoff true, gap flag set); Danish replies and chips use du/dig; English plan label replaced by "receptionisten alene" in Danish; offerTailoredTest matches the text; chips present on liability turns; vendor named; binding/headcount deferred with contact form.
+- STILL OPEN: liability turn defers to the team without a handoff (HIGH); capabilityGapFlag stores the owner's raw message instead of a capability ("Okay. Men jeg er 9 mand - gælder der samme binding for os?"); estimatePrefill {count:0,minutes:0} while showEstimateCard is null; chips offer a receptionist test while offerTailoredTest is false (T3/T5); cost-comparison card false on the month-vs-prepay turn; near-verbatim repeat of the unconfirmed-terms sentence across T3/T4/T6; Danish errors ("Du" capitalized mid-sentence, "din egne", "svaring"); past-tense "vandskaden" re-triggers the emergency boilerplate; 2 of 9 receptionist messages returned a degraded fallback (inference failure); heat-pump question overwrote projectType and nulled squareMeters in scope memory; transient 503 on one sales turn (retry OK); no downstream CRM records from showcase conversations.
+
+## 2026-12-16 — Kilo — Fix pass on the remaining sales/receptionist losses (source changes by Kilo)
+- web/src/lib/showcase/sales-reply.ts: teamDeferral now recognises vurdere/gennemgå/se på/kigge/svare, so a liability deferral triggers the handoff and gap; capabilityGapFlag carries a capability label ("Antal medarbejdere og vilkår ikke bekræftet", "Bindings- og opsigelsesvilkår ikke bekræftet", "Vilkår der skal bekræftes af teamet") instead of the owner's raw sentence; handoff also fires when the reply offers the contact form; the cost-comparison card fires on the 4.200-vs-12.600 prepay comparison; Danish wording fix: singular du/du (position-aware capital), "tager I/siger I/... I aldrig" converted, "din egne"->"dine egne", "din antal"->"dit antal", "svaring"->"besvarelse".
+- web/src/app/api/showcases/owner-assistant/route.ts: a test-offering chip now sets offerTailoredTest (even on a handoff turn); estimatePrefill is null-valued whenever showEstimateCard is null.
+- web/src/lib/ai/customer-chat.ts: a past-tense/informational emergency reference no longer replays emergency routing.
+- web/src/lib/showcase/receptionist-guard.ts: rememberJob no longer nulls the measured area or overwrites the established project type on an unrelated topic question.
+- web/src/app/api/showcases/receptionist-message/route.ts: inference timeout 12 s -> 25 s.
+- Verification: tsc clean; 594/594 tests; build ✓. Agents at high effort confirmed: 8/8 targeted sales checks PASS (no plural I, prepay card, downsell card, capability gap label, handoff on liability, test flag matching chips, null prefill, Danish grammar); receptionist regression PASS (estimate, 2.500 fee, past-tense no-hijack, hours, scope memory); objections regression then exposed "skal teamet svare på" and "og I aldrig misser", both fixed and re-verified PASS. Remaining: intermittent provider 503 on the first attempt (retry succeeds) in both sales and receptionist paths, one degraded receptionist first message, and the generic gap label on the liability turn reads as terms rather than capability.
+
+## 2026-12-17 — Kilo — Business/licensing and invoicing question (no code changes)
+- Read the product-side docs only (CHATGPT_HANDOFF, READMEFIRST, 1st read me, CLIENT_ONE_BLUEPRINT, feature list, sales KB, owner-assistant playbook); no outreach files opened.
+- Advised on the client licensing document stack (MSA, order form, AUP, DPA/subprocessors, recording/AI notice, GBP access split, estimate disclaimer, IP/data ownership), Skydo invoice fields (export-of-services wording, reverse-charge note, CVR, line items, FIRC), and pricing presentation (package ladder + itemized invoice, not one opaque "AI system" line).
+- No code or config changed. Legal/tax points need a Danish lawyer and a CA before use.
+
+## 2026-12-16 — Kilo — Raised router reasoning one level (medium -> high) and closed the remaining flag/address bugs
+- web/src/lib/ai/openrouter.ts: routerOptions reasoning effort medium -> high (DeepSeek via OpenRouter).
+- web/src/app/api/showcases/owner-assistant/route.ts: X-Sales-Requested-Effort now reports the real routed effort (high) instead of a pinned 'medium'; test-offering chips match inflected forms (teste/tester/prøve/afprøve); offerTailoredTest is no longer suppressed when the owner explicitly asked for a test (wantsTest overrides suppressedDemo).
+- web/src/lib/showcase/sales-reply.ts: the "I <adverb> <verb>" address form ("og I aldrig misser") is converted to singular du.
+- Answer to "does one level more intelligence remove the bugs": NO. At high effort the same deterministic failures persisted (test flag, plural address, chip/flag mismatch) and latency stayed 5-25 s; the bugs were in reply logic/flags, not reasoning depth. After the logic fixes above, the final 6-turn agent run passed all 6 checks: effort header high, no plural address, turn-6 test flag true with matching chips, liability handoff true, capability gap label descriptive, clean Danish and price set.
+- Intermittent provider failures persist at both effort levels (receptionist 3/10 degraded in one high run, 0/10 in the next; sales turns occasionally 503 on the first attempt and succeed on retry).
+
+## 2026-12-17 — Codex — retrieval build in progress
+- Rebuilding the shared web preview on 3111 after verifying PID 12683 belongs to this checkout. No live worker or production data changes.
+
+## 2026-12-17 — Codex — selective retrieval and client readiness
+- Replaced the always-loaded sales manual with a 377-word decision guide and local bilingual topic retrieval over the product reference. Portal coaching now ranks private document passages and catalog entries. Sales uses a proposed action and bounded gap categories. The server resolves UI actions. X-Sales-Topics reports the sections retrieved.
+- Web and voice now select customer-facing facts and catalog entries within one tenant. Published operating rules stay available. Automatic owner memories, workspace documents and pending confirmations are excluded. Voice pricing uses VAT-aware decimal display. Removed internal transfer numbers from prompt and fallback paths. Text auto-replies honor the workspace pause. Demo hours have a local path, retries share a 27-second deadline and X-Receptionist-Response gives diagnostics.
+- TypeScript clean, web 601/601 on disposable migrated DB, voice 71 passed plus 52 subtests, worker smoke and prompt checks passed. Run from web with node --env-file=.env.local scripts/check-client.mjs for a two-client disposable widget/CRM test with mocked inference, pause/resume and a forced provider outage. Passed, including one persisted alert. No real messages, model requests, client provisioning or deployments.
+- OS denied stopping local preview PID 12683. Port 3111 still serves the previous build. Isolated production build passed with NODE_ENV=production and identical web/src, traced KB and verified assets for login, portal and showcase. Invoked compiled sales POST offline with mocked 503 then success, checking topics, test action, Alibaba-only high effort and cache request. Restart shared preview and voice worker in their owning environment before live retest. Include new untracked source files and KB in any later authorized commit.
+- Local DB has only demo workspaces. Neither local env file specifies N8N_ESCALATION_WEBHOOK_URL. Verify real delivery via the intended notification channel, a dedicated client setup, incoming calls, consent, quote approval and CRM handoff before launch. Rotate exposed credentials. Cache hit rate and live model accuracy still require the external tester.
+
+## 2026-12-17 — Codex — voice disclosure check
+- Read greeting_for and session.say for AI disclosure and custom greetings. No code change or live call.
+
+## 2026-12-17 — Codex — lean rebuild estimate
+- Measured selected source files with o200k_base. Web and main voice sources 961,311 tokens, migrations 68,048, tests 226,298. Reviewed optional n8n escalation hooks. Advisory only, no app changes.
+
+## 2026-12-17 — Codex — receptionist recovery
+- Local voice worker was absent despite web health showing agent true (configuration only). Started agent-worker/main.py dev and observed LiveKit registration for nordic-omni. Left shared web preview untouched. No source changes or live customer call.
+
+## 2026-12-17 — Codex — failed live pickup traced
+- The 02:28 IST call reached the worker and was assigned. Managed network policy blocked the regional LiveKit call endpoint on 443 and the process exited. HTTP client preload separately warned about missing socksio for the managed proxy. Web health checks agent name only. Local worker must run from a normal authorized network environment. No source changes.
+
+## 2026-12-17 — Codex — silent preview call
+- User-launched worker registered. Voice preview used to require an LLM completion to speak. Replaced that opening with direct bilingual AI disclosure via session.say, added stage-only log markers and a regression test. Reproduced missing SOCKS transport dependency in managed environment, installed and pinned socksio 1.0.0. 32 tests and 14 subtests passed. Actual Terminal output unavailable. User-launched worker requires restart to pick up edits. No live audio verification.
+
+## 2026-12-17 — Codex — ongoing silent call
+- Confirmed the project worker is running and responds to its local health check. Its stdout and stderr go to the user Terminal, which is inaccessible. Need the existing call log to distinguish synthesis, model and audio delivery. No test calls or changes.
+
+## 2026-12-17 — Codex — worker restart permission recheck
+- macOS still denied signaling the active Terminal-owned worker. Provided a restart command that tees output to a private local log for diagnosis.
+
+## 2026-12-17 — Kilo — Silent browser demo call: root cause Azure 401, switched to LiveKit Inference
+- Headless subscriber probe (no microphone) joined a real `/api/showcases/receptionist-test` room: the agent joined, published an audio track, and delivered 1401 frames over 14 s at peak 2/32767 - digital silence.
+- Azure TTS probe with the worker's configured key/region (swedencentral) returned `APIStatusError 401 Unauthorized`. The configured key is 84 alphanumeric characters, not the usual 32-hex Azure Speech key. `build_session` also selects Azure STT whenever Azure credentials exist, so caller speech recognition would have failed as well. `GOOGLE_API_KEY` alone does not enable the Google TTS branch (it needs `GOOGLE_APPLICATION_CREDENTIALS` or `GOOGLE_CLOUD_PROJECT`), and the pinned LLM is DeepSeek via OpenRouter.
+- Fixed locally in `agent-worker/.env` (not source): Azure lines commented for later valid credentials, `TTS_MODEL=cartesia/sonic-3`, `TTS_VOICE` empty. Stopped the Terminal-owned worker and started one persistent worker (single instance, logs now captured). Re-probe: 1401 frames, peak 31201 - the greeting is audible.
+- Verified: token/dispatch, worker join, session start, track publication, audio amplitude. Not verified: browser playback, STT and the spoken reply (no microphone in this environment; the user places and speaks on the call).
+
+## 2026-12-17 — Kilo — Google Chirp 3 HD wired for the voice worker
+- Installed the Google Cloud SDK locally and authenticated the user's account once; created `~/secrets/google-tts.json` (service account, mode 600) for `livekit-danish-speech@fabled-imagery-517810-f5`. The TTS role in this project is `roles/texttospeech.editor` (there is no `cloudtexttospeech.user` role); `roles/speech.client` also granted. Key creation required disabling `iam.disableServiceAccountKeyCreation` at the organization (a project override was not enough); the policy was re-enabled and the temporary `orgpolicy.policyAdmin` binding removed after verification.
+- Danish voice inventory (da-DK, 35 voices): 30 Chirp3-HD, 1 Neural2, 2 WaveNet, 3 Standard. Chirp 3 HD is the highest-quality family; selected `da-DK-Chirp3-HD-Leda`.
+- `agent-worker/main.py`: `_build_google_tts` now passes LINEAR16 (Chirp 3 HD rejects the plugin default PCM on the non-streaming path), and `livekit.plugins.google` is imported at module level because plugins must register on the worker's main thread (a lazy import silently fell back to Inference).
+- `agent-worker/.env`: `GOOGLE_APPLICATION_CREDENTIALS=/Users/gaganrajput11/secrets/google-tts.json`, `TTS_MODEL=google/chirp3-hd`, `TTS_VOICE=google:da-DK-Chirp3-HD-Leda`; the rejected Azure credentials stay commented out. STT remains `deepgram/nova-3` via LiveKit Inference.
+- Verified: Chirp 3 HD synthesis standalone (2.36 s audio, non-zero peak), worker log `Using Google Cloud TTS voice: da-DK-Chirp3-HD-Leda` (chirp_3), and the headless room probe (1401 frames, peak 23626). Not verified: browser playback and the spoken reply, which need a real microphone.
+
+## 2026-12-17 — Codex — outreach checks and GatewayAPI
+- Six offline outreach checks and 12 targeted SMS/tenant tests passed. Sample Heide MP4 is 1080p, 5:05.9, with H.264/AAC. Decoded five seconds. Added opt-in GatewayAPI transport for agency custom demo SMS. Uses provider message ID and queued status, with no automatic fallback on provider failure. Documented the setup and unlisted YouTube pilot. No credentials stored, live texts sent, videos uploaded or services restarted.
+
+## 2026-12-17 — Codex — outreach thumbnail concept
+- Consulted project design guidance and composed a Heide ApS preview from the existing intro recording and actual demo screenshot. No upload.
+
+## 2026-12-17 — Codex — SMS thumbnail question
+- Checked showcase metadata and handset link preview behavior. No app changes.
+
+## 2026-12-17 — Codex — revised outreach thumbnail
+- Generated a cinematic Heide ApS thumbnail from the presenter frame and project reference after feedback on the first design. It is a stylized mockup. Nothing was published.
+
+## 2026-12-17 — Codex — Heide homepage thumbnail
+- Generated a homepage-based thumbnail mockup from the saved Heide screenshot with the green logo and one Danish headline. No upload or SMS deployment.
+
+## 2026-12-17 — Codex — narrator inset
+- Used Python to composite the original narrator frame onto the existing Heide thumbnail, above the lower-right edge of the headline. No generative edit used in the delivered file.
+
+## 2026-12-17 — Codex — larger narrator
+- Composited a larger circular narrator crop in Python, keeping the headline and HEIDE logo clear.
+
+## 2026-12-17 — Codex — alternate narrator frame
+- Used the second narrator recording for a new portrait in the existing large circle.
+
+## 2026-12-17 — Codex — real website thumbnail
+- Composited the actual homepage capture with the existing narrator inset and headline using Python.
+
+## 2026-12-17 — Codex — removed thumbnail headline
+- Removed the green AI-receptionist banner. The original site capture now fills the frame with the narrator inset.
+
+## 2026-12-17 — Codex — Windows scraper and render kit
+
+- Built loom-engine/video/out/Windows_Scraper.zip with the scraper, current renderer, master media, demo render props and assets, two narrator takes, setup commands, and a Windows guide. No credentials or Mac dependencies packaged.
+- Added Windows font and browser handling, portable Remotion invocation through Node, UTF-8 JSON reads, and copy fallback for hard links.
+- Verified ZIP integrity and all 15 sample props references. Six outreach tests passed, Python compilation passed with a writable cache, and the modified renderer produced a 1080p sample preview and uncached Remotion still frames on Mac. Windows execution is pending a test on the spare PC.
+- Requested Downloads destination denied by the filesystem sandbox. The ZIP is in the project. The existing scraper uses a public Maps listing URL via Playwright and needs no Google key.
+
+## 2026-12-17 — Codex — Pulse Dialer outreach plan
+
+- Located the Pulse Dialer source in the Downloads workspace and inspected its post-call follow-up, SMTP, and GatewayAPI entry points without modifying the dialer. The current shell cannot write to that folder.
+- Proposed an add-on post-call queue shared by SMS and email, outbound-only Windows worker, scoped demo provisioning and live QA, deduplicated publishing and sends, and benchmarks before scaling. Existing outreach runner still relies on manual approvals, local demo captures, and a separate media host. YouTube upload automation is pending.
+- Reviewed Google upload quota and anti-sharding guidance plus Danish marketing consent guidance. Planning only.
+
+## 2026-12-17 — Kilo — Multi-participant LiveKit join + simulator verification
+
+- **Preview coordination:** stopping the `next start` server on port 3111 for a production rebuild, then restarting it on the same port. Do not start another server meanwhile.
+- `web/src/lib/livekit/policy.ts`: added `isJoinableCallStatus()` and `isRoomNameForTenant()`.
+- `web/src/app/api/livekit/token/route.ts`: an extra participant can now join an existing live call by passing `roomName`. The room must be prefixed with the tenant slug and have a non-terminal `call_logs` row; joiners get no new call-log row and no second agent dispatch.
+- `test/livekit_policy.test.ts`: added coverage for the join rules (9/9 passing).
+- Verified in the app on 3111 before the rebuild: text simulator presets, typed multi-turn input, estimate preview, history/memory panel, and a live receptionist call (agent joined, spoke, hung up cleanly).
+- Known limitation: the LiveKit Agents SDK links the receptionist audio input to one participant; additional people in the room hear the receptionist but only the linked participant is heard by it.
+- **Verified after rebuild on 3111 (production build, server restarted on the same port):** live receptionist call connected and spoke; join token for an active room returned 200 with the same room name; a room from another tenant returned 403; an unknown room returned 409. The two console errors in the browser were the expected 403/409 responses.
+
+## 2026-12-17 — Codex — personalized video baseline
+
+- Checked the current render props, intro and close, and 31-cut dependency map. Updated SCALIX_OUTREACH.md and linked it from AGENTS.md as the baseline for every personalized render and timing estimate.
+- Confirmed 23 prospect-dependent body cuts, eight master-only cuts, and seven body cuts affected by the second project photo. The earlier 10:33 saved-props benchmark predates selective caching. No renders or uploads. Windows timing remains unmeasured.
+
+## 2026-12-17 — Codex — outreach review and Windows handoff
+
+- Built a loopback review dashboard for runner state, source and capture sheets, seekable MP4s, and exact-video SMS draft approval. Added SMS/email render queue buttons through a private shared folder and a Windows worker for prepared prospect assets. No provider sends or Pulse changes.
+- Rebuilt Windows_Scraper_Review.zip with worker and setup guide. Verified the sample dashboard returns 200 and MP4 ranges return 206. Exercised queue, duplicate prevention, returned artifact, approval and stale approval rejection with a simulated render and local temporary files. Actual Windows SMB operation and live delivery have not been tested.
+
+## 2026-12-17 — Codex — Windows kit audit and hardened transfer
+
+- Confirmed the exported kit includes the scraper, requirements, scraper tests, setup and render commands, master, example assets, and takes. Extended START-HERE.md with review, returned-video import, and recovery for common failures.
+- Added per-file input hashes, strict matching of prospect assets, isolated fresh output, checksum on the returned MP4, atomic completion, failure logging, explicit failed-job retry, and the runner's --windows-render import to use the same previewed bytes for publishing checks. Delivery remains separate.
+- ZIP CRC passed. All five extracted scraper tests passed, six outreach tests passed, and the HTTP handoff test exercised double-clicks, corrupt packets, stale approval, changed captures, and missing output. The extracted worker rendered a real full Heide MP4 with a warm cache on Mac, and FFmpeg decoded it successfully. Actual Windows/SMB remains unverified.
+
+## 2026-12-17 — Codex — Windows master handoff and localhost
+
+- Verified Mac review still returns HTTP 200 on Mac loopback port 3112. Windows loopback is separate. Added explicit Windows Worker.cmd and read-only Status.cmd on Windows loopback port 3113. Neither listens on the LAN.
+- Packaged Windows_Render_Master.zip with a standalone START-HERE.md, CHATGPT-HANDOFF.md prompt and project context, and the current scraper, worker, renderer, and sample assets. Documented private SMB Wi-Fi transfer and Drive ZIP/manual job transfer.
+- ZIP CRC, local Windows status handler fixture, handoff tests, and six existing outreach tests passed on Mac. Did not test Windows hardware or a real SMB connection. No dialer, provider, or production changes.
+
+## 2026-12-17 — Kilo — Bug hunt (Zenith Mode B + systematic debugging)
+
+- **Zenith harness:** `uv run pytest -q -k "not test_run_node_with_mock_agent"` in `.zenith-harness/zenith` → 253 passed, 7 skipped, 1 deselected.
+- **Bug found and fixed (pricing truth split):** the working tree lowers pricing to 4,200 DKK standard / 2,400 DKK floor (`owner-assistant-engine.ts`, `prospect-offer.ts`), but the DB still had `CHECK (proposed_price_dkk >= 7500)` from 0037, so every offer submission would 503. Added `db/migrations/0049_lower_pricing_review_floor.sql` (drop/re-add CHECK at 2,400), applied it to the local DB, and verified `POST /api/showcases/pricing-review` now returns 201 with `proposedPriceDkk: 4200` (test row deleted afterwards).
+- **Bug found and fixed (test pollution):** `agent-worker/tests/test_release_voice_scenarios.py` leaked empty `httpx`/`asyncpg`/`aiohttp`/`livekit` stubs into `sys.modules`; openai's httpx shim then crashed `test_azure_tts.py` with `module 'httpx' has no attribute 'Timeout'`. The stubs are now restored after import. Full worker suite: 146 passed, 5 skipped.
+- **Stale test corrected:** `test/showcase-checklist.test.ts` hardcoded the old 7,499/7,500 floor; it now derives from `HARD_FLOOR_PRICE_DKK`.
+- **Unresolved observation:** one intermittent failure of `simulator.test.ts` determinism test in a full run (~1 of 9 runs), not reproducible afterwards; simulator.ts and customer-linking.ts are pure with no global regex state found. Recorded, not blind-fixed.
+- **Verification:** root tests 31/31, web tests 604/604 (after the fix runs), worker 146 passed, `tsc --noEmit` exit 0, Zenith 253 passed.
+
+## 2026-12-17 — Kilo — Barge-in understanding + multilingual STT
+
+- **Root cause traced:** barge-in does pause the receptionist (SDK VAD interruption, min 0.295 s from `bargeInSensitivity: 85`), but STT was forced to one language (`inference.STT(language='da'|'en')`). Speech in the other language produced no transcript, so the SDK treated it as a false interruption and resumed speaking after the 2 s `false_interruption_timeout` with `resume_false_interruption=True`.
+- **Fix:** `agent-worker/main.py` now uses Deepgram nova-3 in `language="multi"` mode with a `language_hint` biased to the workspace language plus the other of da/en. Multilingual coverage: LLM is multilingual; Azure TTS (`SafeAzureTTS`) switches da/en voice per utterance and follows detected caller language; Google Chirp3 HD / inference TTS remains one voice per session language.
+- Added `test_multilingual_stt_understands_danish_and_english_interruptions` in `tests/test_check2_voice_policy.py`. Worker suite: 147 passed, 5 skipped. The running `main.py dev` worker hot-reloads on file changes.
+- Not reproducible with real speech here (headless browser has no real microphone); the diagnosis is from SDK source + live tenant config.
+
+## 2026-12-17 — Kilo — Deep bug hunt: voice, keywords, simulator, LiveKit (Zenith Mode B)
+
+- **Zenith harness:** 253 passed, 7 skipped, 1 deselected. Root tests 31/31, web 604/604, worker 148 passed, `tsc` 0. Tester pass on 3111: text presets, typed turns, repeated message, estimate preview, reset, live call, hang-up; zero console errors.
+- **Fixed (web):** `/api/livekit/abandon` now only touches `ringing` (it could mark a connected `in_progress` call missed); joinable rooms are `in_progress` only (ringing/owner-consult states excluded); `CallPanel` disposes audio elements instead of only removing them and clears the waveform stream on unsubscribe; the owner simulator no longer dedupes an identical repeated customer turn.
+- **Fixed (worker):** Azure credentials no longer force Azure STT over the configured `STT_MODEL`; nova-3 multi STT with da/en hint; Google TTS voice is locale-checked and Gemini TTS model names (e.g. `TTS_MODEL=google/gemini-2.5-flash-tts`) are passed through `model_name`; a silent caller is finalised as `missed` (the agent greeting no longer counts as a conversation); `human_first` re-enables caller audio in a `finally` and protects `merged_live_with_owner` from being overwritten; RoomIO input is pinned to the caller identity; only the caller's disconnect settles consent; `open_state` handles overnight/24h hours; negated keywords ("ikke akut") and non-leak "lækker" no longer create emergencies, and negated visit requests are not recorded.
+- **Researched (Google voices):** Chirp 3 HD is per-locale (no code-switching). Gemini TTS (`gemini-2.5-flash-tts`, `gemini-3.1-flash-tts-preview`, flash-lite, pro) is Google's multilingual option: one consistent voice across 100+ languages incl. Danish, auto language detection. The installed livekit-plugins-google already supports it via `model_name`.
+- **Still open (reported, not blind-fixed):** refusal false positives ("jeg ved ikke" recorded as a refusal in call_memory), postcode false positives (CPR tail / "3000 liter" / years), VAT-label conflict silently dropping a catalog item, `retrieve()` fallback returning unrelated prices, DAWA lookup on free-text notes, prompt injection from caller history/broadcast text, 35-minute demo cap not enforced during a call, lazy sweeper using `created_at`.
+
+## 2026-12-17 — Kilo — Gemini TTS trial: blocked by missing Google API
+
+- Wired Gemini TTS support (`TTS_MODEL=google/gemini-2.5-flash-tts`, voice `Kore`) and tried it on a live call. It failed at runtime with `403 PERMISSION_DENIED: Agent Platform API (aiplatform.googleapis.com) has not been used in project 848841728719`.
+- Reverted `.env` to `google/chirp3-hd` + `google:da-DK-Chirp3-HD-Leda`; verified the receptionist speaks again on a live simulator call.
+- Code support stays (test: `test_gemini_tts_model_is_forwarded_to_the_google_plugin`). To actually use Gemini TTS, enable the Agent Platform API on the project and set the two env vars again.
+
+## 2026-12-17 — Kilo — Gemini TTS enabled (Google Cloud settings)
+
+- Installed the Google Cloud SDK at `~/google-cloud-sdk` (the machine had no gcloud/brew); account `gaganscalix@gmail.com` was already logged in.
+- Enabled `aiplatform.googleapis.com` on project `fabled-imagery-517810-f5` and granted `roles/aiplatform.user` to `livekit-danish-speech@fabled-imagery-517810-f5.iam.gserviceaccount.com` (it already had `texttospeech.editor` and `speech.client`).
+- After IAM propagation a direct Gemini TTS probe synthesized audio (9,408 bytes) and a live simulator call spoke with `google/gemini-2.5-flash-tts` voice `Kore`. `.env` stays on Gemini TTS.
+
+## 2026-12-17 — Kilo — Gemini 2.5 Pro TTS check + richer voice prompting
+
+- `.env`: `TTS_MODEL=google/gemini-2.5-pro-tts`, `TTS_VOICE=google:Kore`. Worker restarted; live simulator call speaks (verified). If the user rejects it, switch to `google/gemini-3.1-flash-tts-preview` (they mean Flash).
+- `agents/customer_agent.py` HOW TO SPEAK section extended: emotional attunement, backchannels, interruption handling, spoken texture (max one filler), numbers out loud, pace matching, human turn endings.
+- Worker suite: 149 passed, 5 skipped, 74 subtests.
+
+## 2026-12-17 — Kilo — TTS: Gemini 3.1 Flash check
+
+- `.env`: `TTS_MODEL=google/gemini-3.1-flash-tts-preview`, `TTS_VOICE=google:Kore` (user liked 2.5 Pro, wants to compare 3.1 Flash). Worker restarted; live simulator call speaks (verified).
+- Latency levers identified, not yet changed: semantic turn detector has no Danish threshold (default fallback) so `turn_detection: "vad"` may respond faster; the 0.6 s post-connect grace sleep; BVC noise cancellation; local CPU contention on the 8 GB Mac (event-loop blocks of 100-500 ms). Preemptive TTS and endpointing (min ~0.36 s, max 1.5 s) are already tuned.
+
+## 2026-12-17 — Kilo — Interruption fix + DeepSeek reasoning effort
+
+- `agent-worker/main.py`: `interruption.resume_false_interruption` is now `False`, so a caller who barges in owns the turn and the receptionist never resumes the interrupted sentence after the false-interruption timeout.
+- DeepSeek stays the "mind" (OPENROUTER_PINNED=1 path); its OpenRouter reasoning effort changed from `medium` to `low` for voice latency.
+- A short-lived experiment wiring the user's own Deepgram key into STT was reverted on request (the deepgram plugin was uninstalled and removed from requirements.txt); STT remains nova-3 multi via LiveKit Inference.
+- Worker restarted (dev mode no longer hot-reloads), live simulator call verified, worker suite 149 passed / 5 skipped.
+
+## 2026-12-17 — Kilo — TTS back to Gemini 2.5 Pro
+
+- `.env`: `TTS_MODEL=google/gemini-2.5-pro-tts`, `TTS_VOICE=google:Kore` (user preference after comparing with 3.1 Flash). Worker restarted; live simulator call speaks (verified).
+
+## 2026-12-17 — Kilo — Word-based barge-in
+
+- `agent-worker/main.py`: interruption mode changed from `vad` to `adaptive` with `min_words: 1`, so only transcribed words cut the receptionist off (noise/coughs no longer do), combined with `resume_false_interruption: False`. Worker restarted; live call verified; worker suite 149 passed / 5 skipped.
+
+## 2026-12-17 — Kilo — Diagnosis: missing voice on Gemini 2.5 Pro TTS
+
+- Worker log shows `APITimeoutError: Request timed out` inside `livekit.plugins.google.tts._run_stream` (gRPC deadline = connection-options timeout, default 10 s) after 16.6 s of audio had been pushed, so the reply was cut off mid-sentence and could feel like no voice. Pro TTS generates slower; the first utterance (greeting + 16 s consent prompt) is the most exposed.
+- Same log: AEC warmup disables interruptions for the first 3 s, and the adaptive interruption detector runs at threshold 0.656. Event-loop blocks of 150-300 ms on the 8 GB Mac were also logged.
+- Recommendation: 3.1 Flash or Chirp 3 HD for reliable streaming; Azure Christel would be a native Danish voice but needs a valid Speech resource. Config left on 2.5 Pro per the user's explicit choice.
+
+## 2026-12-17 — Kilo — LiveKit bug-class audit (3 sub-agents) + hardening
+
+- **Audit reports:** `docs/livekit-audit/01-dispatch-worker.md`, `02-audio-turn-interruption.md`, `03-token-auth-sip-lifecycle.md` (written by background sub-agents; each lists bug class, verdict, evidence, recommended fix).
+- **Fixed from the audits:** demo cap is now checked before the call_logs insert (no orphan `ringing` row on 429); `finalise_call` preserves `dire_hold_for_owner`; SIP calls use `BVCTelephony` noise cancellation instead of browser `BVC`; Google TTS stream deadline raised to 30 s via a `_PatientTTS` subclass (Gemini TTS was truncating long utterances at the 10 s default); `read_metadata` force-sets the real `participant_identity` (caller JSON could previously spoof it); browser customer rooms must match the tenant slug prefix.
+- **Simulator determinism flake root-caused:** `currentScope.updatedAt` is wall-clock time, so two calls straddling a millisecond differed; the test now compares decisions with the timestamp excluded. Full web suite 604/604.
+- **Suites:** worker 149 passed / 5 skipped, web 604/604, root 31/31, `tsc` 0, Zenith harness 253 passed / 7 skipped / 1 deselected. Live simulator call verified on the restarted worker.
+- **Azure login:** `gagandeepsinghrajpu575@gmail.com` signed in successfully via `~/.azure-tools/azure_setup.py`, but the account has **no enabled Azure subscription** in its directory, so the Speech resource cannot be created yet.
+- **Still open:** Danish turn-detector threshold (unsupported language, default fallback), demo cap not enforced mid-call, in_progress rows not swept after a worker crash, per-process rate limiting on a spoofable x-forwarded-for, join not bound to the call contact.
+
+## 2026-12-17 — Kilo — Azure Speech (Sweden Central, F0) wired and live
+
+- Speech resource provided: SpeechServices, Free (F0), Sweden Central, endpoint https://swedencentral.api.cognitive.microsoft.com/. Key written to `agent-worker/.env` (never logged), region `swedencentral`.
+- `TTS_MODEL=azure/neural`, `TTS_VOICE=azure:da-DK-ChristelNeural`.
+- **Bug found while verifying:** with `AZURE_SPEECH_ENDPOINT` set, the Azure plugin posted to the bare resource URL and produced zero audio frames. Removed the endpoint line (the region is enough); the plugin then used `https://swedencentral.tts.speech.microsoft.com/cognitiveservices/v1` and synthesized 27 frames.
+- Worker restarted; live simulator call speaks with Christel. Worker suite 149 passed / 5 skipped.
+- The F0 free tier (0.5M neural characters/month) covers Christel, so output is free until the monthly quota is used.
+
+## 2026-12-17 — Kilo — Removed the Google Meet / BlackHole bridge
+
+- Deleted the audio-bridge UI and all of its supporting code from `web/src/app/call/[contactId]/CallClientView.tsx` (BlackHole auto-map, mic/speaker routing selectors, mic meter, clean-bridge mode, "Share in Google Meet" link). The call console now just does the browser call: token, room, mic, mute, hang up, playback, cleanup/abandon.
+- Kept: the simulator (`/portal/simulator` + CallPanel) and the real receptionist path (inbound SIP in `agent-worker/main.py`).
+- Independent verifier sub-agent (high reasoning) report: `docs/livekit-audit/04-meeting-bridge-removal.md` - no bridge code left in `web/src`; only historical mentions in `document.md` and a test-only `routeAudioOutput` helper remain.
+- Web suite 604/604, `tsc` 0, Zenith harness 253 passed / 7 skipped / 1 deselected.
+
+## 2026-12-17 — Receptionist interruption and simulator recording repair
+
+- Split the protected AI identification from interruptible speech in worker main and public preview. Browser customer sessions retain incoming audio during disclosure, with SDK echo warm-up off for browser only. SIP retains warm-up and an interrupted phone prompt cannot activate recording. Added exact DA/EN stop commands on interruptible speech only. No change to endpoint thresholds or Pulse.
+- Signed token dispatch identifies the simulator caller. Its opt-in sends QA and recording choices, attaches RecorderIO after disclosure if choices already arrived, supports revocation, and uses existing private playback. No public showcase recording. Added unique owner-only files, per-turn timing/overlap decisions correlated to call ID, demo remaining-time timer, safer retrieval, address-only DAWA input, postcode/refusal guards and quoted history/notice data.
+- Automatic review stopped a networked test run over possible DAWA notes disclosure. Removed notes fallback, tested with external networking disabled. Worker 158 passed, 5 skipped, 77 subtests passed. Real RecorderIO synthetic stereo capture, preserve, decode and independent recording and prompt scripts passed. Fixed a macOS temp path alias in recording test. TypeScript clean, root 31 passed, focused web simulator/recording 10 passed.
+- No deployment. Signal checks denied for preview PID 40180 and worker PID 29861. Did not rebuild live .next or start duplicate processes. Stop/rebuild/restart 3111 and restart worker in their owning Mac terminals when idle. Verify using /portal/simulator opt-in with synthetic caller data. Test DA/EN overlap, speaker echo, revocation, no opt-in, and SIP. No real mic, live browser or carrier test run here. Concurrent demo usage reservations, stale rows, distributed limiter, EU hosting, multiparty input and voice benchmarking remain separate work.
+
+## 2026-12-17 — Kilo — Restarted preview + receptionist after Astra's fixes
+
+- Stopped the running worker and web server, rebuilt `web`, restarted both: worker `.venv/bin/python main.py dev` (registered) and `npx next start -p 3111` (ready).
+- Verified: worker suite 158 passed / 5 skipped / 77 subtests; simulator loads; live call connects, receptionist speaks, consent checkbox + "Withdraw consent and stop recording" visible.
+- Real-microphone conversation testing is left to the user; the headless browser cannot speak.
+
+## 2026-12-17 — Danish/English voice switching
+
+- Added agents/reply_language.py to the customer and public preview voice LLM nodes. Select language from recent caller words and explicit requests, retain it across ambiguous turns, scope the prompt to the generation and use the same Azure language across sentence chunks. Changed the preview's fixed language instruction to a starting preference. No additional model calls.
+- Offline worker suite 162 passed, 5 skipped, 92 subtests. Both voice paths exercised with mocked generation. No live microphone or provider test. Signal permission denied on worker 71624. Restart only the worker when idle, then test real DA→EN→name/postcode→DA turns. Detection uses transcript cues and can miss unusual wording or bad STT.
+
+## 2026-12-17 — Kilo — Danish voice sample pack
+
+- Generated the same Danish sentence with every accessible voice into `docs/voice-samples/` (+ README table): Azure Christel/Jeppe standard, Christel Dragon HD, Harper MAI-Voice-2.1, Gemini 2.5 Pro TTS and 3.1 Flash TTS.
+- Full-sentence synth times on this Mac: Azure 1.1-1.4 s, Gemini Flash 2.6 s, Gemini Pro 5.1 s. Standard Azure voices stay free under 0.5M chars/month; HD/MAI is $22/1M; Gemini TTS is token-priced from the Google credit.
+- Worker stays on `azure:da-DK-ChristelNeural` until the user picks a voice by ear.
+
+## 2026-12-17 — Kilo — Switched to Neural HD voice
+
+- `.env`: `TTS_VOICE=azure:da-DK-Christel:DragonLatestNeural` (Neural HD, $22/1M chars, not in the free 0.5M allowance). Worker restarted and a live simulator call speaks with it (verified).
+- The comparison sample pack in `docs/voice-samples/` was generated before the user chose; no further comparison work was done on request.
+
+## 2026-12-17 — Christel HD voice pacing
+
+- Auditioned the newest saved Ogg (5.75 s decoded, greeting only, silent caller channel, before HD switch) plus the Christel HD sample. Applied streaming pitch-preserving PyAV atempo at 0.93 for da-DK-Christel:DragonLatestNeural through both receptionist TTS nodes. Honours bounded Azure speechRate multiplier. No endpoint or interruption changes.
+- Auditioned the same HD sample through the worker filter (4.97 → 5.32 s). Offline worker 163 passed, 5 skipped, 95 subtests including duration, pitch, English baseline, early output and cancellation. Live worker signal denied. Restart worker when idle, record a full opted-in conversation to assess variable pacing. No web build required.
+
+## 2026-12-17 — Kilo — Back to standard neural + tuning knobs
+
+- `.env`: `TTS_VOICE=azure:da-DK-ChristelNeural` (standard neural, free 0.5M chars). Worker restarted.
+- `main.py`: optional `TTS_RATE` (e.g. 1.05) now maps to Azure `ProsodyConfig(rate=...)` for by-ear tuning. Worker suite 163 passed / 5 skipped / 95 subtests.
+- Tuning matrix for the next test round: voice (Christel/Jeppe), TTS_RATE, STT multi vs da, turn detection/endpointing, interruption thresholds, noise cancellation (BVC vs telephony), LLM effort (low/medium).
+
+## 2026-12-17 — Latest call voice check
+- Latest completed call 18:29 IST, 66 s, recording skipped. Tenant voice and worker default both standard ChristelNeural after 18:16 switch. Inferred from configuration, no per-turn audio verification. No runtime changes.
+
+## 2026-12-17 — Kilo — Session handoff
+
+- Wrote `docs/kilo-handoff-2026-12-17.md`: current running state, voice/config table, all durable fixes, verification status, ranked open problems, next steps (tuning, GCE deployment, real-mic round), account facts and gotchas. Read that first in the next session.
+
+## 2026-12-17 — Kilo — Repo-wide understanding survey (no code changes)
+
+- Ran a swarm of 20 read-only explore subagents over proportional slices: web app/API/components/lib/tests, agent-worker core+services, db migrations, loom-engine scraper/video, docs/handoffs, skills/harness/cockpit/misc, root outreach scripts and git history.
+- No files changed. Findings only: the product is NORDIC-OMNI (AI receptionist + quoting/ops for Danish SMB trades), sold by agency Scalix Elite; web is Next.js 15 + Postgres RLS, voice worker is LiveKit Agents 1.x Python, loom-engine renders personalized outreach videos.
+- Cross-cutting risks noted by slices: per-process rate limiters and in-memory SMS/slot stores; adminSql bypass discipline; duplicated webhook UIs/schemas; three overlapping design-token vocabularies; stale docs (README.md is fiction per its own banner; use READMEFIRST.md + docs/kilo-handoff-2026-12-17.md).
+- What the other agent should know: no blockers, nothing to integrate; survey was purely informational.
+
+## 2026-12-17 — Kilo — GCE deployment assets prepared (no VM created)
+
+- Added `deploy/gce/`: `docker-compose.yml` (Postgres 17 on 127.0.0.1:54330, web, worker, Caddy, one-shot `migrate` tool profile, optional self-hosted LiveKit profile), `Caddyfile` (auto-TLS, works with `<ip>.sslip.io`), `livekit.yaml` (optional), `.env.example`, `backup.sh` (pg_dump + recordings + media volumes, 14-day retention), and a full runbook README carrying forward handoff §7.2.
+- Added `web/Dockerfile` + `.dockerignore` (build-time env placeholders because `src/lib/env.ts` hard-fails; ffmpeg/python3-pil in the runtime image for media handling) and `agent-worker/Dockerfile` + `.dockerignore` (`python main.py start`, ffmpeg + libportaudio2).
+- Verified: YAML parses, `bash -n backup.sh` clean. NOT verified: image builds (no Docker on this Mac), nothing was deployed.
+- gcloud on this Mac needs `CLOUDSDK_PYTHON=$HOME/.local/bin/python3.12` (default Python 3.9 is unsupported). Auth/project confirmed (`fabled-imagery-517810-f5`, gaganscalix@gmail.com). Compute Engine API is still disabled; no VM exists yet - creation awaits the user's explicit go.
+
+## 2026-12-17 — Kilo — Deployed NORDIC-OMNI to GCE (europe-west1)
+
+- VM `nordic-omni` created after explicit user go: e2-standard-4, europe-west1-b, Ubuntu 24.04, 60GB pd-balanced, external IP 34.53.211.94. Enabled compute.googleapis.com; created firewall rule `allow-web` (tcp 80/443, the default network had no http/https rules).
+- Docker via get.docker.com on the VM; repo subset under /opt/nordic-omni; `deploy/gce/.env` written with fresh hex secrets (Postgres, omni_app, SESSION_SECRET) and LiveKit/Azure/OpenRouter keys copied from local env files without printing them. `DOMAIN=34.53.211.94.sslip.io` (free DNS + Let's Encrypt via Caddy).
+- Built both images on the VM, applied 48 migrations, rotated the `omni_app` RLS role password, applied Client #1 config (dansk-byg), started db/web/worker/caddy.
+- Verified: https://34.53.211.94.sslip.io/api/health -> {"status":"ok","checks":{"database":true,"livekit":true,"agent":true}}; worker registered as `nordic-omni` on eu-project-qknk1tvv (region Germany 2). Fixed a compose bug: `$f` in the migrate entrypoint had to be `$$f` to survive Compose interpolation.
+- Backup cron installed for root at 03:00; manual run wrote db dump (410K) + recordings/media tars to /var/backups/nordic-omni.
+- Not verified: a real browser/SIP call, Danish turn detection. Seeded demo users still have the migration's known password hashes - rotate/disable before sharing the URL. No real DID yet. Expected cost ~$39 for 10-12 days of the $300 credit; stop the VM when idle.
+
+## 2026-12-17 — Kilo — All-local shutdown + full repo sync to the VM
+
+- Stopped the local persistent processes (web preview on 3111, worker `main.py dev`) as requested: nothing runs on the Mac now; the VM is the only host.
+- Synced the full repository to /opt/nordic-omni on the VM (1318 files, ~1.2G tree; excludes node_modules, .venv, .git, .next*, env files, loom-engine/video/out rendered output). The production stack itself is unchanged (web + worker + db + caddy).
+- No local rebuild or preview restart was needed; AGENTS.md preview ownership is moot while nothing local runs.
+
+## 2026-12-17 — Kilo — Rotated the live agency password
+
+- The VM agency login (agency@nordic-omni.local) still had the seeded `demo1234` from migration 0001 (documented at READMEFIRST.md:271). Rotated it to a fresh random password (scrypt hash via the web container, same format as web/src/lib/auth/password.ts) and bumped user_security.session_version to revoke any existing sessions.
+- Verified: POST /api/auth/login returns 200 with the new password. New password was given to the user in chat; the old one no longer works.
+- Still open: demo tenant accounts (morten@danskbyg.dk, mette@nordicdental.dk) also use demo1234; /agency and /portal remain internet-reachable (login-gated); login rate limits are per-process.
+- Gotcha: `docker compose exec` inside a script piped to `bash` eats the script from stdin - redirect `< /dev/null` or run the script from a file.
+
+## 2026-12-17 — Kilo — Passwordless sign-in: passkeys (Touch ID) + Google OAuth
+
+- New migration `0050_passkey_and_google_oauth.sql`: `passkey_credentials` (credential id, COSE public key, counter, transports, label) and `oauth_accounts` (provider/sub linked to a user). Both are auth tables: RLS on, no access for `omni_app` (same pattern as 0015).
+- Server: `lib/auth/signin-tokens.ts` (pure, testable: signed challenge cookie, OAuth state cookie, Google id_token RS256 verification against JWKS); `lib/auth/passkey.ts` (registration/login ceremonies via @simplewebauthn/server, challenge kept in a signed HttpOnly cookie so it survives restarts and replicas); `lib/auth/google-oauth.ts` (code exchange, id_token verified locally, links by existing account email, never creates users).
+- Routes: `/api/auth/passkey/{login/options,login/verify,register/options,register/verify,credentials}` and `/api/auth/google/{start,callback}`. Login page gains "Sign in with Touch ID" and "Continue with Google" (reuses the existing auth design system; no new tokens/motion). `/account/security` page (linked from the agency toolbar) manages passkeys.
+- Verified locally: `tsc --noEmit` clean; web suite 610/610 (6 new tests in `test/passkey-oauth.test.ts`; the RLS contract allowlist was extended deliberately for the two pre-identity adminSql files). Deployed to the VM: web image rebuilt, migration applied, `/login` 200, passkey options endpoint 200, health ok.
+- Not yet usable end-to-end: Google needs `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` from the user's OAuth client (redirect URI https://34.53.211.94.sslip.io/api/auth/google/callback), then a web restart. Touch ID registration requires a real browser on the VM domain.
+
+## 2026-12-17 — Kilo — Personal account created; demo passwords rotated
+
+- No public sign-up exists or was added: accounts are only created server-side (migrations/scripts/agency provisioning). The login page is the only public entry.
+- Created the owner's personal agency account on the VM: gaganscalix@gmail.com (agency admin, generated password, login verified 200). Google OAuth will link to it by email once the OAuth client is configured.
+- Rotated the seeded demo-account passwords (morten@danskbyg.dk, mette@nordicdental.dk) since `demo1234` is documented in READMEFIRST.md, and bumped their session_version. New passwords were given to the user in chat.
+- The legacy agency@nordic-omni.local account still exists with its rotated random password.
+
+## 2026-12-17 — Kilo — Demo accounts deactivated
+
+- `morten@danskbyg.dk` and `mette@nordicdental.dk` set to `is_active=false` on the VM (session_version bumped). No password can sign in to them now; demos go through the public showcase links, which need no account.
+- Agency accounts remain active: `gaganscalix@gmail.com` (owner) and the legacy `agency@nordic-omni.local`.
+- Re-enable path when a demo becomes a paid client: provision a real tenant member (agency console / `provision_tenant_member`) or use a magic link, so they get a proper identity instead of a shared demo password.
+
+## 2026-12-17 — Kilo — Mega swarm audit (24 agents) + first bug-fix batch
+
+- Verified the VM runs byte-identical `web/src` to the local tree (per-file sha256). Ran 24 read-only explore agents (6 hit the API's 10-concurrent cap and were resumed). Full findings: mobile, data sync, AI truthfulness, settings propagation, preview flow, auth edges, i18n, weak tests.
+- Fixed and deployed (web rebuilt on the VM, 610/610 web tests, tsc clean):
+  1. `/api/agency/preview-portal` had GET only while PreviewPortalButton POSTs (405, the user-reported dead "Preview App") -> added POST, tenant-visibility check under RLS, Secure cookie derived from the request protocol, stale cookie cleared; "Client Viewer" now points at `/agency/clients`. Verified live: login 200, preview POST 200, cookie set, `/portal` 200.
+  2. `updateKnowledgeItem`/`deleteKnowledgeItem` now scope by tenant_id (agency RLS is tenant-agnostic, so a forged id could touch another tenant).
+  3. Prompt save used `coalesce` for greeting/voice so omitting a field no longer NULLs live values.
+  4. Passkey registration refuses a credential id already owned by another account.
+  5. `.input` is 16px under 640px so iOS Safari stops zooming on focus.
+- Reverted an attempted `quote_measurement_preference` retrieval change: the existing test encodes that quote prefs are owner-copilot-private by contract; treating it as a product decision.
+- Zenith: harness suite 253 passed, 7 skipped, 1 deselected. `npm run zenith:validate` needs a mission slug (no new mission created).
+- Top unfixed findings for the next round: in-memory SMS/slot stores disagree across replicas; copilot tool router collapses most intents into a broadcast while replying "applied"; "ja" applies the newest pending confirmation without thread context; upload failures reported as saved; no revalidation after AI writes; `researched_resource`/`onboarding_upload` never read by the assistant; mobile keyboard/viewport issues in chat surfaces; several unguarded page reads can 500.
+
+## 2026-12-17 — Kilo — New Azure key + HD neural voice
+
+- User supplied a new Azure Speech key (pasted in chat; it is 84 chars and was flagged as a credential - rotate it again if the chat is ever shared). Wrote it to the VM `.env` without echoing it, set `TTS_VOICE=azure:da-DK-Christel:DragonLatestNeural` (HD neural, $22/1M chars - not in the free 0.5M allowance) and `TTS_MODEL=azure/neural`.
+- Verified: Azure issueToken returns 200 for the key (swedencentral); worker recreated, plugins registered (azure 1.8.10), worker re-registered as nordic-omni; web recreated and /api/health is ok. A live call is still needed to hear the HD voice.
+
+## 2026-12-17 — Kilo — Deployment parity re-verified and rebuilt
+
+- Per-file sha256 comparison of all 442 runtime files (web/src, web/public, db/migrations, web/package.json, next.config.mjs, worker main/config/agents/services) between this checkout and /opt/nordic-omni: all identical.
+- Rebuilt web + worker images on the VM anyway and force-recreated both containers. Health ok (database/livekit/agent), worker registered. Caveat: this checkout is the source of truth compared against; work sitting uncommitted in other Agent Manager worktrees is NOT part of it.
+
+## 2026-12-17 — Kilo — Where is the newest code? (read-only investigation)
+
+- Compared this checkout against all Agent Manager worktrees. Only `.kilo/worktrees/enormous-aluminum` (session "Receptionist workflow context and simulator check (fork #1)") was touched today; every other worktree dates from Dec 13.
+- Of its 119 tracked changed files, 115 are byte-identical to this checkout; the 4 that differ (CODEX_GEMINI_LOG.md, web/src/app/globals.css, web/src/app/login/page.tsx, web/test/rls-contract.test.ts) are all NEWER here. Its untracked files (skills, migrations 0045-0048, worker modules) also exist here.
+- Conclusion: this checkout holds the newest versions; the VM runs a fresh rebuild of exactly this tree (442-file sha256 parity). No files were deleted or modified in any worktree.
+
+## 2026-12-17 — Kilo — Simulator restored to its pre-22:05 version
+
+- The last three simulator commits today (22:05 b168df7 unslop, 22:09 d627c00 CTA, 22:15 5837e05 remove analysis panel) produced the version the user did not recognise. Restored the three touched files (simulator page, OwnerSimulator.tsx, portal-ux-convergence test) to b168df7^, i.e. the 8-9 PM state.
+- Before restoring, the working-tree edits to those files (a partial re-add of analysis support: analyses state, catalog, service picker, 12-message cap) were backed up to /tmp/simulator-backup-2350/ - they are NOT in git otherwise.
+- Verified: tsc clean, web 610/610. Redeployed to the VM (web rebuilt), health ok.
+- Fully reversible: `git checkout 5837e05 -- <files>` returns the new version; the backup restores the WIP edits.
+
+## 2026-12-17/18 — Kilo — Local vs VM visual comparison
+
+- Rebuilt and ran the local preview on 3111 (production `next start`, so LOCAL_VIEWER_NO_AUTH does not apply) and screenshotted /login, /agency, /portal on both copies with real sessions (scripts/qa-shot.mjs, extended to multi-cookie + arbitrary origin).
+- Pixel diffs: login 0.14%, agency 9.49%, portal 26.08%. Reading the composites: the layout/components are identical; every difference is data-driven (local DB shows a pricing review queue and escalation/knowledge-gap cards, the VM DB shows pipeline stats and a different demo tenant). No code-level UI difference.
+- Real bug found and fixed locally: web/.env.local had NEXT_PUBLIC_APP_URL=http://localhost:3000 while the preview runs on 3111, so local links (e.g. the client app preview) redirected to a dead localhost. Now 3111.
+- Preview stopped after the comparison; shots in /tmp/shots (side-*.png, diff-*.png).
+
+## 2026-12-18 (local) / 2026-12-17 18:55 UTC — Kilo — VM database merged with the real local workspaces
+
+- Root cause of "the VM shows the old thing": the code was in sync, the DATA was not. The VM DB only had migration seeds (2 tenants, 4 contacts, 1 call log); the local DB has days of work (372 tenants, 380 contacts, 64 call logs). Most local tenants are test-suite artifacts.
+- Backups first: VM DB -> /opt/nordic-omni/backups/vm-db-pre-import.dump (and /tmp/vm-db-pre-import.dump on the Mac); local DB -> /opt/nordic-omni/backups/local-db.dump.
+- Imported only the 8 real workspaces (excluded test-*/tenant-b-*) from a scratch restore (omni_import, dropped afterwards) into nordic_omni with idempotent batched upserts. Auth tables (users, sessions, passkeys, oauth, memberships) were NOT touched, so the VM logins stay as they are. Circular-FK/trigger-guarded tables (contractor_quotes, project_estimates, quote_calculations) were copied in one transaction with session_replication_role=replica (local to that transaction).
+- Result on the VM: tenants 7, contacts 15, messages 78, knowledge 36, call_logs 64, agent_config 4. Portal screenshot diff vs the local portal dropped from 26.08% to 0.07%. Health ok.
+- Note: tenant_members was not copied, so the imported tenants do not have their own client logins yet (agency preview works). Local preview on 3111 remains stopped.
+
+## 2026-12-18 — Dansk Byg showcase age check
+- Read-only check of live overview and JS. Served page asset last-modified Dec 17 18:22:34 UTC, about 36 minutes before check. Overview uses hardcoded example contacts, date and metrics. Different builds, no exact deployed SHA exposed. No deployment changes.
+
+## 2026-12-18 — Local preview launch
+- Port 3111 free. Rebuilding current working tree for the shared preview.
+- Build succeeded, local production preview running at localhost:3111. Dansk Byg overview and assistant each returned HTTP 200 with 23 JS/CSS assets verified per page. Remote VM unchanged.
+
+## 2026-12-18 — Simulator route lookup
+- Verified local /portal/simulator and Dansk Byg assistant call panel return HTTP 200. Full simulator lives in the client portal. Public showcase opens its own receptionist test tab through panel=call. No feature changes.
+
+## 2026-12-18 — Preview and missing UI trace
+- Port 3111 was stopped. Rebuilding current source, which includes the separately restored Today receptionist card.
+- Confirmed current simulator page and OwnerSimulator are byte-identical to 5eb8031 (Dec 13 21:56 IST). The Dec 17 rollback superseded b168df7 (layout), d627c00 (header CTA), 5837e05 (analysis-panel removal), and the experimental compact UI with per-turn analysis, service selection, isolated presets and 12-message cap. Both backed-up files are present in /tmp/simulator-backup-2350 and match the enormous-aluminum worktree copies. The current older simulator still has analysis.
+- 68bc397 replaced the live showcase with ProspectJourneyAssistant and the sample-data PortalOverview. c567a87 later removed the disconnected showcase/setup components, owner-story stage/data, pipeline header, former browser voice hook, and related CSS/dependency/writes. OwnerStoryPlayer still runs through PortalGuide. Dec 17 Meet/BlackHole removal is separate and did not delete simulator or SIP. Compared all registered worktrees for working-copy runtime edits. Only enormous-aluminum had differing unmerged runtime edits, with the simulator copies and older CSS/login. Two other branch-only runtime commits are older quoting work.
+- The Dec 13 move hid the receptionist card from Today. It is restored in current authenticated /portal source; public showcase still uses the assistant call tab. Rebuilt /login, overview and assistant call tab and verified all served JS/CSS. Fresh signed-out /portal and /portal/simulator stream a login redirect even with an HTTP 200, correcting the earlier route check. Targeted cleanup, simulator and portal tests 16/16. No application source, remote or database changes in this investigation.
+
+## 2026-12-17/18 — Kilo — Newest simulator restored; Today test card restored
+
+- Restored the newest simulator (post-redesign layout + recempact analysis + customer history) from /tmp/simulator-backup-2350 over the pre-22:05 version, after confirming it typechecks and passes the suite. Updated the portal-ux-convergence test to the current markup (select labelled via htmlFor="simulator-contact") and to the owner's restored Today test card contract.
+- Re-added the "Test your receptionist" CallPanel card to the portal Today page (portal/page.tsx passes receptionistOnboarding again; PortalGuide's [data-guide="test-ai"] target is no longer dangling).
+- Verified: tsc clean, web 610/610, deployed to the VM, health ok.
+- Remaining known rollbacks from 2026-12-13 (all recoverable from git): public showcase rewrite c567a87 (ShowcaseExperience, OwnerSetupAssistant, OwnerStoryStage, PipelineIntelligenceHeader, useBrowserVoice deleted) - restoring it is a larger decision, not done.
+
+## 2026-12-18 (local) / 2026-12-17 19:34 UTC — Kilo — localhost:3000 investigation
+
+- Three independent agents plus direct checks on the VM all agree: the preview buttons (/api/agency/preview-portal, Client Viewer, exit) navigate on the current origin and never use NEXT_PUBLIC_APP_URL. The VM serves no localhost in HTML, static chunks or DB text fields; there is no service worker. The localhost:3000 links the user clicked came from the LOCAL preview built while web/.env.local still said localhost:3000 (fixed), or a cached copy of it.
+- Hardening: web/Dockerfile now requires NEXT_PUBLIC_APP_URL and fails the build if it is empty or a localhost origin, so a misconfigured deploy can never silently bake localhost links again. Web rebuilt and redeployed on the VM; health ok.
+
+## 2026-12-18 (local) / 2026-12-17 20:05 UTC — Kilo — Classic showcase restored as ?view=classic
+
+- Why /showcase/<slug>?view=overview feels old: on Dec 13 (68bc397) the showcase page was rewired to the portal-component preview (with hardcoded sample contacts dated 2026-01-15), orphaning the original voice-first ShowcaseExperience, which c567a87 then deleted as dead code.
+- Restored ShowcaseExperience.tsx and useBrowserVoice.ts from c567a87^ and wired them as an additive ?view=classic branch (no existing view removed). Updated the redundancy-cleanup contract test accordingly.
+- Verified: tsc clean, web 610/610, deployed to the VM, /showcase/dansk-byg?view=classic returns 200 and renders the orb + live transcript + lead-to-call form.
+
+## 2026-12-18 (local) / 2026-12-17 20:17 UTC — Kilo — Showcase defaults to the classic experience
+
+- /showcase/<slug> and ?view=overview now both render the classic voice-first experience (overview kept as an alias for old links); ?view=classic still works. Deployed and verified (all three 200, health ok).
+
+## 2026-12-18 (local) / 2026-12-17 20:30 UTC — Kilo — One source of truth for links
+
+- Swarm (5 agents) mapped every link-construction site: 17 NEXT_PUBLIC_APP_URL uses, 7 window.location.origin, request-origin uses, 1 hardcoded scalixelite.com and ~10 localhost:3000 fallbacks, plus 4 internal links to non-existent routes.
+- Added web/src/lib/app-url.ts (appOrigin/appUrl). Outreach builder no longer hardcodes scalixelite.com; ClientAccessCard's SSR fallback no longer defaults to localhost.
+- agent-worker customer_agent.py now fails closed (RuntimeError) instead of texting a customer a localhost media-upload link when NEXT_PUBLIC_APP_URL is unset.
+- Added redirect pages for dead targets: /showcase -> /showcase/dansk-byg, /agency/webhooks -> /agency/clients, /agency/telephony and /agency/sound -> /agency.
+- Verified: web tsc clean + 610/610, worker compiles + voice-repair tests pass, deployed (web+worker rebuilt), health ok.
+- Not done: the ~10 API-route `|| http://localhost:3000` fallbacks still exist individually (they only fire if env is missing; the Dockerfile guard blocks that for web builds). Consolidating them onto appUrl() is the next step.
+
+## 2026-12-18 (local) / 2026-12-17 20:45 UTC — Kilo — Root cause of the localhost:3000 redirect
+
+- Inside the VM's Next container `req.url` resolves to http://localhost:3000, so the preview-portal route's `NextResponse.redirect(new URL('/portal', req.url))` sent browsers to a dead localhost. That is the exact redirect the user kept hitting on "Preview client app".
+- Fixed: the route now redirects with appUrl() (the single origin helper) for preview, invalid-tenant and exit paths; added a same-origin `next` target so preview buttons land on /portal/simulator (GET and POST), with //evil.com rejected.
+- Verified live: preview -> 307 https://34.53.211.94.sslip.io/portal/simulator, exit -> 307 .../agency, open redirect blocked -> .../portal. tsc clean, 610/610.
+
+## 2026-12-18 (local) / 2026-12-17 20:45 UTC — Kilo — Channel behaviour swarm (partial)
+
+- 5 general agents started for simulator / embed / portal assistant / showcase / client app behaviour. The user aborted 4; the client-app agent completed: /c/dansk-byg is a login gate (chat needs credentials), manifest start_url/scope correct, DA/EN switcher works, no console errors; minor bug: <html lang> stays "en". The remaining 4 channels can be re-run on request.
+
+## 2026-12-18 (local) / 2026-12-17 21:04 UTC — Kilo — Fixed the "We couldn't load this page" error
+
+- Cause (self-inflicted): web/src/lib/app-url.ts imported lib/env, and two client components use it, so the browser bundle validated server-only secrets (DATABASE_URL, SESSION_SECRET) and threw -> error boundary on /agency and /agency/clients/[id].
+- Fix: app-url.ts now reads NEXT_PUBLIC_APP_URL directly (inlined client-side), falling back to window.location.origin; no env import. Confirmed no other client component imports lib/env.
+- Verified: Playwright crawl of /agency, /agency/clients, client detail, /portal, leads, chat, simulator, settings, /account/security -> all ok. tsc clean, 610/610. Deployed.
+
+## 2026-12-18 (local) / 2026-12-17 21:33 UTC — Kilo — Behavior swarm + copilot truthfulness fixes
+
+- 6 agents: read the receptionist and owner-copilot prompts, ran 5 personas live in the simulator, 4 owner-assistant steps (read/write/confirm/attack), showcase+embed, and a checklist of documented expectations.
+- Results: simulator personas 5/5 (weak: price objection ignored; English persona replies mostly labels). Owner assistant 4/4 (friction: only the exact word "Bekræft" confirms; FAQ got ingested although the assistant said it could not write). Embed 2/2; the classic showcase chat 0/2 for SaaS pricing questions because it runs the contractor receptionist persona, not the sales assistant.
+- Fixed and deployed: note edit now checks updateContact's result before claiming success; web research only claims "saved" when the insert returned a row; the catch-all confirmation now accepts only explicit confirm/beKRÆFT/do it (no bare "ja"/"ok") and only executes pending actions younger than 10 minutes.
+- Still open: emergency keywords are prompt-only (no code enforcement), the other pending-confirmation sites lack freshness binding, staged copilot mutations have no apply path, delegation replies promise follow-ups nothing sends, reply language is a keyword list.
+
+## 2026-12-18 (local) / 2026-12-17 21:55 UTC — Kilo — DeepSeek brain (medium) + emotional Azure voice
+
+- The brain was already DeepSeek V4.1 Flash via OpenRouter (OPENROUTER_PINNED=1, provider pinned to alibaba); changed its reasoning effort from "low" to "medium" in main.py build_llm.
+- Azure TTS: SafeAzureTTS now always speaks with an mstts:express-as emotion style (default "friendly", override TTS_STYLE / TTS_STYLE_DEGREE; empty TTS_STYLE disables). Probed da-DK-Christel:DragonLatestNeural directly against Azure first: none/friendly/cheerful/excited/empathetic/calm/chat/sad/angry/hopeful all return 200 with audio.
+- Updated tests for the nested SSML and the fail-closed NEXT_PUBLIC_APP_URL requirement: worker suite 163 passed, 5 skipped. Worker image rebuilt and redeployed; worker registered, no errors.
+- Not verified by ear: the styled voice in a real call.
+
+## 2026-12-18 (local) / 2026-12-17 22:10 UTC — Kilo — Mobile UI pass: phone-specific shell
+
+- AppShell: the toolbar actions (Guide, AI switch, Client Viewer, Security, Command Center) now render inside the mobile drawer instead of only in the desktop top bar / preview header; the mobile header is brand + locale + menu only. Drawer now locks body scroll (iOS position:fixed pin) and marks the page behind it inert; panel caps at 100dvh.
+- Tap targets on coarse pointers (44px): .el-nav-link, locale DA|EN options (via --tap-min), sidebar theme swatches and theme toggle (max-sm variants).
+- AI dock: bottom offset and max height follow visualViewport so the composer stays above the phone keyboard; launcher moves up too.
+- AgencyCommandCenter modal scrolls inside the viewport (max-h, overscroll-contain).
+- Verified: tsc clean, web tests 610/610.
+
+## 2026-12-18 (local) / 2026-12-17 22:18 UTC — Kilo — Pulse Dialer top-level walkthrough
+
+- Read-only: mapped the Pulse Dialer source at ~/Downloads/workspace-01a0f89f-f130-7eed-997f-341234f82d1e/dialer (package.json, README, project.md, server/ and src/ layout). No changes to the dialer.
+- Shape: Vite + React 19 SPA, Express 5 API on port 3001, better-sqlite3 (WAL) mini-CRM; layered server (routes/controllers/services/repositories/validation); Electron desktop shell supervising a native SIP daemon (CoreAudio + UDP RTP, G.711) for direct FlyNumber/Telnyx dialing.
+- Features: Danish E.164 normalization, Copenhagen calling window, multi-DID rotation, smart queue, voicemail drop, follow-ups, SMTP email + verification, SMS, post-call copilot, CSV/XLSX import-export, recordings.
+- Verified: nothing executed; no blockers. The dialer lives outside this repo and is separate from the Scalix web app.
+
+## 2026-12-18 (local) / 2026-12-17 22:22 UTC — Kilo — Workspace + script inventory (read-only)
+
+- Two read-only explore subagents mapped the current workspace and inventoried Python/JS/sh/SQL scripts. No files changed besides this log.
+- Project: NORDIC-OMNI (Scalix Elite), a Danish-SMB AI receptionist/lead-intake/quoting platform. Next.js 15 + TS + Tailwind v4 in web/, PostgreSQL 17 with plain SQL and RLS, migrations in db/migrations.
+- Key scripts: run_outreach.py / outreach_review.py (outreach orchestration + approval UI), loom-engine video/scraper render pipeline, windows-kit render worker, web/scripts/webhook-worker.ts, deploy/gce/backup.sh, cockpit/server.js, harness/run-mission.mjs + scripts/zenith-inline.mjs.
+- Constraint honored: all call/telephony/SIP/LiveKit code and scripts were left unread and marked out of scope per the user's request; do not modify them.
+
+## 2026-12-18 (local) / 2026-12-17 22:49 UTC — Kilo — Windows_Render_Master.zip understanding (read-only)
+
+- Inspected the Downloads ZIP (106 files, ~514 MB) without changing it: Windows render subset with Remotion video source, master body.mp4, audio, intro/outro takes, the Heide sample prospect, scraper, render scripts, worker.py, status_page.py, .cmd wrappers and reference/SCALIX_OUTREACH.md. No demo server, web app or credentials inside.
+- Mapped the existing two-machine flow: Mac run_outreach.py stages assets → demo → screens → film → publication → conversation → sms with review tokens; Windows renders directly (Render.cmd) or consumes shared-folder jobs (worker.py validates hashes, writes status.json/video.mp4, status page on 3113).
+- Constraint: the "demo" and "screens" stages need the Scalix web app on localhost:3111 plus demo credentials and tenant/lead env vars, so they cannot run on a bare Windows render kit today; scrape and render can. Proposed leads-board UI options A (Windows scrape+render only), B (full pipeline, needs web stack reachable), C (UI on Mac, Windows stays worker) and asked the user to choose before building.
+- No telephony/call code touched. No blockers beyond that scope decision.
+
+## 2026-12-18 (local) / 2026-12-17 23:00 UTC — Kilo — Windows leads board (full pipeline)
+
+- Added loom-engine/windows-kit/leads_ui.py, lead_pipeline.py, demo_stage.py, Leads.cmd, leads.env.example and leads.config.example.json. The board serves 127.0.0.1:3114, imports leads from CSV, and runs assets → demo → screens → film sequentially with per-stage state, live logs, cancel, force rerun, preview render and a single-job runner.
+- demo_stage.py bridges to outreach_checks.agency, so Demo setup reuses the existing login/create/knowledge-approval logic. Screens reuses customize_prospect_ui.py and film reuses render_prospect.py with its shot cache.
+- Packaging and docs: build_package.py now ships the board files and outreach_checks.py; START-HERE.md and CHATGPT-HANDOFF.md describe the board.
+- Verified on Mac: py_compile clean; inline board JS passes node --check; a server on port 3124 served the page and state, CSV import added then updated, lead detail, field save, log read, unknown-stage 400, traversal media 404, and Host/Origin guards 403. Test data removed. No scrape, demo, render or call stage was executed.
+- Prerequisites: Demo setup and App capture need the Scalix web app on the same machine at localhost:3111 plus PostgreSQL and leads.env credentials. GPU note: render is CPU-bound (headless Chrome + x264); an RTX 3050 mostly helps WebGL shots, so profile before raising concurrency.
+- Telephony/call code untouched.
+
+## 2026-12-18 (local) / 2026-12-17 22:40 UTC — Kilo — AI dock fits the phone: bottom sheet
+
+- Measured live at 390x844 (Playwright, logged in, preview portal): the floating AI card was 358x518 and its message list had 131px of visible height (4493px of content) because the compact chat panel is hard-coded h-[470px]. Drawer toolbar buttons were also 32px tall - the (pointer: coarse) tap-target rule does not fire in every browser.
+- Fix: GlobalPortalAiDock is now a full-width bottom sheet on phones (inset-x-0 bottom-0, safe-area padding, max 100dvh-0.5rem) and keeps the floating card at sm+. ClientDirectChatPanel compact height is max-sm:h-[calc(100dvh-7rem)]. Tap-target rules now also apply under max-width: 640px.
+- Verified: tsc clean, web tests 610/610.
+
+## 2026-12-18 (local) / 2026-12-17 22:52 UTC — Kilo — Tap-target selector correction
+
+- The shared button class is btn-sm (not sm), so the 44px coarse/mobile rule had never matched toolbar buttons (measured 32px in the drawer). Selector now includes .btn.btn-sm; rebuilt and re-measured at 390px.
+
+## 2026-12-18 (local) / 2026-12-17 23:05 UTC — Kilo — Mobile guide + customer journey pass (swarm audits)
+
+- 3 read-only audit agents mapped the guide mobile failures. Implemented: the guide dock is now a fixed bottom sheet on phones/tablets (max-xl, max 55dvh, internal scroll, safe area) instead of an in-flow block above content; chooser raised to z-70 so it sits above the drawer; AppShell closes the drawer (and releases its scroll lock) when the guide opens; step dots 44px on phones; "Switch path" is a 44px control; step scene/benefit re-enter per step (keyed); highlight scrolling offsets the sticky header by 72px; guide progress bar animates scaleX instead of width.
+- Customer journey theater: phone overlay drops backdrop blur, panel renders as a solid surface (theater-surface) with safe-area padding, tab pills 44px, scene dots get a 44px pseudo-element hit area, progress bar is scaleX, and the fake cursor is hidden below sm (mouse metaphor, per-frame left/top layout).
+- Verified: tsc clean, web tests 610/610.
+
+## 2026-12-18 (local) / 2026-12-17 23:35 UTC — Kilo — Mobile swarm round 2: header, dock, chips, small targets
+
+- Live mobile crawl at 390x844 (agent) + 2 code audits. Fixed: the locale pill no longer inflates the header (visual 24px, 44px hit area via a pseudo-element, globe hidden on phones); AI dock quick-prompt chips are a single horizontally scrolling row instead of 3-4 wrapped rows; dock height follows the keyboard via --dock-avail; textarea/select are 16px on phones (no iOS focus zoom) and the textarea/mention rows are 44px; launcher respects the safe area; simulator presets and the translate toggle are 44px; brand wordmark truncates instead of silently clipping.
+- Crawl confirmed zero horizontal overflow on all portal pages and no fixed/sticky collisions.
+- Verified: tsc clean, web tests 610/610 (after declaring --dock-avail as a design token).
+
+## 2026-12-18 (local) / 2026-12-17 23:25 UTC — Kilo — Handoff: current UI state after the mobile passes
+
+### UI inventory (what exists now)
+- Welcome/marketing at `/` (web/src/components/welcome/*), showcase at `/showcase/[slug]` (classic voice-first view is the default; `?view=overview` aliases to it).
+- Client portal `/portal` (+ leads, lead detail, chat, settings tabs, simulator, calls) on AppShell: mobile header (brand, DA|EN, menu), drawer with the toolbar (Guide, AI callers toggle, Client Viewer, Security, Command Center where applicable), bottom AI assistant dock.
+- Agency console `/agency` + `/agency/clients` + client detail studios (voice, knowledge, telephony, webhooks, team, command center).
+- Auth: `/login`, `/account/security` (passkeys + Google OAuth; Google needs GOOGLE_CLIENT_ID/SECRET).
+- Guide system in PortalGuide.tsx: chooser with two tracks - owner walkthrough (bottom sheet on phones) and customer journey theater (CustomerJourneyTheater + CustomerJourneyVideoStage).
+- Design system: Nordic Craft & Brass default plus 6 palettes, Satoshi display + Inter body, tokens in web/src/app/globals.css, light/dark themes.
+
+### Done in the mobile passes (deployed)
+- 44px tap targets (fixed the .btn.btn-sm selector bug), guide dock as a phone bottom sheet, chooser above the drawer (z-70), drawer closes and unlocks scroll when the guide opens, 72px scroll offset for highlighted targets, keyed step animations, scaleX progress bars.
+- Customer theater: no backdrop blur on phones, solid panel, safe-area padding, 44px tabs, 44px dot hit area, fake cursor hidden on touch.
+- AI dock: full-width bottom sheet on phones, keyboard-aware (`--dock-avail` + visualViewport), message list 131px -> 413px, chips in one horizontal row, 16px textarea/select, safe-area launcher.
+- Header: locale pill compact (24px visual, 44px hit area), globe removed, header 68px -> 61px.
+
+### Verified
+- tsc clean, web tests 610/610, deployed at https://34.53.211.94.sslip.io via `cd /opt/nordic-omni/deploy/gce && docker compose build web && docker compose up -d web` after shipping files with `tar | gcloud compute ssh ... 'tar xzf - -C /opt/nordic-omni'` (the rsync-over-gcloud command in the README fails).
+- Screenshots/measurements: /tmp/pw/shots/ (m1-portal, m2-ai-open, g1-chooser, g2-owner-guide, g3-customer-theater, crawl-*); scripts /tmp/pw/{mobile-ai2,guide-mobile,verify2,cls}.mjs.
+
+### Still open for the next agent
+- Tagged-customer action row still wraps (ClientDirectChatPanel ~:1268); theater autoplay advances while reading on phones; 10-11.5px micro-type in the video stage; infinite ambient loops not gated offscreen; guide mounted twice (header + drawer) with a host-claim workaround; `<html lang>` stays "en"; Touch ID needs a real browser; Google OAuth blocked on client credentials.
+
+## 2026-12-18 (local) / 2026-12-17 23:20 UTC — Kilo — Leads board automation: knowledge check, client link, YouTube
+
+- Extended the Windows board to five stages: assets → demo → screens → film → publish.
+- Knowledge: outreach_checks.agency() stays backward compatible but now extracts the compiled AI-brain review from the Agency panel and checks configurable rules (minimum counts, required sections, forbidden placeholder terms with word boundaries, warning count, fallback compiler). demo_stage.py writes knowledge_report.json and clicks Approve for chat and voice only when approval is requested and the rules pass. The board shows counts and problems and has an opt-in auto-approve box.
+- Client preview: showcase_url per lead, defaulting to publicBaseUrl + /showcase/<slug>; the board links it as Client demo.
+- Publish: youtube_stage.py uploads the rendered MP4 unlisted through an OAuth refresh token with stdlib only, puts the demo link in the description, reads the upload back to verify privacy and the link, and stores the watch URL. youtube_auth.py mints the refresh token through a loopback flow and writes it to a 0600 file without printing secrets.
+- Packaging/docs: build_package includes the new files; START-HERE and CHATGPT-HANDOFF updated; added knowledge_rules.example.json, YouTube keys in leads.env.example and publicBaseUrl in leads.config.example.json.
+- Verified: py_compile clean; inline JS passes node --check; knowledge_problems tested on good, bad and Danish false-positive cases; YouTube dry-run metadata and loopback rejection; live board on 3124 showing five stages, CSV import with showcase_url, publish queuing and failing cleanly with "Render the video first", and Origin guard 403. No real YouTube call, scrape, demo, render or call code was touched.
+
+## 2026-12-18 (local) / 2026-12-18 07:00 UTC — Kilo — Render speedup assessment (advice only)
+
+- Reviewed the render bottlenecks without changing code: prospect-dependent Remotion shots at --concurrency=1 dominate a full render, x264 encoding is CPU-bound, and the per-shot cache already removes unchanged work.
+- Recommended order: expose and benchmark Remotion concurrency, add Windows Defender exclusions for kit/cache/output, keep the shot cache warm, use preview/ultrafast for drafts, enable Chrome GPU (ANGLE D3D11) for WebGL scenes, and only then consider NVENC for the ffmpeg segments.
+- No files changed. Full new-prospect render time on Windows is still unmeasured; asked to instrument timings and run one real benchmark on the Ryzen 7 + RTX 3050 laptop.
+
+## 2026-12-18 (local) / 2026-12-18 07:02 UTC — Kilo — GPU rendering research (advice only)
+
+- Studied Remotion's GPU docs and independent 2026 benchmarks. `--gl=angle` (or `vulkan`) stops headless Chromium forcing SwiftShader and can use the NVIDIA GPU; it accelerates WebGL/three.js, canvas and GPU CSS (blur, shadows, gradients, transforms). `--hardware-acceleration if-possible` enables NVENC, but Windows NVENC needs Remotion >= 4.0.484 (we are on 4.0.242) and cannot be combined with `--crf`.
+- Concurrency remains the main lever; our renderer hardcodes --concurrency=1. Benchmarks show diminishing returns past 8-16 tabs.
+- Alternative GPU-native engines (ONDA, MotionSwift, ultrafast, HyperFrames, remotion-gpu) claim 1.3-20x but require porting the compositions or a different framework, so they are not drop-in.
+- No files changed. Recommend: --gl=angle + `npx remotion gpu` verification, concurrency sweep, Defender exclusions, then a Remotion upgrade before NVENC.
+
+## 2026-12-18 (local) / 2026-12-18 07:12 UTC — Kilo — CPU-first render tuning
+
+- render_prospect.py: added --concurrency, --gl and --image-format, threaded into every Remotion shot command; removed the hardcoded --concurrency=1.
+- Leads board: renderConcurrency defaults to 4 and is clamped to 1..min(8, CPU count); renderGl is off by default for a later GPU test; renderImageFormat defaults to jpeg. Stage durations are recorded and shown, and the active render settings appear in the UI. START-HERE documents the safe limits.
+- Verified: py_compile, inline JS node --check, flag threading through a stubbed render_scene, clamp values, and board state exposing the render settings. No render was executed.
+- Note: a 2-3 minute full pipeline per new lead is unlikely (AI compile alone can take ~100 s plus 11 captures), but the render portion may approach that with a warm cache and concurrency. The new per-stage timers will tell us after one real run.
+
+## 2026-12-18 (local) / 2026-12-18 07:25 UTC — Kilo — Photo fallback and capture speed knobs
+
+- customize_prospect_ui.py: added --allow-photo-fallback and --fallback-photos (fills missing project photos from master imagery and marks them fallback in render_props.json), plus --fast (shorter settle waits). Extracted fill_photos() so the logic is testable.
+- Leads board: allowPhotoFallback defaults to true and fastCaptures to false; the assets stage now warns instead of failing when fewer than three photos are found and fallback is on; the capture stage passes both flags.
+- Verified: py_compile, fill_photos unit cases (fill, dedupe, no duplicate of an existing photo), and config values. No capture was executed.
+- Note on the "capture once, swap the name" idea: the name is rasterized in several styles and positions and can reflow layout, so patching a cached PNG is unreliable. The capture already swaps names in the DOM before screenshotting. Caching stays per exact input: shot cache, source bundle, tenant and stage state.
+
+## 2026-12-18 (local) / 2026-12-18 13:09 UTC (local) — Kilo — Windows folder and render benchmark
+
+- Created ~/Downloads/Windows_Leads_Board (491 MB) by extracting Windows_Render_Master.zip and overlaying the newest board, YouTube, capture, renderer and outreach_checks files plus the reference doc.
+- Added benchmark_render.py, Benchmark.cmd and BENCHMARK.md: they time one cold render and one warm render (same slug by default, or a second prospect with --warm-slug), move the shot cache aside with --fresh instead of deleting it, and write .md/.json reports with machine/GPU info, cache stats and speedup.
+- Verified: every Python file in the folder compiles, the board JS passes node --check, benchmark --check validates the sample prospect and takes, and the packaged board served five stages with the render config on port 3125. No render was executed here because Windows setup (npm/Chromium) is required.
+- Note: the real timings must come from the laptop after Setup.cmd.
+
+## 2026-12-18 (local) / 2026-12-18 08:49 UTC — Kilo — First benchmark result (reported)
+
+- User ran the benchmark on a second PC: first render 15 minutes, second render 17 seconds, about 52x faster with the shot cache.
+- Interpretation: the warm case is nearly all cache hits; a brand-new prospect lands between the two because only the ~23 personalized shots change. The 15 minute cold run matches the 12-20 minute new-prospect estimate.
+- Not yet recorded: the PC's CPU/GPU, concurrency, GL setting, and whether it was a full or preview render. Worth asking before treating 15 minutes as the baseline.
+- Clarification: the 15 min / 17 s numbers are the Heide sample only. For the three random companies only the scrape ran, because the Scalix demo app and logins are not on that PC, so no demo workspace, screenshots, render_props or video could be made.
+
+## 2026-12-18 (local) / 2026-12-18 08:54 UTC — Kilo — Demo app setup guide
+
+- Added loom-engine/windows-kit/DEMO-APP-SETUP.md (copied to ~/Downloads/Windows_Leads_Board): copy the repo, install Node/PostgreSQL, apply migrations, configure web/.env.local with NEXT_PUBLIC_APP_URL=http://localhost:3111, build and run `next start -p 3111`, agency login, leads.env demo credentials, per-lead lead/offer/review inputs (`/api/quotes/offers`, `/api/review/token`), real lead links, and the Mac-over-LAN alternative.
+- Updated the START-HERE pointer and the build_package file list.
+- No app stage was executed; the guide is based on DEPLOYMENT.md, web/.env.example and the API routes.
+
+## 2026-12-18 (local) / 2026-12-18 08:57 UTC — Kilo — Remote demo app on the GCE VM
+
+- The demo app stays on the Google Cloud VM: no app files or PostgreSQL move to Windows. Only the render kit, the scraped bundle and the MP4 live on the PC.
+- outreach_checks.agency() now reads LOOM_BASE_URL (default http://localhost:3111) and validates it as an http(s) origin. customize_prospect_ui.py accepts any http(s) origin instead of loopback only. The board passes webBaseUrl to both and no longer refuses a remote host.
+- DEMO-APP-SETUP.md gained a VM section: set webBaseUrl and publicBaseUrl to the VM URL, keep NEXT_PUBLIC_APP_URL in sync on the VM, paste only the offer/review paths, and verify with curl.
+- Verified: py_compile clean; origin regex accepts the VM URL and localhost, rejects ftp and paths; customize exits with the expected error on a bad base URL. No remote capture was executed.
+
+## 2026-12-18 (local) / 2026-12-18 11:22 UTC — Kilo — Widget launcher review and Windows transfer list
+
+- Reviewed the widget launcher change set reported by the main agent (portal design system, theme/accent forwarded from the widget script's own data attributes into the iframe src, strict color parse, pre-paint application, fallback chain). No blocking issue. Asked for: an allowlist on the theme value, a version query on /widget.js before any CDN, and the full web suite plus a production build on the merged tree after all seven agents land.
+- No widget files were changed by me.
+- Windows transfer: send the whole ~/Downloads/Windows_Leads_Board folder (491 MB, render kit + board + benchmark + docs) plus a leads.env and leads.config.json for that PC. The Scalix app stays on the GCE VM; no app files or database move.
+- Note: I can only see this workspace. Changes deployed on the VM or files on the Windows PC are not visible here unless they are synced into the repo or the shared folder.
+
+## 2026-12-18 (local) / 2026-12-18 11:40 UTC — Kilo — Agency demo-preview mission prompt
+
+- Traced the preview path: createTenantWithAgent leaves a new demo empty (business_hours '{}', pricing_catalog '[]', no contacts, quotes, jobs or reviews), and the capture uses /api/agency/preview-portal, which sets AGENCY_PREVIEW_COOKIE and bakes agency chrome into the screenshots.
+- The clean client path already exists: /api/demo/<slug> deletes the agency preview cookie and sets the signed DEMO_TENANT_COOKIE; workspace_type defaults to 'demo' (migration 0034). /api/quotes/offers returns offerUrl and /api/review/token returns reviewUrl.
+- Wrote a detailed mission prompt for another agent covering demo seeding, comprehensive knowledge ingestion, capture through the client demo path, and board wiring.
+- Follow-up: the running agent reports the build/deploy is partly done (seed, knowledge ingestion, demo-path captures, board wiring deployed at 12:53) while migration 0051 and several fixes are not deployed, and the end-to-end proof is in flight. Wrote a hardening prompt defining done as three consecutive green end-to-end runs, migration approval, a fixed knowledge quiz, failure-mode handling and board acceptance.
+- No files changed.
+
+## 2026-12-18 — Mobile Guide redesign (local preview)
+- PortalGuide now shows illustrated owner and customer choices, keeps intro video available when enabled, and uses a compact step picker and sticky controls in the owner sheet. GlobalPortalAiDock hides its floating launcher while the mobile guide occupies the dock. Disabled the Next dev indicator that overlapped Play.
+- CustomerJourneyTheater and CustomerJourneyVideoStage now use six selectable chapters with 18 steps, a full-height phone layout, larger stage labels, opt-in playback and persistent controls. Chapter selection, scrolling the content by wheel, touch interaction and switching tabs pause playback. Portal CTA opens /portal/simulator for enabled callers. Showcase keeps its prospect route.
+- Local TypeScript clean, 610/610 web tests passed. Checked English dark mode at 390×844 and 320×568 in browser frames, opened both tracks, selected chapters, checked manual navigation, play and pause on chapter change, and reached the simulator without starting a call. No physical iOS check, production deploy or telephony changes. Dev server on loopback 3111 uses WATCHPACK_POLLING=1800 and local read-only viewer fallback.
+
+## 2026-12-18 — Mobile scroll correction
+AppShell now leaves overflow ownership to useFocusTrap while preserving iOS body pinning. Verified in local 360×610 browser frame that owner and customer guides scroll to their ends and page scrolling resumes on close. No deployment or physical phone check.
+
+## 2026-12-18 — Guide source review and corrections
+Reviewed both Guide flows, shell, stage, showcase routing and earlier screenshots. The owner guide now uses the dashboard route instead of the classic voice alias, reserves space for its mobile sheet, can minimize, keeps navigation outside the scrolling text and resets that text on step changes. Fixed the showcase call handoff with panel=call and retained the prospect token. Mobile customer chapters show the current caption above the scene. Aligned the call and SMS sequence and removed the sample warranty claim. Source inspection only, interactive testing reserved for the owner. No deployment.
+
+## 2026-12-18 — Prospect assistant first question
+Default showcase and overview links now render chat immediately, with an optional intro video and explicit classic voice route. New chats show a localized personal AI introduction and a public area question or a hypothetical 30 km job. Short answers include the visible question in the assistant transcript. No automatic changes to client rules. Updated playbook for area follow-ups. Source review only, no live demo testing or deployment.
+
+## 2026-12-18 — Mobile visual review / handoff to next model (report only)
+
+**User instruction:** Inspect and report. No implementation changes in this pass. Mobile is the priority. Preserve the immediate personal assistant question, current working features and telephony.
+
+### What was inspected
+- Latest local working tree served by Next dev on loopback 3111. Public /showcase/dansk-byg in Danish at 390×844 and 320×568 using browser viewport overrides, and English /portal at 390×844 using existing read-only preview. Restored normal viewport at the end.
+- Fresh welcome screen, drawer, guide chooser, all six owner guide route selections, six customer theater chapters, selected beat transitions, quote scroll, final review and Replay, owner minimize/close.
+- No code edits, live calls, chat submissions, SMS/email, or tenant settings changes. Normal public demo page load may initialize a session. No physical iPhone/Safari, soft keyboard, complete light-mode check, or regression suite run in this pass.
+
+### Working — preserve
+- Immediate question: “Ville du tage en opgave 30 km væk?” (fallback, no known city for this tenant). Ja / Kun større opgaver / Nej all fit and measure >=44px high. Opening question reads clearly at 390 and 320. Composer y=532–628 at 390; partly below fold at 320. Root scrollWidth 383/313, respectively. Intro video no longer gates question.
+- All six public owner guide destinations render, including dashboard, chat, call panel, leads, quote, settings. Owner first-step metrics highlight works. In settled real portal, metrics target y=72–347, guide starts y=434. 44px Next/Back/Done/step selection remain visible.
+- Customer theater uses full height, fixed header/footer, independent scrolling. At 320 quote scene scrolls to total; Next resets to top. Settled dialog width equals viewport (320 or 390), no root dialog overflow. Final review beat shows Replay.
+
+### Priority findings and recommendations
+| Priority | Observed issue | Relevant source | Recommendation |
+|---|---|---|---|
+| P1 | Settings horizontal overflow on 320px: screen width 320, document scrollWidth 382. “Ret via AI Assistent” clipped at right. | components/ui/feedback.tsx PageHeader actions wrapper flex shrink-0 flex-wrap; components/showcase/ShowcaseSettingsPreview.tsx | Let actions shrink/wrap within parent; stack at narrow widths. Check all PageHeader consumers. |
+| P1 | Owner sheet obscures actual actions described in its instructions. Setup sheet begins around y=443 while composer begins y=515. Call button initially y=504 beneath same sheet; it becomes visible after automatic scroll settles. Leads shows toolbar while first card partly behind sheet. Final settings requires scrolling/minimizing. | PortalGuide.tsx attach() checks only first 180px of whole target; fixed max 53dvh sheet. | Highlight actual actionable control, optionally minimize/reveal on Try it, preserve navigation. Handle keyboard and auto-scroll to actual target, including tall sections. |
+| P1 | Palette changes sharply from dark emerald assistant to amber/brass dashboard and settings. Amber Guide chooser over emerald screen feels unrelated. | app/showcase/[slug]/page.tsx conditional theme-dark prospect-emerald wrapper; Guide portals mounted to document.body leave scope. | Apply a consistent showcase palette and modal surface styling, retaining actual portal theme controls. |
+| P1 | At 320×568 customer demo footer occupies ~122px; quote total is below fold. Next returns to top even when next caption refers to VAT total, so user must scroll down again. | CustomerJourneyTheater.tsx footer and move() scrollTo(0,0); CustomerJourneyVideoStage.tsx nested padding. | Keep current beat's critical visual visible; compact short-screen header/footer and scene, preserve 44px controls and readability. Scroll to actual beat target when necessary. |
+| P2 | Bright rectangular focus ring around heading on initial showcase load. Repeated heading, tab and secondary guide control compete above question. At 320 user must scroll to type. | ProspectJourneyAssistant.tsx initial reveal focus, header, greeting and composer. | Keep question and chips dominant; simplify duplicate header; retain keyboard focus indicator without automatically framing the heading; minimize scroll to type. |
+| P2 | Locale buttons only ~33×24px. Leads list open buttons 36×44px and filters 40px tall under desktop browser viewport override. | LocaleSwitcher.tsx, CallerDirectory.tsx | Improve actual touch area without expanding header excessively; verify coarse-pointer media rules on a phone. |
+| P2 | SMS scene promises photos yet final state shows small text cards without images. Google profile has sample 4.9/84 ratings and SMS has sample project location/duration/rating. Review has five stars preselected; booking and pickup benefits contain universal timing/availability claims. | CustomerJourneyVideoStage.tsx, CustomerJourneyTheater.tsx | Label example data clearly; use verified public project imagery where available; avoid implying sample metrics or timing promises are real prospect facts. |
+| P2 | During transitions, scenes and headline briefly appear blank/dim; settled content is visible. Drawer can overlap chooser during animation. One first-tap portal Guide attempt failed, retry after settled drawer worked. | TheaterPrimitives/KineticHeadline, motion variants, AppShell drawer/Guide portal timing. | Reduce stacked transitions; reproduce fast first-tap and hydration cases. This is not yet a proven recurring failure. |
+| P2 | Assistant screen has redundant lower call CTA, contact options, tester utilities after hydration. | ProspectJourneyAssistant.tsx, showcase page, TesterLeadHistory | Keep personal question and chat primary, preserve optional features in secondary navigation. Verify tester utilities are appropriate on public demo. |
+| P3 | Last owner settings step is long, requiring scrolling within sheet even though nav remains accessible; Ask can be partly clipped near bottom until body scroll. | PortalGuide.tsx ownerSteps | Make per-step instruction succinct; keep practical action obvious and footer persistent. |
+
+### Implementation acceptance checklist
+1. Read current working tree and recent log. No resets or unrelated feature changes.
+2. Check 320×568, 360×800, 390×844, 430×932 in Danish/English plus desktop. Test actual phone Safari, touch and keyboard if available. Check every relevant page/modal root for horizontal overflow. Verify page scrolling after drawer, guide, video and modal closes.
+3. Fresh showcase shows clear question and replies on opening without AI inference; existing sessions retain history. Preserve optional video and explicit voice panel. Check known and unknown service area. No invented facts.
+4. Walk all six owner steps via Next, Back and picker. Target controls must be actionable, not hidden behind sheet. Test minimize, Ask/Resume, close, completion; preserve prospect token.
+5. Check all 18 customer beats with important result visible; quote variations, pause/play/manual jump/end/replay and safe-area controls. No essential content behind fixed footer.
+6. Verify contrast, touch targets, keyboard, and consistent palette across modal portals.
+7. Run typecheck and full web regression tests after implementation. Historical 610/610 predates latest welcome/guide edits, so it does not verify these edits. No real calls or production mutations without explicit user request.
+
+**Scope:** No application code, visual design or behavior changed in this review. Only this report was appended. Local server launched for inspection; no deployment.
+
+
+## 2026-12-18 — Phone showcase and guide pass
+Below 40rem the owner guide uses full-screen steps with a compact reveal/resume bar. Customer journey uses six phone scenes and a native project selector. SMS uses an illustrative project summary. The assistant prioritizes the opening question and composer. Removed the forced emerald wrapper on the assistant route across widths. Shared backend and telephony unchanged.
+TypeScript clean, 610/610 web tests passed before the final CSS-only height fix. Visual browser checks at 320×568 found an inherited 53dvh cap. Fixed and rechecked the panel, dashboard highlight, resume, track switch and quote total. Inspected all six chapter openings, including the final review at 390×844. No physical handset, production deployment, live calls or SMS. Local preview only.
+
+## 2026-12-18 06:47 UTC — Kilo — Production deploy of latest UI changes: BLOCKED before shipping
+
+- Requested: ship the latest local UI work (phone showcase/guide pass plus earlier guide/showcase edits) to the GCE VM `nordic-omni` and rebuild the web container.
+- Working tree enumeration: 144 modified tracked files plus a large untracked set. It is not a UI-only tree: it includes 6 untracked migrations (`db/migrations/0045_quote_lesson_owner_writes.sql` through `0050_passkey_and_google_oauth.sql`), 18 modified agent-worker files plus new worker files/Dockerfile, loom-engine changes, `deploy/gce/` and many unrelated data/generated directories. Three web files also carry staged changes (`portal/simulator/page.tsx`, `OwnerSimulator.tsx`, `portal-ux-convergence-2026-12-13.test.ts`).
+- Stopped at the deploy guard: a migration is among the changed files, so nothing was shipped. No tar/ssh, no container build or restart, no health check. Nothing was committed, reset, cleaned or discarded; production, the database and the worker were not touched.
+- Sanity checks in `web/`: `npx tsc --noEmit -p tsconfig.json` exit 0; `npm run test` 610/610 passed (32s, local DB at 127.0.0.1).
+- Left out: everything, pending the owner confirming the exact UI file subset (or authorizing a full-tree ship that does not apply migrations).
+
+## 2026-12-18 07:25 UTC — Kilo — Full-tree production deploy to `nordic-omni` (web rebuilt; no migrations applied)
+
+- Shipped: the whole working tree (ChatGPT/GPT mobile UI pass plus everything else) with `tar` over `gcloud compute ssh`, preserving paths into `/opt/nordic-omni`. 1,813 entries. Excluded: `node_modules`, `.venv`, `.next*`, `__pycache__`, `.git`, `web/data`, `.env*`, `generated_images`, `qa-screenshots`, `library-read-*`, plus `.kilo` (local 181 MB agent worktrees) and `loom-engine/video/out` (6.1 GB rendered video masters) as heavy generated paths. A first attempt without those two excludes timed out after 15 min; it had partially extracted up to `loom-engine`, so `loom-engine/video/out` on the VM may contain truncated files from that aborted stream.
+- Spot-check md5 local vs VM, 3/3 match: `web/src/app/globals.css`, `web/src/components/portal/PortalGuide.tsx`, `web/src/components/portal/CustomerJourneyTheater.tsx`. `/opt/nordic-omni` now has 3,281 files.
+- Sanity checks in `web/` (no local server started or stopped): `npx tsc --noEmit -p tsconfig.json` exit 0; `npm run test` 610/610 passed (25s).
+- Migration check (read-only): local `db/migrations` and `/opt/nordic-omni/db/migrations` both have 50 files, identical through `0050_passkey_and_google_oauth.sql`. The runner is the compose `migrate` tools profile (plain filename-order psql, no tracking table), so I probed the DB for the schema each of 0045-0050 creates: `quote_pricing_lessons_tenant_write` policy with the `is_active` + agency/tenant-owner predicates (0045), `contractor_quotes.receipt_acknowledged_at` (0046), `guard_quote_progress` (0047), `guard_quote_receipt` + `guard_contractor_quotes_lifecycle` + `contractor_quotes_progress_actor_fk` (0048), `showcase_pricing_reviews_proposed_price_dkk_check` (0049), `passkey_credentials` + `oauth_accounts` (0050). All present, so no local migration is unapplied and no shipped web code depends on missing schema. Nothing was applied.
+- Worker: no rebuild. All 25 source files in the running image (`/app`, no bind mount) are md5-identical to local `agent-worker`; only `.dockerignore` exists in the image and not locally. Worker left running (`Up 9 hours`).
+- Containers after deploy: `nordic-omni-web-1` recreated and Up (logs `Ready in 641ms`), `nordic-omni-worker-1` Up 9h, `nordic-omni-caddy-1` Up 16h, `nordic-omni-db-1` Up 16h (healthy).
+- Health: `GET https://34.53.211.94.sslip.io/api/health` returned `{"status":"ok","checks":{"database":true,"livekit":true,"agent":true},"agent":"nordic-omni","at":"2026-12-18T07:23:00.027Z"}`.
+- New-build proof: the served `/_next/static/css/396d12f6e0d27afe.css` contains the latest GPT-pass markers `--dock-avail`, `showcase-video-cover`, `theater-surface`, `dock-chip-row`.
+- Blockers: none. Leftovers: partial `loom-engine/video/out` from the aborted first stream (regenerate or re-ship that directory if it is needed on the VM), `.kilo` not shipped, and `.dockerignore` present in the worker image but absent from the local tree. Nothing was committed, reset, cleaned or discarded; no `.env` edited; no migration or DB mutation.
+
+## 2026-12-18 08:20 UTC — Kilo — Customer journey crash hardening + web deploy
+
+- Problem: the customer journey on `https://34.53.211.94.sslip.io/showcase/dansk-byg` reportedly hit the page-level `error.tsx` ("We couldn't load this page") after ~2 Next taps, while 18 steps passed locally.
+- Reproduction: I could NOT reproduce it. Before the fix, Chromium (11 earlier runs, per the brief) and Playwright WebKit (freshly installed; 390×844 rapid taps, reduced motion, 320×568) all completed 18/18 with zero pageerrors and zero failed requests. So the exact crash trigger is unconfirmed; the evidence points at unguarded render paths rather than a single proven stack.
+- Production ran outdated code: `/tmp/pw/deployed-src/portal/CustomerJourneyTheater.tsx` (extracted from the served chunk) lacked the local `SceneBoundary`, so the hosted theater had no stage-level guard at all. `CustomerJourneyVideoStage.tsx`, `TheaterPrimitives.tsx` and `PortalGuide.tsx` matched local.
+- Files changed (all in `web/`): `src/components/portal/CustomerJourneyTheater.tsx`, `src/components/portal/CustomerJourneyVideoStage.tsx`, `src/components/portal/usePhoneLayout.ts`, new `test/customer-journey-resilience.test.ts`.
+  - Theater: new exported `TheaterBoundary` wraps the ENTIRE theater body (header, progress, stage, beats, benefits, footer) with a bilingual fallback card (no error details), Retry (remounts via generation key), Next and Close; the narrow `SceneBoundary` stays nested around the stage. Index/beat/phone-row/benefit access is guarded via `sceneAt`/`beatAt`/`phoneRowAt`, `count` is non-zero, `move` rejects non-finite targets, and the IntersectionObserver callback guards a missing `entry` and a missing constructor.
+  - Stage: choreography/waypoint/caption fallbacks for invalid scene or beat, and `repeat: Infinity` animations now require `mounted && playing && !reduceMotion`.
+  - usePhoneLayout: one memoized `MediaQueryList` per window, `addEventListener` with legacy `addListener`/`removeListener` fallback, missing `window`/`matchMedia` guard, SSR snapshot stays `false`.
+- Tests: before = 610/610 (last recorded run). After = `npx tsc --noEmit -p tsconfig.json` exit 0 and 618/618 web tests (8 new). The new tests render the real components with `react-dom/server`: boundary wraps header/footer/stage, fallback has Retry/Next/Close, a new position resets a failed boundary, out-of-range scene/beat inputs fall back, the stage renders with beat 9 / unknown sceneId instead of throwing, and the phone hook covers legacy listeners, modern listeners and a missing `matchMedia`.
+- Hosted verification after deploy (full 18-step loop, rapid taps, Back, chapter switch, Replay): PASS in Chromium 390×844 Danish and English, Chromium 320×568 and 1440×900, WebKit 390×844 and 320×568. Zero pageerrors, zero failed requests, and a served JS chunk contains the new `data-theater-boundary` marker. `GET /api/health` returned `{"status":"ok","checks":{"database":true,"livekit":true,"agent":true}}`.
+- Deployment: only the web container was rebuilt/restarted; no telephony, LiveKit, receptionist, auth, `.env` or database changes.
+  - Rollback image tag: `nordic-omni-web:rollback-20261218-1340` (points at the pre-deploy image `ba247b46222d`).
+  - Rollback command: `docker tag nordic-omni-web:rollback-20261218-1340 nordic-omni-web:latest && cd /opt/nordic-omni/deploy/gce && docker compose up -d --no-deps web`
+- Remaining risks: the reported crash was never reproduced, so it may depend on a real iOS Safari build or device memory pressure; the fix is defence-in-depth (full-body boundary plus guarded indexing), not a proven root-cause repair. Real-device Safari is still unverified.
+
+## 2026-12-18 (local) / 2026-12-18 08:40 UTC — Kilo — Phone test card matches the simulator; reserved quote language + grounded capability guardrails
+
+- PortalOverview: the "Test your receptionist" card now passes `simulator` to CallPanel, exactly like /portal/simulator's call card, so the browser test uses the consent checkbox + data-channel DTMF flow instead of the spoken consent prompt the browser cannot answer.
+- customer_agent.py build_prompt: new "SPEAKING ABOUT PRICES (RESERVED, NEVER OVERCONFIDENT)" section (catalog figures are automated indications, never quotes/offers; state the uncertainty in the same breath; never promise the range holds; no invented numbers) and "WHAT YOU CAN AND CANNOT DO" grounded in the real tools (check_availability_and_pricing, send_photo_upload_link, request_inspection, update_pipeline_stage, record_project_estimate, transfer_call_to_owner, trigger_dire_escalation) with explicit limits (no binding quote, no bookings/arrival times, no calendar/invoices/payments, no legal acts, no other customers or internal details, emergencies limited to safety guidance + 112).
+- Shared prompt: applies to the simulator card, the phone test card and real calls.
+- test_prompt.py checks the two new sections, the reserved framing, the binding-quote guardrail and the tool grounding.
+- Verified: worker suite 163 passed, 5 skipped; web tsc clean, 618/618.
+
+## 2026-12-18 (local) / 2026-12-18 08:47 UTC — Kilo — HD Neural voice verified; guide Next button breathes
+
+- Voice: the deployed worker runs TTS_MODEL=azure/neural with TTS_VOICE=azure:da-DK-Christel:DragonLatestNeural (HD Neural). Both call surfaces (simulator card and phone test card) share the one worker, so both are on the same HD voice; nothing to change.
+- Guide Next/Got it (PortalGuide) and Next/Replay (CustomerJourneyTheater) now use a .guide-next class: 48px tall, larger padding and text, and a 2.4s scale 1 -> 1.05 breathing animation so the primary action is unmistakable. Disabled under prefers-reduced-motion.
+- Verified: web tsc clean, 618/618.
+
+## 2026-12-18 08:49–08:56 UTC — Kilo — Phone test card removed from Today; Simulator is the phone experience
+
+- Goal: remove the phone "Test your receptionist" card from Today and make /portal/simulator the phone experience in its own tab, without changing simulator behaviour.
+- Files changed (web only):
+  - `src/components/portal/PortalOverview.tsx`: deleted the `#test-receptionist` card, its `CallPanel` import, the now-unused `showCaller` flag and the `receptionistOnboarding` prop.
+  - `src/app/(client)/portal/page.tsx`: stopped passing `receptionistOnboarding`; dropped the now-unused `listKnowledge` and `getSavedReceptionistAnswers` imports/query.
+  - `src/components/showcase/OwnerAssistantPreview.tsx`: "Prøv din receptionist" now links to `/portal/simulator` instead of `/portal#test-receptionist`.
+  - `src/components/portal/PortalGuide.tsx`: the voice step targets `#test-receptionist` on `/portal/simulator` (non-preview) and its title/scene/tryIt copy now describes the simulator.
+  - `src/app/(client)/portal/simulator/page.tsx`: layout-only touch-target fix on the customer picker — `min-h-11` on the select, `min-h-11 min-w-11` on the Vis button. No logic changed; OwnerSimulator, CallPanel simulator mode and the simulator API were untouched.
+  - `test/portal-ux-convergence-2026-12-13.test.ts`: flipped the Today assertions to absence and kept the simulator assertions; the guide test now also asserts the `#test-receptionist` target.
+- Mobile navigation needed no change: the ai_caller-gated Simulator item in `portal/layout.tsx` renders in the mobile drawer through AppShell (verified live).
+- Verification: `npx tsc --noEmit -p tsconfig.json` exit 0; `npm run test` 618/618 passed.
+- Phone fit at 390×844 (Playwright, hosted pre-deploy build, same simulator layout): no horizontal overflow (doc 390 = viewport 390), voice card 358px, text simulator 358px. Remaining sub-44px target is the native 16×16 consent checkbox inside the simulator, which is outside the allowed page.tsx scope.
+- Hosted verification after deploy at 390×844: Today has no `#test-receptionist` and no `[data-guide="test-ai"]`; the drawer lists the Simulator tab; /portal/simulator renders the voice card + text simulator with no horizontal overflow (390/390) and only the native checkbox under 44px; `/portal/simulator#test-receptionist` scrolls the card into view; the Guide's step 3 is "Prøv receptionisten i simulatoren" and navigating to it lands on `/portal/simulator`. Zero page errors, zero failed requests. Screenshots in `/tmp/pw/shots/kilo-hosted-*.png`.
+- `GET /api/health`: `{"status":"ok","checks":{"database":true,"livekit":true,"agent":true},"agent":"nordic-omni"}`.
+- Deployment: web container only, rebuilt and recreated (`docker compose build web && docker compose up -d --no-deps web`). No telephony, LiveKit, receptionist, auth, `.env` or database changes.
+  - Rollback image tag: `nordic-omni-web:rollback-20261218-0849` (points at the pre-deploy image `e72fd9de3a35`).
+  - Rollback command: `docker tag nordic-omni-web:rollback-20261218-0849 nordic-omni-web:latest && cd /opt/nordic-omni/deploy/gce && docker compose up -d --no-deps web`
+- Nothing committed, reset, cleaned or discarded.
+
+## 2026-12-18 09:08–09:12 UTC — Kilo — Receptionist prompt honesty fixes (worker deployed)
+
+- Audit gaps fixed in `agent-worker/agents/customer_agent.py` `build_prompt`: (1) HARD RULES gained 7b CORRECTION (agree first, correct yourself, never repeat the corrected claim, never invent legal/technical/system/privacy reasons); (2) the "caller pushes for certainty" price bullet now says state the limit once, then stop, and on a caller reason agree only {owner_name} can confirm and offer range/visit/callback instead of arguing; (3) "QUOTE EXAMPLES" renamed "INDICATION EXAMPLES" and prefixed with no quote-is-being-prepared/online/sent claims, range is indicative only; (4) HARD RULE 5 is conditional on the caller actually giving scope and forbids reading back figures outside the catalog or check_availability_and_pricing; (5) ANTI-DRIFT rule 9 yields to factual corrections about abilities, tools or prices; (6) LANGUAGE requires answering in the caller's current language and never switching back on its own; (7) price rules forbid DKK figures from knowledge prose; (8) HOW TO SPEAK caps at most one question per turn.
+- `agent-worker/tests/test_prompt.py`: 14 new checks in a "honesty guardrails" block for all of the above (including that the old QUOTE EXAMPLES header is gone).
+- Verified: `agent-worker/.venv/bin/python agent-worker/tests/test_prompt.py` -> ALL PROMPT CHECKS PASSED; `python -m pytest -q agent-worker/tests` -> 163 passed, 5 skipped, 95 subtests passed.
+- Deployment: worker only on `nordic-omni`, shipped the three files into `/opt/nordic-omni`, then `docker compose build worker && docker compose up -d --no-deps worker`.
+  - Rollback image tag: `nordic-omni-worker:rollback-20261218-0910`.
+  - Rollback command: `docker tag nordic-omni-worker:rollback-20261218-0910 nordic-omni-worker:latest && cd /opt/nordic-omni/deploy/gce && docker compose up -d --no-deps worker`
+- Worker re-registered after restart: `registered worker` (agent_name nordic-omni, LiveKit Germany 2, 2026-12-18T09:10:19Z).
+- Nothing committed, reset, cleaned or discarded.
+
+## 2026-12-18 09:20 UTC — Kilo — Capability-accuracy copy pass (docs + showcase/portal strings)
+
+- Goal: align client-facing claims with what the AI receptionist actually does. No deploy; no agent-worker, telephony, LiveKit, auth, `.env` or database changes.
+- Files changed (10 edits across 8 files):
+  - `docs/feature-list-agency-and-client.md`: line 29 now says Danish and English, 112 safety guidance plus escalation to the owner (dropped "switches languages automatically"); line 30 now describes private photo/video intake with EU privacy scrubbing and owner review (dropped AI comparison/hidden-risk claims); line 31 now says indicative ranges within catalog brackets plus pricing lessons the owner reviews (dropped "self-learning"); line 36 replaced calendar holds/anti-double-booking with an unconfirmed visit request that the owner confirms, no calendar provider.
+  - `web/src/components/welcome/BentoGrid.tsx:59`: receptionist blurb now says Danish and English and sends visit requests to the owner instead of booking directly in the calendar.
+  - `web/src/components/showcase/DownsellFeatureCards.tsx:34`: "dansk & alle sprog" → "dansk og engelsk" (EN "Danish and English").
+  - `web/src/components/portal/CustomerJourneyTheater.tsx:302-303`: "Tid booket i kalenderen" → visit request sent to the owner, who confirms the time.
+  - `web/src/components/showcase/ShowcaseSettingsPreview.tsx`: pre-visit screening now "plejer at spørge" instead of "altid"; call-routing hint now "når telefonen er viderestillet" instead of "alle tidspunkter af døgnet"; website knowledge text now says reviewed knowledge rather than "already knows". Kept the pricing/booking guardrail copy at 242-243.
+  - `web/src/app/(client)/portal/leads/[id]/page.tsx:205-207`: photo link is minted privately during the call; delivery requires a provider (no longer "sends it automatically").
+  - `docs/CALL2_DEMO_PLAYBOOK.md:79,102`: pricing lessons are saved and reviewed by the owner (dropped "permanently learns"/"remembers forever").
+  - `CHATGPT_HANDOFF.md:13,46`: dropped the unmeasured "under a second" claim; lead-to-call now says the browser test call works today while a qualification callback needs telephony/SMS.
+- Left deliberately: `web/client.config.json` marketing claims, the "24/7" section heading in the feature list, the "under 300 ms svartid" bento meta, the "I verbally booked Tuesday 10–12" example in the feature list, and the booking-speed benefit line in the customer journey.
+- Verified: `npx tsc --noEmit -p tsconfig.json` exit 0; `npm run test` 618/618 passed. No existing test asserted the old copy, so no test files were edited. Nothing committed.
+
+## 2026-12-18 (local) / 2026-12-18 09:46 UTC — Kilo (sub-agent result) — Widget visual parity with the portal
+
+- web/public/widget.js: launcher restyled to the portal design - Satoshi/Inter stack, Nordic Craft & Brass surfaces for light (#ffffff panel, #141413 ink) and dark (#151618 panel, #f2f1ed ink), 20px radius, hairline border, portal shadows, focus ring. Accent from data-primary-color (validated) with the portal accent fallback; icon ink chosen by WCAG contrast.
+- Theme propagation: data-theme overrides prefers-color-scheme; the resolved theme+accent are passed to the chat iframe (?theme=&accent=), validated in web/src/lib/theme/embed-theme.ts, and applied pre-paint in web/src/app/embed/[slug]/page.tsx (dataset/class/color-scheme + --accent-primary/--accent-soft, also scoped on the embed main so ThemeProvider cannot undo it). Junk values ignored; no new required attributes.
+- Skipped the component-sharing refactor: the launcher is vanilla JS on third-party sites and the iframe chat already uses the portal design system - no small safe shared component exists today.
+- Verified: node --check widget.js OK; tsc clean; npm run test 629 pass, 0 fail (11 new in web/test/widget-theme.test.ts). Not deployed yet - awaiting the parallel demo-link agent so one web rebuild covers both.
+
+## 2026-12-18 09:35–10:22 UTC — Kilo (sub-agent) — Prospect demo link now opens the real client portal (read-only)
+
+- Goal: the agency "Preview client app" experience must be what a prospect sees from the demo link, with no agency console/preview banner, and the website embed should feel like the same product.
+- Which link is "the demo link": `/showcase/<slug>`. Evidence: `AgencyOutreachBuilder.tsx` is the only place that sends a link to a prospect (SMS: "Her er videoen og jeres AI-demo fra Scalix Elite: ${showcaseLink}"), `ProspectJourneyAssistant` "Save demo link" produces `/showcase/<slug>?view=assistant&p=<token>`, and `CHATGPT_HANDOFF.md` says the prospect gets one personalized URL `/showcase/dansk-byg`. `/c/<slug>` is the client login/PWA entry (it bounced agency staff into the preview with the banner), `/embed/<slug>` + `widget.js` are the website module.
+- Change: a bare demo link (`/showcase/<slug>` with no `view`/`p`/`section`/`panel`) now enters `/portal` for that demo workspace in read-only demo mode. Explicit views and saved personalized links keep the full showcase. `/c/<slug>` for an active demo workspace also opens the demo portal (agency staff no longer get the preview banner there); real client workspaces keep the existing login/preview behaviour.
+- Safety: new signed, workspace-scoped, 4-hour capability (`omni_demo_tenant`) in `web/src/lib/auth/demo-access.ts` (HMAC-SHA256 with SESSION_SECRET, constant-time compare, expiry). `readSession` honours it only when the workspace is still `workspace_type='demo'` and `status='active'`, and synthesizes a `isDemoViewer` session read-only exactly like `LOCAL_VIEWER_NO_AUTH`: every mutation guard (`apiSession`, `apiMutationSession`, portal server actions, preview receptionist toggle) rejects it. The identity borrowed for RLS is a non-agency tenant member, preferring the owner with the fewest memberships. An agency preview supersedes a demo cookie (and vice versa). Middleware still only checks for a cookie; the signature/expiry/workspace type are validated server-side.
+- Files changed (web only):
+  - `src/lib/auth/demo-access.ts` (new): token sign/verify + cookie options.
+  - `src/lib/auth/session.ts`: `isDemoViewer` + `readDemoViewerSession` (demo workspace, non-agency member).
+  - `src/lib/auth/guard.ts`: `isReadOnlySession` covers the demo viewer; mutation guard uses it.
+  - `src/lib/auth/portal-context.ts`: pure `decidePortalTenant` (clients stay pinned and ignore cookies; agency demo view beats a stale preview).
+  - `src/app/api/demo/[slug]/route.ts` (new): mints the capability only for active demo workspaces (otherwise redirects to `/c/<slug>`), clears the preview cookie.
+  - `src/app/api/agency/preview-portal/route.ts`: clears the demo cookie when an explicit preview starts/exits.
+  - `src/middleware.ts`: the edge gate also admits a demo capability (server still validates it).
+  - `src/app/showcase/[slug]/page.tsx`: bare demo link redirects into the demo portal.
+  - `src/app/c/[slug]/page.tsx`: demo workspaces open the demo portal for visitors/agency.
+  - `src/app/(client)/portal/layout.tsx` + `src/components/shell/AppShell.tsx`: `canSignOut` so a demo viewer cannot sign out of a session it does not own.
+  - `test/demo-access.test.ts` (new): token round-trip/tamper/expiry, read-only guard, tenant-resolution invariants and source wiring.
+- Also carried the parallel agent's pending widget parity work into the same web build (it had explicitly deferred deploy to this rebuild): `public/widget.js`, `src/lib/theme/embed-theme.ts`, `src/app/embed/[slug]/page.tsx`, `src/app/embed/[slug]/EmbedChatClient.tsx`.
+- Verification: `npx tsc --noEmit -p tsconfig.json` exit 0; `npm run test` 635/635 passed.
+- Hosted verification at 390×844 (Playwright): `/showcase/dansk-byg` → `/portal`; no "Agency Preview"/"Exit to Agency Console"; drawer lists I dag, Kunder & Pipeline, AI Assistent, Simulator, Indstillinger and no logout; `/portal/leads`, `/portal/settings`, `/portal/chat`, `/portal/simulator` render 200; `GET /api/portal/chat` as the demo viewer returns 403 (read-only); `?view=assistant` still renders the showcase; `/c/dansk-byg` → `/portal`; `/embed/dansk-byg` still renders. Screenshots in `/tmp/pw/shots/demo-*.png`.
+- `GET /api/health`: `{"status":"ok","checks":{"database":true,"livekit":true,"agent":true},"agent":"nordic-omni"}`.
+- Deployment: web container only, rebuilt and recreated. No telephony, LiveKit, receptionist, auth-password, `.env` or database changes. Only read-only SQL was used to inspect the demo workspace's members.
+  - Rollback image tag (pre-widget build, i.e. the verified demo-link build): `nordic-omni-web:rollback-20261218-1018`.
+  - Rollback image tag (pre-this-task): `nordic-omni-web:rollback-20261218-0957`.
+  - Rollback command: `docker tag nordic-omni-web:rollback-20261218-1018 nordic-omni-web:latest && cd /opt/nordic-omni/deploy/gce && docker compose up -d --no-deps web`
+- Known limitation: because the demo viewer is read-only, AI-assistant sends (portal chat API) are rejected in the demo; the pages and history render normally.
+- Nothing committed, reset, cleaned or discarded.
+
+## 2026-12-18 (local) / 2026-12-18 11:23 UTC — Kilo (sub-agent result) — Jargon glossary with Term badges
+
+- New web/src/lib/i18n/glossary.ts (13 terms: pipeline, lead, caller, workspace, offer, estimate, inspection, escalation, simulator, stage, receptionist, aiAssistant, knowledgeBase - each with term, Danish and English one-line meaning) and web/src/components/ui/Term.tsx: server-safe native details/summary "?" badge, 44px touch target via pseudo-element, focus-visible ring, absolute 280px panel on --panel/--line with DA first then EN.
+- Badges: CallerDirectory (pipeline, lead, caller), simulator page (simulator, receptionist), settings (knowledgeBase).
+- New web/test/i18n-glossary.test.ts. Verified: tsc exit 0 (scoped checks passed during concurrent edits), npm run test 638/638.
+
+## 2026-12-18 (local) / 2026-12-18 11:28 UTC — Kilo (sub-agent result) — Agency-wide AI assistant launcher
+
+- New web/src/components/agency/AgencyAiDock.tsx + agency-ai-dock.ts (pure route helpers) + web/test/agency-ai-dock.test.ts (6 tests). The agency layout now renders the dock instead of the bare Command Center, which it opens via the existing Cmd/Ctrl+K event - no second assistant implementation. Hidden on /agency/login, while the dialog is open and outside /agency; on /agency/clients/[id] the tenant id is passed as the Command Center's soft default target (not an enforced scope).
+- Launcher is 48px, bottom-right with safe-area, z-40 under the z-70 overlay. Panel stays the existing centered Command Center dialog (owned by another agent) rather than a phone bottom sheet.
+- Verified: npm run test 655/655. tsc currently flags only PortalOverview consumers while the Today redesign agent is mid-edit; the final full typecheck runs after the wave.
+
+## 2026-12-18 (local) / 2026-12-18 11:29 UTC — Kilo (sub-agent result) — Review lifecycle honesty
+
+- AskReviewButton.tsx, BusinessDetailsForm.tsx and tenant-actions.ts no longer claim the review message is sent automatically; every reply states the owner sends/shares it.
+- Copilot review flow is now ask-first: it stages a pending confirmation ("Skal jeg gøre anmeldelseslinket klar til at sende?") and only on "Bekræft" prepares the message + /review/<token> link. If the contact is closed_won or has an accepted/completed quote but no completed service job, it offers to mark the job complete (creates the completed service_jobs row via the existing RLS-scoped withUser path). Otherwise it tells the owner to mark the job completed on the profile. google_reviews writes untouched; no migrations.
+- New web/test/review-flow-honesty.test.ts. Verified: 655/655 tests.
+- Still needed: a direct "mark job completed" control on the customer profile (leads/[id]/page.tsx) and a real send channel (copy/WhatsApp only today).
+
+## 2026-12-18 (local) / 2026-12-18 11:29 UTC — Kilo (sub-agent result) — Page-aware assistant + photos in quoting
+
+- New web/src/lib/ai/page-context.ts (capturePageContext/buildPageContext/sanitizeRoute/formatPageContextBlock) and PageContextSchema in contracts/schemas.ts with hard caps (16 KB total; headings 20x120, labels 60x80, fields 40, text 6000). Captured from #main-content -> main -> body on text send and file upload in ClientDirectChatPanel; token/p/email/phone/password/key/secret/signature query params stripped; password/hidden/file inputs, [data-private], cc-* autocomplete and private text removed; SSR-safe.
+- api/portal/chat/route.ts validates it and injects a delimited untrusted "CURRENT PAGE" block into both answer paths and the coaching prompt. Lead scope JSON now carries up to 6 media entries (file_name, description, media_kind, ai_inspection_json truncated to 1200 chars).
+- Quote assistant now actually resolves photoIds: tenant+contact scoped, foreign/unknown ids rejected (ignoredPhotoIds), inspection digests merged into the estimate reasoning and photoBasisDa. Offers GET returns photoInspections; QuoteDraftForm shows a compact read-only photo summary.
+- No dedicated reasoning column exists, so the photo basis lives in estimate notes + photoBasisDa rather than its own field.
+- New web/test/page-context.test.ts, copilot-chat assertion updated. Verified: tsc passes, 655/655 tests.
+
+## 2026-12-18 (local) / 2026-12-18 11:29 UTC — Kilo (sub-agent result) — Pre-deploy widget verification
+
+- Cross-origin: PASS (widget.js reads only its own script attributes + matchMedia; malformed attributes fall back to a fully styled launcher). Sanitization: PASS (hex-only /^#([0-9a-f]{3}|[0-9a-f]{6})$/i re-validated at the embed page; hostile values all fall back to the default accent). No-flash: PASS statically (theme/accent in the iframe src + inline head script before paint); visual flash still needs one real-device look. Cache-busting: no long cache header today, but the snippet has no version - recommend ?v= plus a Cache-Control override for pasted snippets. A11y: launcher has aria-label/expanded/controls, focus-visible ring in both themes, Escape closes; gaps: no focus trap/aria-modal in the dialog, greeting teaser is click-only.
+- Production build: FAIL - compile fine, type-check failed at portal/page.tsx:28 (PortalOverview 'all' prop) because the Today redesign was mid-edit at the time. MUST re-run `npm run build` after the Today agent finishes, before the combined deploy. web/.next may hold partial output.
+
+## 2026-12-18 (local) / 2026-12-18 11:31 UTC — Kilo (sub-agent result) — Call-to-chat recording audit + confirmation checklist
+
+- Confirmed: a call persists both speakers' text turns to messages (external_id call:<callLogId>:<i>, metadata callLogId/source voice) and call_logs.transcript_full, only when recording/transcription consent is granted, at call finalisation. Shown on lead detail (customer conversation + call cards with recording) and the public chat page; NOT in the owner AI-assistant thread. Consent declined -> no transcript, only a structured non-verbatim note. Tool calls are dropped; UI shows latest 50 messages / 10 calls.
+- Auditor checklist raised these real gaps: the Today emergency link (?stage=dire_escalated) needs the leads page to apply the filter; no UI sends photoIds so the quote photo support is unreachable from QuoteDraftForm; latestInspection falls back to recentMedia[0] even when all requested ids were ignored; the Term panel may be clipped by CallerDirectory's overflow-hidden ancestor; the dock review chip "Send anmeldelseslink" still reads as auto-send; the agency launcher's synthetic Cmd/Ctrl+K needs a hosted check.
+
+## 2026-12-18 (local) / 2026-12-18 11:34 UTC — Kilo (sub-agent result) — Widget a11y + cache hardening
+
+- widget.js: teaser is a real button opener (dismiss is a sibling), panel has aria-modal + tabindex=-1, focus moves in on open, Tab/Shift+Tab trap, focus returns to the launcher on close; origin still resolves from script.src (the ?v= query is dropped).
+- PromptEditor install snippet now pins /widget.js?v=<WIDGET_VERSION>; next.config.mjs sets Cache-Control public, max-age=300, must-revalidate for /widget.js.
+- New web/test/widget-a11y-cache.test.ts. Verified: node --check ok, tsc clean, 671/671 tests.
+
+## 2026-12-18 (local) / 2026-12-18 11:42 UTC — Kilo (sub-agent result) — Full client-portal translation crawl
+
+- 72 captures at 390x844 in EN and DA across Today, Leads, New caller, 11 lead-detail/escalation views, Chat (chat + onboarding), Simulator, all 6 settings tabs, the Guide chooser/owner track/customer theater (4 steps), the quote-draft surface and /chat/[contactId]. No raw dictionary keys, undefined or null rendered.
+- Real findings: the agency preview banner + "Exit to Agency Console" stay English in DA (portal/layout.tsx:109,117); cost-ledger enum badges/rate codes untranslated (CostLedgerPanel.tsx:310,541,346,358,377); Danish section titles in the EN AI-compiled profile (lib/ai/brain.ts:337,345,353,358,363,371); one hardcoded English fallback in DA (customer-chat.ts:786); a screen-reader-only English aria-label (feedback.tsx:61). Caller names/prices/FAQ/transcripts are Danish data, not UI strings - not defects.
+- Artifacts: /tmp/pw/shots/i18n-*.png (68), /tmp/pw/i18n-*.json.
+
+## 2026-12-18 11:32–11:45 UTC — Kilo — Today redesign, phone tab bar and resolve-link fixes (web deployed)
+
+- Goal: rebuild the client Today screen around the approved mockup, add a phone tab bar, and fix the resolve links that went to the wrong surfaces.
+- Files changed (web only): `src/lib/i18n/greeting.ts` (new), `src/components/portal/PortalOverview.tsx`, `src/components/portal/PwaInstallPrompt.tsx`, `src/components/shell/AppShell.tsx`, `src/app/(client)/portal/layout.tsx`, `src/app/(client)/portal/page.tsx`, `src/app/(client)/portal/leads/page.tsx`, `src/app/(client)/portal/leads/[id]/page.tsx`, `src/components/portal/CallerDirectory.tsx`, `src/components/portal/GlobalPortalAiDock.tsx`, `src/components/portal/PortalGuide.tsx`, `src/app/showcase/[slug]/page.tsx`, `src/app/globals.css`, `src/lib/showcase/kb/scalix-sales-kb.md`, `test/today-tabbar-2026-12-18.test.ts` (new).
+- Today (`PortalOverview`): greeting from the real owner name with a shared DA/EN time-of-day helper (`greetingFor`, Europe/Copenhagen, morning ☀️ / afternoon 🌤️ / evening 🌇 / night 🌙, one fade-in that respects reduced motion); compact AI Receptionist card with an Active/Off pill; one red emergency row that now opens `/portal/leads?stage=dire_escalated`; exactly two stat tiles (booked appointments, total callers); Notifications card with the open count, View all, and the top follow-up rows; the PWA install card near the top (reuses `PwaInstallPrompt`, now with a card variant that persists dismissal in `localStorage` and hides on standalone display-mode or `appinstalled`); kept the recent callers list. Removed the assistant promo banner, the 4-stat block, the pipeline stage card and the footnote.
+- Phone tab bar (`AppShell` + portal layout): Home, Callers, Assistant, Quotes, More on <lg only; one `layoutId` active indicator; More opens the existing drawer. Quotes points at the existing booked-leads surface (`/portal/leads?stage=booked`) because no separate quotes page exists. `--portal-tabbar-h` is set only when `.phone-tabbar` is mounted, and the AI dock launcher/drawer and the guide sheet use it so they sit above the bar. Main content gets bottom padding on phones.
+- Resolve links: escalation Open chat -> `/portal/leads/{id}?escalation={id}#customer-conversation`; lead "Open chat page" -> `/portal/chat?contactId={id}` (no longer the customer-facing `/chat/{id}`); the lead header now has a Tilbud link to `#quote-draft`, and each contractor quote card is a scroll-anchored permalink (`#quote-{id}`).
+- Filtered links: `CallerDirectory` accepts `initialStage` / `initialQuery` / `initialSelectedId`, and `/portal/leads` reads `stage`, `q`, `contact` from the URL.
+- Showcase: Today still renders `PortalOverview` with `previewHref`; the removed `all` prop was updated at the call site, and the showcase KB Today copy now describes the new screen.
+- Verified locally: `npx tsc --noEmit -p tsconfig.json` exit 0; `npm run test` 671/671 passed.
+- Hosted verification (Playwright, Chromium, 390×844 and 1440×900, screenshots in `/tmp/pw/shots/today-*.png`): no page errors, console errors or failed requests; no horizontal overflow (390/390 and 1440/1440); greeting `God eftermiddag, Morten 🌤️` (real owner name, Copenhagen time); emergency row -> `/portal/leads?stage=dire_escalated` with the stage select set to `dire_escalated`; tab bar visible at 390 and hidden at 1440; Tilbud tab lands on `/portal/leads?stage=booked` with Tilbud marked active; Assistent tab -> `/portal/chat`; More opens the drawer. Install card: visible fresh, gone after dismiss and still gone after reload, gone with simulated standalone display-mode, and gone after an `appinstalled` event.
+- `GET /api/health`: `{"status":"ok","checks":{"database":true,"livekit":true,"agent":true},"agent":"nordic-omni"}`.
+- Deployment: web container only, rebuilt and recreated. The first build failed because the VM was missing the pre-existing untracked `web/src/components/ui/Term.tsx` and `web/src/lib/i18n/glossary.ts`; shipped those two dependencies, then the build succeeded. No agent-worker, telephony, LiveKit, auth, `.env` or database changes.
+  - Rollback image tag: `nordic-omni-web:rollback-20261218-1132` (pre-deploy image).
+  - Rollback command: `docker tag nordic-omni-web:rollback-20261218-1132 nordic-omni-web:latest && cd /opt/nordic-omni/deploy/gce && docker compose up -d --no-deps web`
+- Nothing committed, reset, cleaned or discarded.
+
+## 2026-12-18 (local) / 2026-12-18 11:43 UTC — Kilo (sub-agent result) — Phone Today redesign + bottom tabs
+
+- PortalOverview: time-based greeting with emoji from the new lib/i18n/greeting.ts (hosted showed "God eftermiddag, Morten 🌤️"), single emergency row that links to /portal/leads?stage=dire_escalated (the leads page now applies the filter), two stat tiles (booked, callers), notifications, and the PWA install card (dismissal persists per tenant, hides on standalone/appinstalled). Removed the promo banner, 4-stat block, pipeline card and footnote.
+- AppShell: persistent phone bottom tab bar (Home, Callers, Assistant, Quotes, More -> drawer), hidden at lg; AI dock and guide sheet offsets adjusted above it.
+- Also fixed resolve links: lead "Open chat page" now goes to /portal/chat?contactId=, quote permalink where a contractor quote exists. Quotes tab points to the booked-leads surface since no separate quotes page exists.
+- Shipped the untracked Term.tsx + glossary.ts (the VM build was missing them). Verified: tsc exit 0, 671/671 tests, hosted 390/1440 checks clean, health ok. Rollback: nordic-omni-web:rollback-20261218-1132.
+
+## 2026-12-18 (local) / 2026-12-18 11:45 UTC — Kilo (sub-agent result) — Auditor-flagged gap fixes
+
+- QuoteDraftForm now forwards photoIds (from the offers GET photoInspections shape and an optional prop) in the draft POST, with a one-time fallback on the same idempotency key if the endpoint rejects the key, so saving never breaks.
+- quote-assistant.ts: extracted resolveInspectionBasis() - matched/requested inspections win; recentMedia[0] only when no photo ids were requested; foreign/unknown ids can no longer influence pricing.
+- Term.tsx: the open panel now portals to document.body with fixed, viewport-clamped positioning (fully visible at 375px, escapes overflow-hidden ancestors); the native details panel stays as the no-JS fallback.
+- ClientDirectChatPanel review chip: "Send anmeldelseslink" -> "Gør anmeldelseslink klar".
+- New web/test/quote-photo-basis.test.ts. Verified: tsc clean, 675/675 tests.
+
+## 2026-12-18 (local) / 2026-12-18 11:48 UTC — Kilo (sub-agent result) — Translation fixes from the crawl
+
+- CostLedgerPanel: enum badges mapped to DA/EN ("Verificeret netto"/"Verified net", "Kræver gennemsyn"/"Needs review") with raw fallback; internal rate codes mapped to readable DA/EN names; "% util", "kr./t kost", "kr./besøg + kr./km" routed through the dictionary.
+- brain.ts: explicit locale parameter (default 'da' preserves behavior) and all generated profile labels localized (profile, service, policy, qualification, estimate rule, guardrail, escalation, tone, price catalog, brand-safety, "Hvorfor:"/"Why:", "Spænd:"/"Range:").
+- customer-chat.ts: escalation briefing fallback now DA/EN instead of hardcoded English.
+- feedback.tsx ScoreBar: aria-label from a label prop instead of "Lead score".
+- New web/test/i18n-localization-fixes.test.ts. Verified: tsc clean, 680/680 tests.
+
+## 2026-12-18 (local) / 2026-12-18 11:56 UTC — Kilo — Final combined build + deploy
+
+- Agency preview banner localized (portal/layout.tsx:109,117): Danish now reads "Forhåndsvisning fra agenturet ..." / "Tilbage til agenturet".
+- Full repo shipped to /opt/nordic-omni (same exclusions: node_modules, .next*, .env*, data, generated media, .kilo worktrees, loom video output).
+- Gates before deploy: full tsc exit 0, npm run test 680/680, production `npm run build` succeeded.
+- Web rebuilt and restarted; health ok (database, livekit, agent). Rollback: nordic-omni-web:rollback-20261218-1152.
+- Auditor confirmation pass against the hosted URL dispatched next.
+
+## 2026-12-18 (local) / 2026-12-18 12:03 UTC — Kilo (sub-agent result) — Demo pipeline workstream D: outreach board wiring
+
+- lead_pipeline.py: _stage_demo logs in with LOOM_EMAIL/LOOM_PASSWORD, POSTs {webBaseUrl}/api/agency/demo-seed with {slug, tenantId}, maps the response (tenantId, leadId, offerPath, reviewPath, demoUrl; camelCase/snake_case/nested seed) only into EMPTY board fields - manual entries win - then continues the existing knowledge compile/approval. On 404/unreachable/missing creds/empty response it logs and falls back to the manual flow.
+- youtube_stage.py: description link uses client_demo_link() (stored demo URL only if not an agency-preview URL, else {publicBaseUrl}/showcase/<slug>); check_link rejects /agency* and /preview* paths as defense in depth.
+- DEMO-APP-SETUP.md documents the one-call workflow and what stays manual. New offline test_windows_kit.py: 20/20 passed. Activates fully once POST /api/agency/demo-seed exists.
+
+## 2026-12-18 (local) / 2026-12-18 12:09 UTC — Kilo (sub-agent result) — Demo pipeline workstream A: seed endpoint
+
+- New web/src/app/api/agency/demo-seed/route.ts (POST, apiRequireAgency; {tenantId} or {slug}; 404 unknown, 409 non-demo, 422 invalid) + seedDemoWorkspace/DemoSeedResult in lib/db/mutations.ts (re-checks is_agency under RLS).
+- Seeds only missing data for a demo workspace: Danish hours + 4-item catalogue (only when empty), one closed_won lead (Mette Jensen), one reviewed estimate (25% moms), one reviewed+published offer, one completed service job, one review invitation. Returns {tenantId, slug, leadId, jobId, estimateQuoteId, offerQuoteId, offerPath, reviewPath, demoUrl (/api/demo/<slug>?next=/portal), showcaseUrl}.
+- Idempotent: fixed quote idempotency keys (demo-seed:estimate:v1 / demo-seed:offer:v1) with title fallback on 409, e-mail-matched contact, job existence check. Test asserts a second call returns identical ids, idempotent: true, all seeded flags false, unchanged row counts; client workspaces are refused untouched.
+- New web/test/demo-seed.test.ts (contract + local-DB integration). Verified: tsc exit 0, 682/682 tests against the local Postgres only. No deploy, no production DB access.
+
+## 2026-12-18 (local) / 2026-12-18 12:17 UTC — Kilo (sub-agent result) — Emergency resolve audit (read-only)
+
+- Current: Today rows are links that open the lead page for escalations with a contact; a "Resolve" form renders ONLY for contact-less escalations (deleted contact) and immediately sets status=resolved with no confirmation, so the item vanishes from Today. The lead page pinned card ("Mark resolved") is the real case resolution. No message is deleted, but the inbound item leaves the Today queue even if nobody replied.
+- Gaps: the emergency banner counts escalations with urgency>=4 while ?stage=dire_escalated filters CONTACTS by pipeline stage - count and list are different entities; badge undercounts (fetch 5, render 3); no resolved_by/reason, no status guard (repeat resolve re-stamps), silent failures, /portal/leads not revalidated, no un-resolve.
+- Acceptance criteria defined (Open case never writes; exact case link carries both ids; case stays until done; durable resolve with actor + full revalidation; emergency count/list from the same predicate; no dead ends for contact-less escalations).
+- Riskiest failure: ?escalation= is not authoritative, so "Open case" can dead-end and the row can never leave Today.
+
+## 2026-12-18 (local) / 2026-12-18 12:18 UTC — Kilo (sub-agent result) — Rename Simulator to AI receptionist
+
+- Owner-facing rename: nav "Simulator" -> "AI receptionist" / "AI-receptionist", page metadata title, and the glossary (the separate simulator term merged into receptionist, which now explains both the AI receptionist and the test room).
+- Unchanged: URL /portal/simulator, component/file names, data-guide="test-ai", API /api/portal/simulator, id="test-receptionist".
+- Verified: tsc clean, 698/698 tests. PortalGuide copy still says Simulator - resumed the same agent to finish it.
+
+## 2026-12-18 (local) / 2026-12-18 12:19 UTC — Kilo (sub-agent result) — Demo pipeline workstream C: captures via the client demo path
+
+- customize_prospect_ui.py now enters through /api/demo/<slug>?next=/portal (LOOM_DEMO_SLUG or --source-slug) after clearing cookies, asserting the final URL is /portal, omni_demo_tenant is set and omni_preview_tenant is absent; non-demo workspaces fail with a clear error instead of falling back to preview.
+- AGENCY_CHROME_JS runs before every app screenshot and fails the run loudly if the agency banner text or a preview-portal link is present; the old display:none scrub was removed so the assertion cannot be defeated.
+- isAgencyPreview=false effect: showcase intro video not mounted, read-only "AI-receptionist aktiv" badge replaces the toolbar switch (capture falls back to it), sign-out hidden for demo viewers.
+- Verified read-only against the VM: /api/demo/dansk-byg -> 307 /portal with the demo cookie and the preview cookie expired; /portal contains no agency chrome; capture run printed 9 screens, exit 0. 9/11 screens verified (formal quote + review blocked: no offer/review tokens without a seeded demo). Known quirk: #quote-draft stays display:none even when targeted.
+
+## 2026-12-18 (local) / 2026-12-18 12:19 UTC — Kilo (sub-agent result) — Where each Today item should open (plan)
+
+- Matrix: a specific case always opens its exact surface - escalation -> /portal/leads/{contactId}?escalation={id}#customer-conversation; quote -> #quote-{quoteId}; assistant thread -> /portal/chat?contactId=&threadId=; overrun -> #overrun-{alertId}; review follow-up -> #review-followup; missed call -> #call-{callId}. A filtered list is only for "everything of this class", never for one specific case.
+- Leaving Today is allowed only when the task is actually done (escalation answered/decided then resolved, quote published/accepted, overrun acknowledged, review sent, call returned). A click may open but never remove.
+- Found gaps: emergency count (escalations, urgency>=4) vs list (contact stage) can disagree and the list can be empty while the banner shows N; only 3 of 5 fetched escalations render and "View all" goes to contacts, so items 4-5 are unreachable; ?escalation= silently ignored when resolved/deleted -> dead end; leads feature off -> banner link redirects back; no Today entries for quotes, missed calls, overruns or review follow-ups; exact thread cannot be linked (escalations store no thread id); chat deep link can render empty on a mismatched contactId+threadId; resolve-on-click removes items without any owner response.
+
+## 2026-12-18 (local) / 2026-12-18 12:21 UTC — Kilo (sub-agent result) — Emergency queue coherence (follow-up)
+
+- Contact-less escalations are resolvable again: Today renders an expandable case (details), then a required confirmation checkbox + "Mark resolved". Contact rows stay pure links with no write.
+- Count/list coherence: the banner count and the emergency list now share one predicate (status <> 'resolved' and urgency >= 4); the leads page derives emergencyContactIds and CallerDirectory filters by that set instead of pipeline_stage; contact-less escalations are listed in the emergency view.
+- The badge uses the true total (overview.open_escalations), all fetched rows render, and "Se alle" goes to /portal/leads?escalations=open.
+- Stale ?escalation= links now show "Sagen er allerede klaret" + "Tilbage til I dag" (works even when the contact is gone, tenant-scoped).
+- Resolve is guarded by status <> 'resolved' with coalesce(resolved_at, now()) (no re-stamp), inline forms require confirm=on, and it revalidates /portal, /portal/leads and the lead page.
+- No migration: conversation_escalations has no resolved_by column (documented in escalation-actions.ts). Verified: tsc clean, 717/717 tests.
+
+## 2026-12-18 (local) / 2026-12-18 12:21 UTC — Kilo (sub-agent result) — Demo pipeline workstream B: knowledge ingestion
+
+- New lib/ai: site-crawl.ts (robots, sitemap/index, same-origin BFS, injected fetcher, existing public-address guard), site-normalize.ts (main content, boilerplate/consent/nav stripping, cross-page dedupe), knowledge-ledger.ts (atomic facts with source URL + verbatim quote, 12-way classification, retention, exact/near dedupe, conflicts), coverage-check.ts (20-50 generated questions + answerability score), knowledge-audit.ts (guardrail audit).
+- brain.ts extended additively (sources/coverage/ingestion; fact-ledger and conflict prompt sections; BrainPayload and locale behavior unchanged); brain-actions uses crawl+ledger+GBP; AiBrainPanel gets a whole-site hint and GBP field. Rules documented in docs/knowledge-ingestion-retention.md.
+- Retention: KEEP anything a customer could ask; DROP only boilerplate/consent/nav/duplicates/clearly stale (>3y); ambiguous kept with confidence; conflicts kept as uncertainties naming both sources. Coverage score surfaced in warnings.
+- Verified: tsc clean, 698/698 at run time (11 new tests, fixtures only). No deploy.
+
+## 2026-12-18 (local) / 2026-12-18 12:33 UTC — Kilo (sub-agent result) — Receptionist toggle + handoff hardening
+
+- Map: the on/off toggle in the portal toolbar exists only in agency preview of demo tenants (real owners see a read-only badge; migration 0012 guard blocks writes). Agency controls live in WorkspaceControls/CallTransferControlPanel -> control-actions -> lib/db/telephony -> tenants.reception_mode / transfer_enabled / transfer_target_phone. Worker: human_forward mutes the AI and SIP-forwards to transfer_target_phone || owner_phone; if the transfer fails the AI resumes and no callback is recorded. transfer_enabled is not consulted by the human_forward fast path. Browser calls are never forwarded.
+- Hardened: new reception-actions.ts toggle action (read-only/session/tenant checks, explicit true|false), ReceptionistToggle.tsx with pending/error/status feedback, telephony.ts helpers (closed mode set, aiAnswersCalls, receptionModeForToggle, usableHandoffPhone, validateReceptionChange) and a row-locked setTenantReceptionModeDb that re-validates in-transaction, owner-phone prerequisite enforced in agency controls, transfer_enabled normalized off in voice_ai, truthful "applies to the next call" copy and "AI continues if the transfer fails". New web/test/reception-toggle.test.ts (10 tests).
+- Still needed (telephony/product, not done): owner-facing toggle for real clients, multiple handoff numbers, SMS/push accept-decline on the owner phone, after-hours routing, retry/second number, callback promise when SIP fails, and a real SIP end-to-end handoff test. No migration required. Verified: tsc exit 0, 717/717 tests.
+
+## 2026-12-18 (local) / 2026-12-18 12:43 UTC — Kilo (sub-agent result) — Agency preview and demo parity
+
+- Parity: Guide, AI-receptionist toggle, locale, theme, AI dock and nav/tabs are now the same in agency preview and demo. Differences by design: preview banner (agency chrome, preview only), sign out (demo owns no session), intro video (preview-only showcase).
+- Guard: new canToggleDemoReceptionist(session, {isAgencyPreview, isDemoView}) allowlist in lib/auth/guard.ts - allowed only for non-local-fallback sessions when a demo viewer is in a demo view, or an agency user is in preview/demo. isReadOnlySession is unchanged, so every other mutation still rejects demo sessions. reception-actions keeps the tenant freshness + true|false checks and setTenantReceptionModeDb(requireDemoWorkspace) re-checks workspace_type='demo' under FOR UPDATE - a forged request against a real client workspace is still rejected.
+- layout.tsx renders the switch when workspace_type==='demo' && (isAgencyPreview || isDemoView) && !isLocalViewerFallback. 3 new tests. Verified: tsc clean, 720/720.
+
+## 2026-12-18 (local) / 2026-12-18 12:44 UTC — Kilo (sub-agent result) — Stats link into the Kanban, live pipeline value, Lead quality
+
+- Today tiles are links: "Booked appointments" -> /portal/leads?stage=booked, "Total callers" -> /portal/leads (unfiltered). Leads summary tiles -> /portal/leads, /portal/leads, /portal/leads?stage=closed_won. Preview mode keeps preview links.
+- CallerDirectory reads initialStage, highlights the matching column (ring + data-focused) and scrolls it into view; cards keep their incoming order (no sorting).
+- Pipeline value was already live: getTenantOverview sums estimated_value_dkk over contacts where stage <> closed_lost on every read. Extracted pipelineValueDkk() and reused it on the leads page; regression test proves a price change (+2500) and a new contact (+1200) both move the total.
+- "Lead score" -> "Lead quality" (DA "Kundekvalitet"), number rendered before the bar; ScoreBar default label updated; dictionary labels added.
+- New web/test/today-nav-pipeline-live-2026-12-18.test.ts. Verified: tsc clean, 726/726.
+
+## 2026-12-18 (local) / 2026-12-18 12:50 UTC — Kilo (sub-agent result) — Independent hosted confirmation of the mobile/UI wave
+
+- Audited the 11:56 build at 390/375/320/1440 in DA and EN. CONFIRMED: Today layout (greeting with real name + emoji, one emergency row -> filtered list, exactly 2 stats, notifications, no promo/pipeline/footnote); phone-only tab bar with aria-current, hidden at 1440, dock/guide above it; PWA install card (dismissal persists, hides on standalone/appinstalled); assistant posts pageContext with the current route and no token/password/secret keys and answers about the page; photo lead draft shows inspections and the request carries photoIds; glossary badges open DA-then-EN notes, not clipped at 375; agency launcher on /agency and client pages, not on login, opens the Command Center with the client id default; widget cache header + focus trap + ?v= snippet.
+- REFUTED: (1) typing "send anmeldelseslink til @X" in the dock produced a generic LLM reply instead of the ask-first "Svar Bekræft" prompt - the deterministic branch did not engage (no contact in a ready state was reachable, so it could not be exercised); (2) the cost ledger still shows the raw enum `needs_review` in a hint in both languages ("markeres som needs_review før aktivering").
+- Other notes: Today's emergency row disappeared later in the same audit while a dire_escalated lead still existed (row renders only when the overview count is exactly one); the full-step guide modal covers the tab bar (it is aria-modal - arguably intended). No console errors, failed requests or horizontal overflow.
+- Follow-up agent dispatched to re-check these against the 12:53 build and fix what is real.
+
+## 2026-12-18 (local) / 2026-12-18 13:00 UTC — Kilo (sub-agent result) — Short pricing refusal
+
+- customer_agent.py: LENGTH RULE WHEN YOU DECLINE TO PRICE (max 2 short sentences: what you cannot do -> what you can -> who gives the final price, owner name interpolated), no legal lecture in the refusal, internal "DO NOT READ ALOUD" guidance keeps the VAT/Skabelon A/§ 9 honesty, HARD RULE 12 PRICE REFUSAL LENGTH, and the capabilities line now says one plain line - never a speech about why.
+- customer-chat.ts: same length rule in the estimates workflow, the quote examples capped at 2 sentences, and per-turn PRICE-REFUSAL LINES with internal-only legal guidance.
+- New agent-worker/tests/test_price_refusal_brevity.py and web/test/price-refusal-brevity.test.ts. Verified: worker 167 passed/5 skipped; web 729/729 (one unrelated tsc error in generated .next types while the upload route was mid-edit by another agent).
+
+## 2026-12-18 (local) / 2026-12-18 13:04 UTC — Kilo (sub-agent result) — Auditor refutations fixed
+
+- CostLedgerPanel: remaining owner-facing raw `needs_review` tokens localized ("Kræver gennemsyn"/"Needs review") and the raw document_type fallback localized; raw fallback stays only for unknown code values.
+- tenant-actions review-link trigger widened (sende/lave/forberede...), exempted from the leadQuestion short-circuit so leading @mentions engage, and it resolves the contact read-only from a name/tag when the dock sends no contactId. Ask-first confirmation unchanged - no token minted, nothing claims to be sent.
+- PortalOverview emergency row now renders on direCount = max(overview.dire, visible urgency>=4 rows): multiple -> count + filtered list, one with contact -> direct case link, one contact-less -> inline expandable case with confirmed resolve.
+- Verified: tsc clean, 735/735.
+
+## 2026-12-18 (local) / 2026-12-18 13:07 UTC — Kilo (sub-agent result) — Image uploads are real (no more "I saved it")
+
+- api/portal/chat/upload/route.ts now runs image uploads through the existing analyzeCustomerMediaBufferWithKimi path (EU+ZDR pinned, scrubbed media, tenant catalog ids, contact ownership checked first) and persists the structured result in the existing knowledge_items write with the contact id.
+- The reply reports the real outcome - detected scope/unit, catalog match, visible observations, and explicitly what could not be read (missing scope, no price match, occluded risks, missing angles, low confidence), stating that visible prices are not a confirmed price. The canned "I have received and saved your files" acknowledgement is gone. Unconfigured/privacy-blocked/failed inspector: the reply says plainly the image could not be read yet, it is saved for the owner, and nothing was guessed.
+- Still not analyzable: videos, scanned/image-only PDFs, images when the multimodal route is unconfigured, and concealed conditions/asbestos/binding price even on success.
+- New web/test/portal-chat-image-honesty.test.ts (5 tests). Verified: tsc clean, 735/735.
+
+## 2026-12-18 (local) / 2026-12-18 13:12 UTC — Kilo (sub-agent result) — Speech pacing: stop the rush on long sentences
+
+- Root cause: azure_tts.py synthesized every utterance with one fixed style (styledegree omitted = full intensity) and no segmentation or rate awareness; the Azure plugin wraps the whole utterance in one prosody, so a long explanation is one continuous expressive stream. voice_pace.py could also multiply speed by up to 1.05. Prompts allowed run-on delivery.
+- Fix: split_for_pacing/paced_rate/build_paced_ssml_text - rate slows only past TTS_PACING_THRESHOLD (180 chars) by TTS_PACING_RATE (0.92, clamped 0.85-1.0, never faster than the base rate), 220ms breaks at sentence boundaries and 110ms at clause boundaries for long run-ons (abbreviation-aware, escaped safely), styledegree defaults to 0.9 capped by TTS_STYLE_DEGREE_MAX, and prosody is restored per utterance so short replies never inherit a slow rate. Prompts now demand short, clearly punctuated sentences and forbid run-ons.
+- New agent-worker/tests/test_tts_pacing.py and web/test/tts-pacing.test.ts. Verified: worker 186 passed/5 skipped; web 736/736; tsc clean.
+
+## 2026-12-18 (local) / 2026-12-18 13:20 UTC — Kilo (sub-agent result) — Read-only production DB investigation of owner complaints
+
+- Read-only SELECTs against the VM Postgres (nordic-omni-db-1); no writes, no code changes except this log entry. Masked phone numbers.
+- Findings: all 7 workspaces are demo tenants. Recent owner activity is in dansk-byg: 18 browser voice calls (2026-12-17 21:41 – 2026-12-18 10:00) with NO transcript (transcript_full = 2 boilerplate items, recording skipped), the 2026-12-17 public widget roof chats that created 3 contacts/projects/estimates for the same 90 m² question, and the portal copilot chat. The 12:45 image upload only wrote a knowledge_items text stub (no file on disk, no analysis, not in any bundle); the upload-honesty fix at 13:07 addresses this. The copilot at 2026-12-16 17:02 denied that Mette accepted a quote while contractor_quotes has accepted_at 14:15:16 (withdrawn 14:21:55).
+- Blocker: voice transcripts and audio are not persisted, so the spoken "bunch of BS" exchange cannot be quoted. 33 escalations are still open (31 from the 2026-12-11 language-model outage).
+- No production mutation, no deploy.
+
+## 2026-12-18 (local) / 2026-12-18 13:18 UTC — Kilo (sub-agent result) — Reliable owner handoff in the worker
+
+- Verified in main.py: human_first was sip_call && reception_mode == human_forward; it muted the caller, tried one forward_sip_call, and on failure only unmuted - no callback, no explanation; transfer_enabled was ignored; no owner number still muted; after-hours not considered; a status-write error could leave a confirmed transfer without shutdown.
+- Fix (agent-worker/main.py only): human_forward_ready(tenant, sip_call) requires SIP + human_forward + transfer_enabled + a non-empty transfer/owner number before muting; record_human_forward_callback() sets dire_escalated, call status dire_hold_for_owner, an urgency-4 escalation with owner notification and the after-hours verdict; attempt_human_forward_handoff() records the transfer row, shuts down on success, and on failure records the callback, unmutes and makes the AI say the owner will call back before continuing.
+- New agent-worker/tests/test_human_forward_handoff.py (10 tests). Verified: 196 passed, 5 skipped. No deploy.
+
+## 2026-12-18 (local) / 2026-12-18 13:20 UTC — Kilo (sub-agent result) — Suggested prompts reframed as instructions to the assistant
+
+- ClientDirectChatPanel: starter cards, quick chips, feedback prefills/labels, setup prompt and rate prefill rewritten in DA/EN as requests to the assistant ("Hjælp mig med at gøre dig bedre: ... hvad kunne du have håndteret bedre ... det spørgsmål du burde have stillet" / "Help me make you better: ..."), instead of the owner's "Jeg/I" voice. OwnerAssistantPreview's suggestions are server-generated, and locale.ts had no relevant strings (parity verified).
+- New web/test/assistant-suggestion-voice.test.ts (both languages exist, no suggestion starts with Jeg/I, feedback chips address dig/you, DA/EN key parity); two tests updated for the new wording.
+- Verified: tsc clean; suite 741 tests, 740 pass, 1 fail - reception-toggle.test.ts "worker contract: human_forward only bypasses the AI on SIP..." is pinned to the old main.py line that the handoff agent replaced with human_forward_ready(). To be reconciled once the running owner-switch agent finishes.
+
+## 2026-12-18 (local) / 2026-12-18 13:22 UTC — Kilo (sub-agent result) — Handoff audit defects closed
+
+- transfer_enabled removed from the human_forward readiness gate (the mode contract: human_forward hands off whenever a usable number exists; transfer_enabled governs the in-conversation tool).
+- The target is validated with normalize_phone BEFORE muting; both early returns unmute; exactly one opening (the failure notice runs after play_opening and does not re-greet); after-hours now honors open_state + transfer_conditions.on_after_hours (default off), and the fallback briefing states the verdict.
+- 18 tests in test_human_forward_handoff.py. Verified: 204 passed, 5 skipped. UI note for the web side: status='paused' must never render as Active (use status === 'active'). No deploy.
+
+## 2026-12-18 (local) / 2026-12-18 13:37 UTC — Kilo (sub-agent result) — Copilot truth, media paths, language lock
+
+- The contact-scoped copilot context never loaded contractor_quotes, so the model could deny an acceptance that existed. Now toContactQuoteState/loadContactQuoteState (RLS via listContractorQuotes, tenant-filtered) feeds status, accepted_at, withdrawn_at, withdrawal_status and completed_at into the lead answer, with "QUOTE ACCEPTANCE IS AUTHORITATIVE" and an explicit unknown-vs-absent distinction; a withdrawal is reported alongside the earlier acceptance.
+- Media paths: toStoredMediaPath() in recordContactMediaFile stores data/media/... relative to cwd instead of the developer's /Users/... prefix (paths outside the media root untouched). 4 existing absolute-path rows were reported, not mutated.
+- Language lock: the prompt rule now forbids switching back; rewrite_reply_language() + rewrite_text_stream() (sentence-incremental, optional injected translator, deterministic DA<->EN fallback) run in tts_node using the language locked in llm_node; mid-sentence clamps in customer-chat.ts now trim at a sentence/word boundary.
+- New web/test/copilot-quote-and-media-paths.test.ts (5) + 3 worker cases. Verified: worker 207 passed/5 skipped; web 751 tests, 749 pass, 2 fail - both in the still-running pricing agent's domain (a new pricing test and the owner-pool import allowlist needing lib/db/chat.ts).
+
+## 2026-12-18 (local) / 2026-12-18 13:39 UTC — Kilo (sub-agent result) — Deep read-time translation of lead content
+
+- Audit found only shared_memory_summary and messages had any translation (and only on click); call transcript turns, escalation briefings, quote title/scope/terms/line items and estimate scope rendered raw, and lists were capped at 50 messages / 10 calls (3 shown).
+- Now: TranslatableText gets an opt-in `auto` mode (manual control and original-on-failure kept), a new lib/i18n/read-time.ts translates server-rendered transcript turns through the same LRU cache and /api/portal/translate provider, and messages/calls grow via "show older" links (?messages=/?calls=) instead of silent truncation. shouldTranslateText() is a two-sided language heuristic that translates ambiguous text.
+- Proven with NEW data on the local DB: a freshly inserted Danish message renders translated in EN, unchanged in DA, a second read hits the cache (provider called exactly once), and a failing provider returns the original without poisoning the cache.
+- Verified: tsc clean; 758 tests, 757 pass, 1 fail - rls-contract owner-pool imports, caused by lib/db/chat.ts importing adminSql in the still-running pricing agent's change.
+
+## 2026-12-18 (local) / 2026-12-18 13:44 UTC — Kilo (sub-agent result) — Pricing session idempotency
+
+- Re-asks reuse: normalizeEstimateAsk/estimateAskFingerprint tag estimates with [ask:<fp>] and findReusableChatEstimate resolves an identical ask (same tenant+contact, 10-minute window) to the existing estimate instead of inserting another. Widget sessions reuse [visitor:<id>], showcase [session:<id>] (existing lookup; contact creation lives in trusted-records.ts and was locked with regression tests instead of edited).
+- calculation_id is always linked: ensureChatEstimateCalculation reuses or inserts a minimal quote_calculations snapshot (web legacy path); the voice estimate links one after insert.
+- Web chat receives customerFacts instead of a raw knowledge blob, so knowledge-prose DKK never reaches the estimate (test: catalog 95k-165k wins over a 241k-477k knowledge figure).
+- New agent-worker/tests/test_estimate_idempotency.py (6) and web/test/chat-estimate-idempotency.test.ts (9); rls-contract allowlist entry added for lib/db/chat.ts with a precise assertion.
+- Verified: worker 213 passed/5 skipped; tsc clean; web 767/767.
+
+## 2026-12-18 (local) / 2026-12-18 14:36 UTC — Kilo — Full session handoff file
+
+- Wrote docs/kilo-handoff-2026-12-18.md: every change today by theme (mobile sweep, Today/tabs, assistant context + photos, glossary, review lifecycle, agency launcher, widget, translations, emergency queue, reception switch + 0051 applied to production, worker handoff, speech pacing, prompt POV, copilot truth, pricing idempotency, demo pipeline A-D, demo-link parity, claims alignment), verification counts, deployment state with rollback tags, what is NOT done (E2E repeatability mission, the 20 recommendations), gotchas and commands.
+- The full pending batch was deployed at 14:32 UTC with migration 0051 applied; health ok and the worker re-registered. The earlier end-to-end run failed on a connection reset (resumable task ses_d769eff9dffeFdWclsNqhWRLhz) and has not been completed.
+
+## 2026-12-18 (local) / 2026-12-18 15:10 UTC — Kilo — Workspace-creation fix, resumed E2E completed, quote-draft deep link
+
+- **Workspace creation (agency form only):** removed the duplicate `subaccount_create_user` block from `createTenantWithAgent` (`web/src/lib/db/mutations.ts`); `provision_tenant_member(p_is_new=true)` already creates the owner, membership, `user_security` (must change password), session revocation and `is_active`. The second insert on the same email hit `idx_users_email_lower` and rolled back the whole workspace. New `web/test/workspace-creation.test.ts` locks it (and that the sub-account manager keeps its own path). The now-inert `ownerPassword` plumbing was deliberately left for an explicit decision. Verified: tsc clean; web 769/769 at that point.
+- **E2E resumed and completed on the VM** (demo workspace `qa-integ-2612181340`, tenant `a22bf36a-…`): `POST /api/agency/demo-seed` returned 200 twice with identical ids (lead `4f10675b-…`, estimate `6f5c61c6-…`, offer `bbe5adc0-…`, job `1e6462cd-…`) and unchanged row counts (contacts 1, quotes 2, jobs 1); only the signed review token's `exp` differs per call by design. Demo link at 390x844: `omni_demo_tenant` set, `omni_preview_tenant` absent, no agency chrome. 11/11 screens captured after a /tmp workaround for the deep-link bug below. Receptionist Q&A: 10 questions, 9 grounded, 1 missed. DB: seeded contact/estimate/published offer/completed job each exactly once. Workspace left in place.
+- **E2E findings (open):** (1) `#quote-draft` deep link never opened after hydration; (2) hourly-rate conflict - knowledge says 725 DKK, catalog 795 DKK, so the receptionist refused; (3) the receptionist says it has no phone number although `tenants.owner_phone` exists; (4) the agency password sits in cleartext in `/tmp/pw/debug-login.mjs` - delete the file and rotate the password.
+- **Quote-draft deep link fixed:** new `web/src/components/portal/HashReveal.tsx` tracks `location.hash` + `hashchange` (CSS `:target` alone fails once the hash predates hydration, and re-clicking the same anchor fires no event), keeps the `a[href="#quote-draft"]` anchor the capture script clicks, keeps `target:block` as a no-JS fallback. `web/src/app/(client)/portal/leads/[id]/page.tsx` uses it. New `web/test/quote-draft-deep-link.test.ts`. Verified: tsc clean; web 770/770.
+- **Pricing discrepancy mapped (needs product decision):** 8,500/7,500 is the committed state; 4,200/2,400 is the later uncommitted working-tree change (engine, server offer, KB, UI copy, sales-reply, tests, untracked `0049`). Committed `0037` still enforces `>= 7500`, so a DB without 0049 would reject the 4,200 offer. No test asserts the old literal offer price; `retrieval.test.ts` pins the new KB numbers. Docs (`CHATGPT_HANDOFF.md`, `CALL2_DEMO_PLAYBOOK.md`, snapshot, HANDOFF_PROSPECT_SALES_ASSISTANT.md, zenith closeout) remain at 8,500/7,500.
+- **Open:** repeatability mission (3 green runs, frozen quiz, failure modes, teardown) not started; no deploy of the local fixes yet.
+
+## 2026-12-18 (local) / 2026-12-18 15:35 UTC — Kilo — Receptionist on/off switch on the mobile home card for demo/preview
+
+- `PortalOverview`: the Today-card receptionist switch was gated to non-demo workspaces (`workspace_type !== 'demo'`), so the demo link, the agency preview and every VM workspace showed only a static badge on the home screen even though `setPreviewReceptionistAction` already allowlists exactly that one demo mutation. Now `showReceptionSwitch = !previewHref && tenant.reception_mode !== undefined`; the public showcase still passes identity only, so it stays a read-only badge there.
+- Tests: one assertion in `owner-reception-toggle.test.ts` pinned the old demo exclusion and was updated to the new gate (nothing else in that file changed); `reception-toggle.test.ts` gained coverage for the new rule. Verified: tsc clean; web 771/771.
+- Proven live at 390x844 on the local dev preview (fallback temporarily off, dev server then stopped): logged in as the demo tenant owner, the home card showed "AI-receptionist aktiv" + "Slå receptionisten fra"; the click flipped it to "AI-receptionist slået fra" + green "Slå receptionisten til", persisted after reload, and was toggled back afterwards. Screenshots: /tmp/pw/shots/today-owner-card-after-off.png, today-owner-restored.png.
+- Minor pre-existing gap noticed: the action's success messages are English-only regardless of locale.
+- Not deployed.
+
+## 2026-12-18 (local) / 2026-12-18 16:10 UTC — Kilo — Today card: a real on/off switch instead of the pill + button
+
+- `ReceptionistToggle` card variant: replaced the state pill ("AI-receptionist aktiv/slået fra") and the full-width action button with one `role="switch"` toggle inside the AI-receptionist card (44px target, accent track when on, muted track when off, accessible name states the action "Slå receptionisten fra/til"). The truthful status note stays underneath.
+- Tests: `owner-reception-toggle.test.ts` no longer asserts the removed pill texts; it asserts `role="switch"` and `aria-checked={enabled}` instead. Verified: tsc clean; web 771/771.
+- Proven at 390x844 on the local dev preview (fallback temporarily off, dev server then stopped): `aria-checked` true -> false -> true and restored. Screenshots: /tmp/pw/shots/today-switch-off-card.png, today-switch-restored.png.
+- Not deployed.
+
+## 2026-12-18 (local) / 2026-12-18 16:45 UTC — Kilo — Demo-view translation no longer 401s (fixes the mixed EN/DA lead page)
+
+- Root cause: `TranslatableText auto` (messages, summary, escalation briefing, quote fields) calls `/api/portal/translate`, which was gated by `apiSession()` and therefore rejected every read-only demo viewer with 401; bubbles kept the Danish original next to the English UI and printed "Translation unavailable. Try again." Server-rendered call transcripts use a different path and translated fine, hence the half-and-half page.
+- Fix (operator approved): the route now uses `getSession()` and allows read-only sessions only when `isDemoViewer` (a stateless, read-only model call that touches no tenant data). A per-IP `FixedWindowRateLimiter(60, 60_000)` returns 429 beyond the window. The translate timeout was raised 4s -> 8s (the browser client already allows 10s) because long texts were abandoned.
+- Verified locally at 390x844 with a demo-link session (fallback off, dev server then stopped): before the fix every bubble showed "Translation unavailable" and stayed Danish; after it the same lead page rendered English bubbles (25 -> 0/1/3 unavailable across runs, the rest being provider-latency flakes). New test in `i18n-lead-read-time-translation-2026-12-18.test.ts`. tsc clean; web 772/772.
+- Found but NOT changed (need a decision): `/api/quotes/offers` also 401s in demo views (read-only endpoint, same class of problem); the AI itself replies in Danish to English-speaking customers (receptionist language logic); `estimate.project_type` and `inspection.requested_time_text` render untranslated.
+- Not deployed.

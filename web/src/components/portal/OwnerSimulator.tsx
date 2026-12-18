@@ -1,5 +1,6 @@
 'use client';
 
+import type { SimulatorAnalysis } from '@/lib/portal/simulator';
 import { useState } from 'react';
 import { RotateCcw, Send } from 'lucide-react';
 import { buttonClass } from '@/components/ui/form';
@@ -28,26 +29,37 @@ export function OwnerSimulator({
   const presets = isDanish ? PRESETS_DA : PRESETS_EN;
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState<string[]>([]);
+  const [analyses, setAnalyses] = useState<SimulatorAnalysis[]>([]);
+  const [catalog, setCatalog] = useState<{ id: string; service: string }[]>([]);
+  const [service, setService] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function run(next: string[]) {
+  async function run(next: string[], catalogItemId = service) {
+    if (next.length > 12) {
+      setError(t('Nulstil efter 12 beskeder.', 'Reset after 12 messages.'));
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
       const response = await fetch('/api/portal/simulator', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ tenantId, messages: next }),
+        body: JSON.stringify({ tenantId, messages: next, catalogItemId: catalogItemId || null }),
       });
       const payload = (await response.json().catch(() => ({}))) as {
-        analyses?: unknown[];
+        analyses?: SimulatorAnalysis[];
+        catalog?: { id: string; service: string }[];
         error?: string;
       };
-      if (!response.ok || !payload.analyses) {
+      if (!response.ok || payload.analyses?.length !== next.length) {
         setError(payload.error ?? t('Simuleringen kunne ikke køre.', 'The simulation could not run.'));
         return;
       }
+      setAnalyses(payload.analyses);
+      setCatalog(payload.catalog ?? []);
+      setService(catalogItemId);
       setMessages(next);
     } catch {
       setError(t('Kunne ikke nå serveren.', 'Could not reach the server.'));
@@ -60,10 +72,15 @@ export function OwnerSimulator({
     const text = input.trim();
     if (!text || busy) return;
     setInput('');
+    // Append even when the text repeats: a customer repeating themselves is a
+    // real turn and must be simulated, not deduplicated.
     void run([...messages, text]);
   }
 
   function reset() {
+    setInput('');
+    setAnalyses([]);
+    setService('');
     setMessages([]);
     setError(null);
   }
@@ -74,7 +91,7 @@ export function OwnerSimulator({
         <h2 className="text-[13.5px] font-medium text-[var(--text)]">
           {t('Skriv som en kunde', 'Type as a customer')}
         </h2>
-        <button type="button" onClick={reset} className={buttonClass('ghost', 'sm', 'min-h-11')}>
+        <button type="button" onClick={reset} disabled={busy} className={buttonClass('ghost', 'sm', 'min-h-11')}>
           <RotateCcw size={14} aria-hidden />
           {t('Nulstil', 'Reset')}
         </button>
@@ -87,10 +104,10 @@ export function OwnerSimulator({
             type="button"
             disabled={busy}
             onClick={() => {
-              setInput(preset.text);
-              void run([...messages, preset.text]);
+              setInput('');
+              void run([preset.text]);
             }}
-            className="text-[11.5px] text-[var(--text-secondary)] underline decoration-[var(--line)] underline-offset-4 hover:text-[var(--text)] disabled:opacity-50"
+            className="inline-flex min-h-11 items-center text-[11.5px] text-[var(--text-secondary)] underline decoration-[var(--line)] underline-offset-4 hover:text-[var(--text)] disabled:opacity-50"
           >
             {preset.label}
           </button>
@@ -103,17 +120,44 @@ export function OwnerSimulator({
             {t('Vælg et eksempel eller skriv en besked.', 'Pick an example or type a message.')}
           </p>
         ) : (
-          messages.map((message, index) => (
-            <div key={`${index}-${message.slice(0, 12)}`} className="flex justify-end">
-              <p className="max-w-[90%] rounded-xl rounded-br-sm bg-[var(--surface-raised)] px-3.5 py-2 text-[13px] leading-relaxed text-[var(--text)]">
-                {message}
+          analyses.map((result) => (
+            <div key={result.index} className="space-y-2">
+              <p className="ml-auto w-fit max-w-[90%] rounded-xl rounded-br-sm bg-[var(--surface-raised)] px-3.5 py-2 text-[13px] leading-relaxed text-[var(--text)]">
+                {result.text}
               </p>
+              <div className="space-y-1 border-l-2 border-[var(--line)] pl-3 text-[13px] text-[var(--text-secondary)]">
+                <p className="font-medium text-[var(--text)]">
+                  {result.language === 'da' ? t('Dansk', 'Danish') : t('Engelsk', 'English')}
+                  {' · '}{result.escalation ? t('Eskalering', 'Escalation') : t('Almindelig forespørgsel', 'Routine enquiry')}
+                </p>
+                {result.escalation && <p>{result.escalation.reason} · {result.escalation.briefing}</p>}
+                {result.effectiveSquareMeters != null && <p>{result.effectiveSquareMeters} m²</p>}
+                {result.currentScope.postcode && <p>{t('Postnummer', 'Postcode')} · {result.currentScope.postcode}</p>}
+                {result.refusals.length > 0 && <p>{t('Fravalgt', 'Declined')} · {result.refusals.join(', ')}</p>}
+                {result.visitIntent && <p>{t('Ønsker besigtigelse', 'Visit requested')}</p>}
+                {result.acceptanceIntent && <p>{t('Mulig accept', 'Possible acceptance')}</p>}
+                {result.estimatePreview ? (
+                  <p>{result.estimatePreview.service} · {result.estimatePreview.minimum.toLocaleString('da-DK')}–{result.estimatePreview.maximum.toLocaleString('da-DK')} kr.</p>
+                ) : <p>{result.estimateSkippedReason}</p>}
+              </div>
             </div>
           ))
         )}
       </div>
 
       <footer className="border-t border-[var(--line)] p-3">
+        {catalog.length > 0 && (
+          <label className="mb-2 block text-[12px] text-[var(--text-secondary)]">
+            {t('Ydelse til overslag', 'Service for estimate')}
+            <select className="input mt-1" disabled={busy} value={service} onChange={event => {
+              if (messages.length) void run(messages, event.target.value);
+              else setService(event.target.value);
+            }}>
+              <option value="">{t('Vælg en ydelse', 'Choose a service')}</option>
+              {catalog.map(item => <option key={item.id} value={item.id}>{item.service}</option>)}
+            </select>
+          </label>
+        )}
         {error ? <p className="mb-2 text-[12px] text-[var(--danger)]" role="alert">{error}</p> : null}
         <div className="flex items-end gap-2">
           <textarea

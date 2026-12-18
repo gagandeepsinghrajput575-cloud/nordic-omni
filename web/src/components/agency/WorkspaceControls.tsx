@@ -29,7 +29,7 @@ export function WorkspaceControls({ tenantId, status, workspaceType = 'demo', re
       </div>
       <div className="grid gap-3 border-t border-[var(--line)] bg-[var(--bg-raised)] p-5 text-[12px] leading-5 text-[var(--muted)] sm:grid-cols-3">
         <p><Bot size={15} className="mb-2 text-[var(--accent-primary)]" /><strong className="text-[var(--text)]">Voice AI</strong><br />Answers calls and chat using your approved knowledge.</p>
-        <p><PhoneForwarded size={15} className="mb-2 text-[var(--accent-primary)]" /><strong className="text-[var(--text)]">Human forward</strong><br />PSTN calls transfer to the owner phone. Requires a configured LiveKit SIP provider; browser calls and AI chat are unavailable.</p>
+        <p><PhoneForwarded size={15} className="mb-2 text-[var(--accent-primary)]" /><strong className="text-[var(--text)]">Human forward</strong><br />PSTN calls transfer to the owner phone. Requires an owner phone and a configured LiveKit SIP provider; without them the AI continues the call. Browser calls and AI chat are unavailable.</p>
         <p><Radio size={15} className="mb-2 text-[var(--accent-primary)]" /><strong className="text-[var(--text)]">Hybrid</strong><br />AI answers first; urgent or human-requested cases notify the owner.</p>
       </div>
       <div className="px-5 pb-4">{state.error || state.message ? <FormAlert tone={state.error ? 'error' : 'success'}>{state.error || state.message}</FormAlert> : null}<p className="mt-3 text-[11px] text-[var(--muted)]">Saving a DID updates routing records, not your telephone carrier. Configure the carrier and LiveKit trunk separately. Pausing or suspending revokes client sessions.</p></div>

@@ -1,4 +1,8 @@
-import { createHash } from 'node:crypto';
+import { customerCategories } from '../ai/retrieval';
+import { moneyDkk } from '../quotes/money';
+import { buildConfirmationFromFrozenSnapshot } from '@/lib/quotes/frozen-confirmation';
+import { buildCustomerFacingLineItems, detectPersonalizedPricingUsed, reconcileQuoteAmounts } from '@/lib/quotes/offer-integrity';
+import path from 'node:path';
 import type postgres from 'postgres';
 import { toMessage, type MessageRow } from './client-chat';
 import { adminSql, jsonb } from '@/lib/db/client';
@@ -62,6 +66,14 @@ export async function recordChatEstimate({
   unitEconomics?: UnitEconomicsQuoteResult | null;
 }): Promise<string> {
   return adminSql.begin(async (tx) => {
+    if (projectId) {
+      const [owned] = await tx`
+        select id from public.customer_projects
+        where tenant_id = ${tenantId}::uuid and contact_id = ${contactId}::uuid
+          and id = ${projectId}::uuid for share
+      `;
+      if (!owned) throw new Error('Project does not belong to this customer');
+    }
     // Pre-0042 schemas have no project_id column (and no customer_projects table).
     // Mirror requestChatInspection: try the project-linked write in a savepoint,
     // then fall back to the legacy insert instead of aborting the whole turn.
@@ -246,6 +258,14 @@ export async function requestChatInspection({
   notes: string;
 }): Promise<string> {
   return adminSql.begin(async (tx) => {
+    if (projectId) {
+      const [owned] = await tx`
+        select id from public.customer_projects
+        where tenant_id = ${tenantId}::uuid and contact_id = ${contactId}::uuid
+          and id = ${projectId}::uuid for share
+      `;
+      if (!owned) throw new Error('Project does not belong to this customer');
+    }
     const cleanTime = requestedTimeText.trim();
     const cleanAddress = address.trim();
     const cleanNotes = notes.trim();
@@ -507,7 +527,7 @@ export async function getAgencyTenantRecord(): Promise<Record<string, unknown> |
 export async function getTenantBySlugRecord(slug: string): Promise<Record<string, unknown> | null> {
   const rows = await adminSql`
     select t.id, t.name, t.slug, t.owner_name, t.owner_phone, t.owner_email,
-           t.default_language::text as default_language, t.status, t.workspace_type,
+           t.default_language::text as default_language, t.status, t.workspace_type, t.ai_auto_reply_default,
            cfg.greeting_script, cfg.voice_id
     from tenants t
     left join tenant_agent_config cfg on cfg.tenant_id = t.id
@@ -539,6 +559,7 @@ export async function getTenantHoursRecord(workspaceId: string): Promise<Record<
 }
 
 interface CatalogFact {
+  vat_included?: boolean;
   id: string;
   service?: string;
   price_dkk?: number;
@@ -569,8 +590,8 @@ export async function getTenantKnowledgeRecord(workspaceId: string): Promise<{
         from public.knowledge_items
        where tenant_id = ${workspaceId}::uuid
          and is_active = true
+         and category in ${adminSql(customerCategories.filter(category => category !== 'researched_resource'))}
        order by priority desc, category, title
-       limit 80
     `.catch(() => []),
   ]);
   return {
@@ -624,6 +645,25 @@ export async function getPublicBookingInvite(bookingId: string) {
   return rows[0] ?? null;
 }
 
+/**
+ * Stores a media path that is portable between machines.
+ *
+ * The uploader writes under `<cwd>/data/media/...`, but storing that absolute
+ * path baked the developer's home directory into the database
+ * (`/Users/<name>/.../web/data/media/...`). Existing readers resolve the stored
+ * value against `process.cwd()`, so a cwd-relative path like
+ * `data/media/<tenant>/<contact>/<file>` keeps working on every host while
+ * containing no machine-specific prefix.
+ */
+export function toStoredMediaPath(filePath: string, cwd: string = process.cwd()): string {
+  const mediaRoot = path.resolve(cwd, 'data', 'media');
+  const resolved = path.resolve(cwd, filePath);
+  if (resolved === mediaRoot || resolved.startsWith(mediaRoot + path.sep)) {
+    return path.relative(cwd, resolved).split(path.sep).join('/');
+  }
+  return filePath;
+}
+
 export async function recordContactMediaFile(input: {
   fileId: string;
   tenantId: string;
@@ -639,7 +679,7 @@ export async function recordContactMediaFile(input: {
     insert into public.contact_media (
       id, tenant_id, contact_id, file_path, file_name, mime_type, file_size_bytes, description, media_kind
     ) values (
-      ${input.fileId}, ${input.tenantId}, ${input.contactId}, ${input.filePath},
+      ${input.fileId}, ${input.tenantId}, ${input.contactId}, ${toStoredMediaPath(input.filePath)},
       ${input.fileName}, ${input.mimeType}, ${input.fileSizeBytes}, ${input.description}, ${input.mediaKind ?? 'image'}
     )
     returning id, tenant_id, contact_id, file_name, mime_type, file_size_bytes, description, media_kind, created_at
@@ -1802,6 +1842,7 @@ export function getComplaintBoardForTrade(tradeCategory: TradeCategory): Complai
 }
 
 export interface AcceptedOfferSnapshot {
+  durableConfirmationDeliveredAtIso?: string;
   snapshotVersion: number;
   quoteId: string;
   tenantId: string;
@@ -1815,6 +1856,8 @@ export interface AcceptedOfferSnapshot {
   contractorName: string;
   cvrNumber: string;
   contractorContact: string;
+  confirmationEmail?: string;
+  confirmationPhone?: string;
   customerName: string | null;
   customerEmail: string | null;
   customerPhone: string | null;
@@ -1874,6 +1917,7 @@ export interface ContractorQuoteRecord {
 }
 
 export interface PublicFormalOfferRecord extends ContractorQuoteRecord {
+  receipt_acknowledged_at: string | null;
   tenant_name: string;
   tenant_slug: string;
   owner_name: string;
@@ -1962,11 +2006,11 @@ export async function createContractorQuoteRecord(input: {
   }
 
   const vatRate = input.vatRate ?? 0.25;
-  const baseExVatDkk = Math.round(input.baseExVatDkk * 100) / 100;
+  const baseExVatDkk = moneyDkk(input.baseExVatDkk);
   const totalIncVatDkk =
     input.totalIncVatDkk !== undefined
-      ? Math.round(input.totalIncVatDkk * 100) / 100
-      : Math.round(baseExVatDkk * (1 + vatRate) * 100) / 100;
+      ? moneyDkk(input.totalIncVatDkk)
+      : moneyDkk(baseExVatDkk, vatRate);
 
   if (baseExVatDkk < 0 || totalIncVatDkk < 0 || vatRate < 0 || vatRate > 0.5) {
     throw new OfferTransitionError('Invalid quote monetary amounts or VAT rate', 400);
@@ -1976,7 +2020,6 @@ export async function createContractorQuoteRecord(input: {
   const paymentTerms = input.paymentTerms ?? 'Netto 14 dage efter aflevering';
   const personalizedPricingDisclosed = Boolean(input.personalizedPricingDisclosed);
   const lineItems = (input.lineItems ?? []) as postgres.JSONValue;
-  const projectId = input.projectId ?? null;
   const sourceEstimateId = input.sourceEstimateId ?? null;
   const reviewedByUserId = input.reviewedByUserId ?? null;
   const cleanIdemKey = input.idempotencyKey?.trim().slice(0, 200) || null;
@@ -1989,13 +2032,34 @@ export async function createContractorQuoteRecord(input: {
     // Serialize concurrent version allocation per (tenant, contact) to prevent version_number races.
     await tx`select pg_advisory_xact_lock(hashtext(${`${input.tenantId}:${input.contactId}`}))`;
 
+    let projectId = input.projectId ?? null;
+    if (sourceEstimateId) {
+      const [estimate] = await tx`
+        select to_jsonb(pe)->>'project_id' as project_id from public.project_estimates pe
+         where pe.id = ${sourceEstimateId}::uuid and pe.contact_id = ${input.contactId}::uuid
+           and pe.tenant_id = ${input.tenantId}::uuid for share
+      `;
+      if (!estimate || (projectId && estimate.project_id && estimate.project_id !== projectId)) {
+        throw new OfferTransitionError('Estimate does not match this customer or project', 400);
+      }
+      projectId = projectId ?? (estimate.project_id ? String(estimate.project_id) : null);
+    }
+    if (projectId) {
+      const [project] = await tx`
+        select id from public.customer_projects
+        where id = ${projectId}::uuid and tenant_id = ${input.tenantId}::uuid
+          and contact_id = ${input.contactId}::uuid for share
+      `;
+      if (!project) throw new OfferTransitionError('Project does not belong to this customer', 400);
+    }
+
     let idempotencyColumnAvailable = true;
     if (cleanIdemKey) {
       const existingLookup = await tx
         .savepoint(async (sp) => {
           const [row] = await sp`
             select
-              id, tenant_id, contact_id, source_estimate_id, version_number,
+              id, tenant_id, contact_id, project_id, source_estimate_id, version_number,
               quote_kind, status, trade_category, title, scope_summary,
               contractor_name, cvr_number, contractor_contact, payment_terms,
               personalized_pricing_disclosed,
@@ -2023,6 +2087,9 @@ export async function createContractorQuoteRecord(input: {
           throw err;
         });
       idempotencyColumnAvailable = existingLookup.supported;
+      if (!idempotencyColumnAvailable) {
+        throw new OfferTransitionError('Retry-safe quote creation requires database migration 0042.', 409);
+      }
       const existing = existingLookup.existing;
       if (existing) {
         if (String(existing.contact_id) !== input.contactId) {
@@ -2031,6 +2098,23 @@ export async function createContractorQuoteRecord(input: {
             409,
           );
         }
+        const [match] = await tx`
+          select id from public.contractor_quotes
+           where id = ${existing.id}::uuid
+             and tenant_id = ${input.tenantId}::uuid
+             and project_id is not distinct from ${projectId}::uuid
+             and source_estimate_id is not distinct from ${sourceEstimateId}::uuid
+             and quote_kind = ${input.quoteKind} and trade_category = ${tradeCategory}
+             and title = ${input.title} and scope_summary = ${input.scopeSummary}
+             and base_ex_vat_dkk = ${baseExVatDkk} and vat_rate = ${vatRate}
+             and total_inc_vat_dkk = ${totalIncVatDkk} and line_items_json = ${jsonb(lineItems)}::jsonb
+             and payment_terms = ${paymentTerms} and personalized_pricing_disclosed = ${personalizedPricingDisclosed}
+             and cvr_number = ${input.cvrNumber ?? ''}
+             and (${!input.contractorName} or contractor_name = ${input.contractorName?.trim() ?? ''})
+             and (${!input.contractorContact} or contractor_contact = ${input.contractorContact?.trim() ?? ''})
+             and (${!input.expiresAt} or expires_at = ${input.expiresAt ?? null}::timestamptz)
+        `;
+        if (!match) throw new OfferTransitionError('This retry key belongs to a different quote payload', 409);
         return {
           ...mapContractorQuoteRow(existing as Record<string, unknown>),
           idempotentReplay: true,
@@ -2192,6 +2276,8 @@ export async function updateContractorQuoteDraftRecord(input: {
   tenantId: string;
   quoteId: string;
   reviewedByUserId: string;
+  reviewOnly?: boolean;
+  expectedUpdatedAt?: string;
   title?: string;
   scopeSummary?: string;
   contractorName?: string;
@@ -2210,7 +2296,7 @@ export async function updateContractorQuoteDraftRecord(input: {
   }
 
   const [existing] = await adminSql`
-    select id, status, base_ex_vat_dkk::float8 as base_ex_vat_dkk, vat_rate::float8 as vat_rate
+    select id, status, updated_at::text as revision, personalized_pricing_disclosed, line_items_json, total_inc_vat_dkk, base_ex_vat_dkk::float8 as base_ex_vat_dkk, vat_rate::float8 as vat_rate
       from public.contractor_quotes
      where id = ${input.quoteId}::uuid
        and tenant_id = ${input.tenantId}::uuid
@@ -2226,19 +2312,44 @@ export async function updateContractorQuoteDraftRecord(input: {
     );
   }
 
+  if (input.expectedUpdatedAt && Date.parse(input.expectedUpdatedAt) !== Date.parse(String(existing.revision))) {
+    throw new OfferTransitionError('Draft changed. Refresh before continuing.', 409);
+  }
+  const priceChanged = input.baseExVatDkk !== undefined || input.totalIncVatDkk !== undefined || input.vatRate !== undefined;
   const nextVatRate = input.vatRate ?? Number(existing.vat_rate ?? 0.25);
   const nextBaseExVat =
     input.baseExVatDkk !== undefined
-      ? Math.round(input.baseExVatDkk * 100) / 100
+      ? moneyDkk(input.baseExVatDkk)
       : Number(existing.base_ex_vat_dkk);
   const nextTotalIncVat =
     input.totalIncVatDkk !== undefined
-      ? Math.round(input.totalIncVatDkk * 100) / 100
-      : Math.round(nextBaseExVat * (1 + nextVatRate) * 100) / 100;
+      ? moneyDkk(input.totalIncVatDkk)
+      : !priceChanged ? Number(existing.total_inc_vat_dkk) : moneyDkk(nextBaseExVat, nextVatRate);
 
   if (nextBaseExVat < 0 || nextTotalIncVat < 0 || nextVatRate < 0 || nextVatRate > 0.5) {
     throw new OfferTransitionError('Invalid quote monetary amounts or VAT rate', 400);
   }
+
+  const previousItems = parseJsonField<unknown[]>(existing.line_items_json, []);
+  const singleLine = previousItems.length === 1 ? previousItems[0] as Record<string, unknown> | null : null;
+  const aggregate = singleLine?.quantity === 1 && (singleLine.unit === 'opgave' || singleLine.unit === 'entreprise');
+  if (detectPersonalizedPricingUsed(input.lineItems) && !(input.personalizedPricingDisclosed ?? existing.personalized_pricing_disclosed)) {
+    throw new OfferTransitionError('Disclose personalized pricing before applying it', 400);
+  }
+  if (input.lineItems) {
+    const submitted = reconcileQuoteAmounts({ baseExVatDkk: nextBaseExVat, vatRate: nextVatRate, totalIncVatDkk: nextTotalIncVat, lineItems: input.lineItems });
+    if (!submitted.ok) throw new OfferTransitionError(submitted.issues.map(issue => issue.message).join(' '), 400);
+  }
+  const items = input.lineItems ? buildCustomerFacingLineItems(input.lineItems, nextTotalIncVat, nextVatRate) : (priceChanged
+    ? aggregate
+      ? [{ ...singleLine, title: input.title ?? singleLine?.title, unitPriceIncVatDkk: nextTotalIncVat, lineTotalIncVatDkk: nextTotalIncVat }]
+      : buildCustomerFacingLineItems(previousItems, nextTotalIncVat, nextVatRate)
+    : undefined);
+  const check = reconcileQuoteAmounts({
+    baseExVatDkk: nextBaseExVat, vatRate: nextVatRate, totalIncVatDkk: nextTotalIncVat,
+    lineItems: items ?? parseJsonField<unknown[]>(existing.line_items_json, []),
+  });
+  if (!check.ok) throw new OfferTransitionError(check.issues.map(issue => issue.message).join(' '), 400);
 
   const [updated] = await adminSql`
     update public.contractor_quotes
@@ -2252,14 +2363,15 @@ export async function updateContractorQuoteDraftRecord(input: {
            base_ex_vat_dkk = ${nextBaseExVat},
            vat_rate = ${nextVatRate},
            total_inc_vat_dkk = ${nextTotalIncVat},
-           line_items_json = coalesce(${input.lineItems !== undefined ? jsonb(input.lineItems as postgres.JSONValue) : null}::jsonb, line_items_json),
+           line_items_json = coalesce(${items !== undefined ? jsonb(items as postgres.JSONValue) : null}::jsonb, line_items_json),
            expires_at = case when ${input.expiresAt !== undefined} then ${input.expiresAt ?? null}::timestamptz else expires_at end,
-           reviewed_by_user_id = ${input.reviewedByUserId}::uuid,
-           reviewed_at = now(),
+           reviewed_by_user_id = ${input.reviewOnly ? input.reviewedByUserId : null}::uuid,
+           reviewed_at = case when ${Boolean(input.reviewOnly)} then now() else null end,
            updated_at = now()
      where id = ${input.quoteId}::uuid
        and tenant_id = ${input.tenantId}::uuid
        and status = 'draft'
+       and updated_at = ${String(existing.revision)}::timestamptz
     returning
       id, tenant_id, contact_id, source_estimate_id, version_number,
       quote_kind, status, trade_category, title, scope_summary,
@@ -2285,6 +2397,7 @@ export async function publishContractorQuoteRecord(input: {
   tenantId: string;
   quoteId: string;
   reviewedByUserId: string;
+  expectedUpdatedAt?: string;
   expiresAt?: string | null;
   contractorContact?: string | null;
 }): Promise<ContractorQuoteRecord> {
@@ -2293,6 +2406,35 @@ export async function publishContractorQuoteRecord(input: {
   }
 
   const row = await adminSql.begin(async (tx) => {
+    const [owner] = await tx`select contact_id from public.contractor_quotes
+      where id = ${input.quoteId}::uuid and tenant_id = ${input.tenantId}::uuid`;
+    if (!owner) throw new OfferTransitionError('Quote not found', 404);
+    await tx`select pg_advisory_xact_lock(hashtext(${`${input.tenantId}:${owner.contact_id}`}))`;
+    // Lock siblings in one stable order before superseding any published version.
+    const siblings = await tx`
+      select q.id, q.version_number, q.status, q.quote_kind, q.reviewed_at, q.reviewed_by_user_id,
+             q.updated_at::text as revision, to_jsonb(q)->>'project_id' as project_id
+        from public.contractor_quotes q
+       where q.tenant_id = ${input.tenantId}::uuid
+         and q.contact_id = (select contact_id from public.contractor_quotes
+                              where id = ${input.quoteId}::uuid and tenant_id = ${input.tenantId}::uuid)
+       order by q.id for update
+    `;
+    const target = siblings.find(row => row.id === input.quoteId);
+    if (!target || target.status !== 'draft' || !target.reviewed_at ||
+        target.reviewed_by_user_id !== input.reviewedByUserId ||
+        (input.expectedUpdatedAt && Date.parse(input.expectedUpdatedAt) !== Date.parse(String(target.revision)))) {
+      throw new OfferTransitionError('Quote changed or requires review. Refresh before publishing.', 409);
+    }
+    if (siblings.some(row => row.project_id === target.project_id && row.quote_kind === target.quote_kind &&
+        Number(row.version_number) > Number(target.version_number) && row.status !== 'draft')) {
+      throw new OfferTransitionError('A newer version has already been published.', 409);
+    }
+    if (target.quote_kind === 'formal_offer' && siblings.some(row =>
+      row.project_id === target.project_id && row.quote_kind === 'formal_offer' &&
+      row.status === 'accepted')) {
+      throw new OfferTransitionError('This project already has an accepted offer.', 409);
+    }
     // Scope superseding by project_id (0042) so publishing a formal offer for Job B
     // never supersedes Job A's active published formal offer for the same customer.
     // Fall back safely inside a savepoint on pre-0042 schemas without project_id.
@@ -2331,7 +2473,7 @@ export async function publishContractorQuoteRecord(input: {
                  expires_at = coalesce(${input.expiresAt ?? null}::timestamptz, q.expires_at, now() + interval '30 days'),
                  updated_at = now()
             from target t
-           where q.id = t.id
+           where q.id = t.id and q.status = 'draft'
              and q.tenant_id = t.tenant_id
           returning
             q.id, q.tenant_id, q.contact_id, q.source_estimate_id, q.version_number,
@@ -2394,7 +2536,7 @@ export async function publishContractorQuoteRecord(input: {
              expires_at = coalesce(${input.expiresAt ?? null}::timestamptz, q.expires_at, now() + interval '30 days'),
              updated_at = now()
         from target t
-       where q.id = t.id
+       where q.id = t.id and q.status = 'draft'
          and q.tenant_id = t.tenant_id
       returning
         q.id, q.tenant_id, q.contact_id, q.source_estimate_id, q.version_number,
@@ -2432,6 +2574,22 @@ export async function publishContractorQuoteRecord(input: {
   return mapContractorQuoteRow(row as Record<string, unknown>);
 }
 
+export async function acknowledgeQuoteReceipt(input: {
+  tenantId: string; contactId: string; quoteId: string; versionNumber: number; sha256: string;
+}) {
+  const [row] = await adminSql`
+    update public.contractor_quotes
+       set receipt_acknowledged_at = coalesce(receipt_acknowledged_at, clock_timestamp())
+     where id = ${input.quoteId}::uuid and tenant_id = ${input.tenantId}::uuid
+       and contact_id = ${input.contactId}::uuid and version_number = ${input.versionNumber}
+       and accepted_artifact_sha256 = ${input.sha256}
+       and quote_kind = 'formal_offer' and status = 'accepted'
+       and accepted_at is not null
+    returning receipt_acknowledged_at
+  `;
+  return row?.receipt_acknowledged_at ?? null;
+}
+
 export async function getPublicFormalOfferByTokenRecord(input: {
   tenantId: string;
   contactId: string;
@@ -2456,6 +2614,7 @@ export async function getPublicFormalOfferByTokenRecord(input: {
            q.withdrawal_status, q.withdrawn_at, q.completed_at,
            q.accepted_snapshot_json, q.accepted_artifact_sha256,
            q.created_at, q.updated_at,
+           to_jsonb(q)->>'receipt_acknowledged_at' as receipt_acknowledged_at,
            t.name as tenant_name, t.slug as tenant_slug,
            t.owner_name, t.owner_email, t.owner_phone,
            c.full_name as contact_name, c.email as contact_email, c.phone_number as contact_phone
@@ -2474,6 +2633,7 @@ export async function getPublicFormalOfferByTokenRecord(input: {
   const base = mapContractorQuoteRow(row as Record<string, unknown>);
   return {
     ...base,
+    receipt_acknowledged_at: row.receipt_acknowledged_at ? String(row.receipt_acknowledged_at) : null,
     tenant_name: String(row.tenant_name),
     tenant_slug: String(row.tenant_slug),
     owner_name: String(row.owner_name),
@@ -2557,7 +2717,7 @@ export async function acceptContractorQuoteRecord(input: {
 
   const acceptedAtIso = new Date().toISOString();
   const snapshot: AcceptedOfferSnapshot = {
-    snapshotVersion: 1,
+    snapshotVersion: 3,
     quoteId: candidate.id,
     tenantId: candidate.tenant_id,
     contactId: candidate.contact_id,
@@ -2570,6 +2730,8 @@ export async function acceptContractorQuoteRecord(input: {
     contractorName: candidate.contractor_name,
     cvrNumber: candidate.cvr_number,
     contractorContact: candidate.contractor_contact,
+    confirmationEmail: candidate.owner_email ?? "",
+    confirmationPhone: candidate.owner_phone ?? "",
     customerName: candidate.contact_name,
     customerEmail: candidate.contact_email,
     customerPhone: candidate.contact_phone,
@@ -2591,11 +2753,20 @@ export async function acceptContractorQuoteRecord(input: {
     withdrawalStatus: 'active',
   };
 
-  const artifactSha256 = createHash('sha256')
-    .update(JSON.stringify(snapshot))
-    .digest('hex');
+  const artifactSha256 = buildConfirmationFromFrozenSnapshot(snapshot, candidate.owner_email, candidate.owner_phone).sha256;
 
-  const [updated] = await adminSql`
+  const [updated] = await adminSql.begin(async tx => {
+    await tx`select pg_advisory_xact_lock(hashtext(${`${input.tenantId}:${input.contactId}`}))`;
+    const [conflict] = await tx`
+      select q.id from public.contractor_quotes q
+        join public.contractor_quotes target on target.id = ${input.quoteId}::uuid
+       where q.tenant_id = ${input.tenantId}::uuid and q.contact_id = ${input.contactId}::uuid
+         and q.quote_kind = 'formal_offer' and q.status = 'accepted'
+         and (to_jsonb(q)->>'project_id') is not distinct from (to_jsonb(target)->>'project_id')
+       limit 1
+    `;
+    if (conflict) throw new OfferTransitionError('A quote is already accepted for this project', 409);
+    return await tx`
     update public.contractor_quotes
        set status = 'accepted',
            accepted_at = ${acceptedAtIso}::timestamptz,
@@ -2613,7 +2784,7 @@ export async function acceptContractorQuoteRecord(input: {
        and status = 'published'
        and version_number = ${candidate.version_number}
        and reviewed_at is not null
-       and (expires_at is null or expires_at > now())
+       and (expires_at is null or expires_at > clock_timestamp())
     returning
       id, tenant_id, contact_id, source_estimate_id, version_number,
       quote_kind, status, trade_category, title, scope_summary,
@@ -2628,7 +2799,8 @@ export async function acceptContractorQuoteRecord(input: {
       withdrawal_status, withdrawn_at, completed_at,
       accepted_snapshot_json, accepted_artifact_sha256,
       created_at, updated_at
-  `;
+    `;
+  });
 
   if (!updated) {
     throw new OfferTransitionError('Formal offer acceptance conflicted with a concurrent update', 409);
@@ -2659,6 +2831,8 @@ export async function recordCustomerWithdrawalRecord(input: {
 
   const [quote] = await adminSql`
     select status, withdrawal_status, accepted_at,
+           (to_jsonb(contractor_quotes)->>'completed_work_percent')::int as completed_work_percent,
+           to_jsonb(contractor_quotes)->>'receipt_acknowledged_at' as receipt_acknowledged_at,
            early_start_requested, early_start_acknowledged, completed_at,
            total_inc_vat_dkk::float8 as total_inc_vat_dkk,
            accepted_snapshot_json
@@ -2685,12 +2859,13 @@ export async function recordCustomerWithdrawalRecord(input: {
   }
 
   const snapshot = parseJsonField<Record<string, unknown>>(quote.accepted_snapshot_json, {});
-  const durableDeliveredAtIso =
+  const durableDeliveredAtIso = quote.receipt_acknowledged_at ? String(quote.receipt_acknowledged_at) :
     typeof snapshot.durableConfirmationDeliveredAtIso === 'string'
       ? snapshot.durableConfirmationDeliveredAtIso
       : null;
   const completedWorkRatio =
-    typeof snapshot.completedWorkRatio === 'number' ? snapshot.completedWorkRatio : 0;
+    quote.completed_work_percent != null ? Number(quote.completed_work_percent) / 100 :
+    typeof snapshot.completedWorkRatio === 'number' ? snapshot.completedWorkRatio : undefined;
   const acceptedAtIso = new Date(quote.accepted_at as string).toISOString();
   const completedAtIso = quote.completed_at
     ? new Date(quote.completed_at as string).toISOString()
@@ -2813,6 +2988,8 @@ export async function completeContractorQuoteWorkRecord(input: {
        set completed_at = ${effectiveCompletedAt}::timestamptz,
            withdrawal_status = case
              when early_start_requested = true and early_start_acknowledged = true
+               and coalesce(to_jsonb(contractor_quotes)->>'receipt_acknowledged_at',
+                            accepted_snapshot_json->>'durableConfirmationDeliveredAtIso')::timestamptz <= ${effectiveCompletedAt}::timestamptz
              then 'lost_on_completion'
              else withdrawal_status
            end,
@@ -2820,7 +2997,8 @@ export async function completeContractorQuoteWorkRecord(input: {
      where id = ${input.quoteId}::uuid
        and tenant_id = ${input.tenantId}::uuid
        and status = 'accepted'
-       and withdrawal_status <> 'withdrawn'
+       and withdrawal_status <> 'withdrawn' and completed_at is null
+       and ${effectiveCompletedAt}::timestamptz between accepted_at and clock_timestamp()
     returning
       id, tenant_id, contact_id, source_estimate_id, version_number,
       quote_kind, status, trade_category, title, scope_summary,
@@ -2909,11 +3087,17 @@ export async function createOrGetOverrunAlertRecord(input: {
     throw new OfferTransitionError('Reviewed baseline total must be greater than zero', 400);
   }
 
+  if (input.revisedIncVatDkk != null && input.revisedExVatDkk != null) {
+    throw new OfferTransitionError('Provide only one VAT basis for the revised amount', 400);
+  }
+  if ((input.revisedIncVatDkk ?? input.revisedExVatDkk ?? 0) < 0) {
+    throw new OfferTransitionError('Revised total cannot be negative', 400);
+  }
   let revisedIncVatDkk: number;
   if (typeof input.revisedIncVatDkk === 'number' && Number.isFinite(input.revisedIncVatDkk)) {
-    revisedIncVatDkk = Math.round(input.revisedIncVatDkk * 100) / 100;
+    revisedIncVatDkk = moneyDkk(input.revisedIncVatDkk);
   } else if (typeof input.revisedExVatDkk === 'number' && Number.isFinite(input.revisedExVatDkk)) {
-    revisedIncVatDkk = Math.round(input.revisedExVatDkk * (1 + Number(quote.vat_rate)) * 100) / 100;
+    revisedIncVatDkk = moneyDkk(input.revisedExVatDkk, Number(quote.vat_rate));
   } else {
     throw new OfferTransitionError('revisedIncVatDkk or revisedExVatDkk is required', 400);
   }
@@ -2925,7 +3109,7 @@ export async function createOrGetOverrunAlertRecord(input: {
   // Exact integer øre comparison matching evaluateEstimateOverrunAlert (strictly > +15.00%)
   const baselineOre = Math.round(baselineIncVatDkk * 100);
   const revisedOre = Math.round(revisedIncVatDkk * 100);
-  const overrunTriggered = revisedOre * 10_000 > baselineOre * 11_500;
+  const overrunTriggered = BigInt(revisedOre) * 10_000n > BigInt(baselineOre) * 11_500n;
   // UNIT CONTRACT: `quote_overrun_alerts.overrun_pct` and this function's
   // `overrunPct` result are percentage points (15 means +15 %), because the
   // portal renders them directly with a `%` suffix. The compliance helper
@@ -3955,7 +4139,7 @@ export interface ShowcasePricingReviewInput {
 
 /**
  * Persists a 1-glance agency pricing/callback review dossier from the public demo.
- * Enforces the 7,500 DKK floor and deduplicates open pending requests per prospect session.
+ * Enforces the 2,400 DKK ($350 USD receptionist-only) floor and deduplicates open pending requests per prospect session.
  */
 export async function recordShowcasePricingReview(
   input: ShowcasePricingReviewInput,
@@ -3970,8 +4154,8 @@ export async function recordShowcasePricingReview(
     throw new Error('Invalid tenantId');
   }
   const price = Math.round(input.proposedPriceDkk);
-  if (!Number.isFinite(price) || price < 7500) {
-    throw new Error('Proposed price cannot be below the 7,500 DKK monthly floor');
+  if (!Number.isFinite(price) || price < 2400) {
+    throw new Error('Proposed price cannot be below the 2,400 DKK monthly floor');
   }
   const requestType: 'standard_offer' | 'callback' =
     input.requestType === 'callback' ? 'callback' : 'standard_offer';
@@ -4078,7 +4262,7 @@ function mapProspectSessionRow(row: Record<string, unknown>): ProspectSessionSta
               ((t as ProspectTurn).role === 'owner' || (t as ProspectTurn).role === 'assistant') &&
               typeof (t as ProspectTurn).text === 'string',
           )
-          .slice(-15)
+          .slice(-32)
       : [],
     testCallSummary:
       testSummaryRaw && typeof testSummaryRaw === 'object' && Array.isArray(testSummaryRaw.observedFacts)
@@ -4170,7 +4354,7 @@ export async function updateProspectSessionStateRecord(
     update public.prospect_sessions
        set setup_answers_json = coalesce(${patch.setupAnswers ? jsonb(patch.setupAnswers.slice(0, 3)) : null}::jsonb, setup_answers_json),
            draft_rules_json = coalesce(${patch.draftRules ? jsonb(patch.draftRules.slice(0, 5)) : null}::jsonb, draft_rules_json),
-           turns_json = coalesce(${patch.turns ? jsonb(patch.turns.slice(-15) as unknown as postgres.JSONValue) : null}::jsonb, turns_json),
+           turns_json = coalesce(${patch.turns ? jsonb(patch.turns.slice(-32) as unknown as postgres.JSONValue) : null}::jsonb, turns_json),
            last_action = coalesce(${patch.lastAction ?? null}::text, last_action),
            unresolved_question = coalesce(${patch.unresolvedQuestion ?? null}::text, unresolved_question),
            requested_asset = coalesce(${patch.requestedAsset ?? null}::text, requested_asset),
@@ -4184,3 +4368,23 @@ export async function updateProspectSessionStateRecord(
   return row ? mapProspectSessionRow(row as Record<string, unknown>) : null;
 }
 
+
+export async function recordPartialQuoteWork(input: {
+  tenantId: string; quoteId: string; userId: string; percent: number; expectedUpdatedAt: string;
+}) {
+  if (!Number.isInteger(input.percent) || input.percent < 0 || input.percent > 99) {
+    throw new OfferTransitionError('Partial work must be 0–99%', 400);
+  }
+  const [row] = await adminSql`
+    update public.contractor_quotes
+       set completed_work_percent = ${input.percent}, progress_recorded_by = ${input.userId}::uuid,
+           updated_at = greatest(clock_timestamp(), updated_at + interval '1 millisecond')
+     where id = ${input.quoteId}::uuid and tenant_id = ${input.tenantId}::uuid
+       and status = 'accepted' and quote_kind = 'formal_offer'
+       and completed_at is null and withdrawn_at is null
+       and (completed_work_percent is null or completed_work_percent <= ${input.percent})
+       and date_trunc('milliseconds', updated_at) = ${input.expectedUpdatedAt}::timestamptz
+    returning id
+  `;
+  if (!row) throw new OfferTransitionError('Quote changed or closed. Refresh before saving.', 409);
+}

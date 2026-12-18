@@ -1,13 +1,16 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { ArrowRight, Check, ChevronDown, Copy, Mic, PhoneCall, PlayCircle, Send, Volume2 } from 'lucide-react';
 import { TesterLeadHistory } from './TesterLeadHistory';
 import { ReceptionistMessageTest } from './ReceptionistMessageTest';
 import { CallPanel, type CallPanelStage } from '@/components/call/CallPanel';
+import { DanishCostComparisonCards } from '@/components/showcase/DanishCostComparisonCards';
+import { DownsellFeatureCards } from '@/components/showcase/DownsellFeatureCards';
 import { ProspectEstimateCard, type EstimateMode } from '@/components/showcase/ProspectEstimateCard';
 import { Badge } from '@/components/ui/core';
+import { TypingDots } from '@/components/ui/TypingDots';
 import { buttonClass, Textarea } from '@/components/ui/form';
 import { SPRING, SPRING_SOFT, springFor } from '@/lib/motion/springs';
 import { getSpeechRecognition, type SpeechRecognitionLike } from '@/lib/speech';
@@ -19,11 +22,12 @@ import {
 import { prospectSetupQuestions } from '@/lib/showcase/prospect-setup';
 
 interface ProspectJourneyAssistantProps {
+  serviceArea?: string;
   initialPanel?: 'prospect-call' | 'prospect-chat';
   slug: string;
   companyName: string;
   language: 'da' | 'en';
-  websiteFacts: string[];
+  websiteFacts: ReactNode;
   initialToken?: string | null;
 }
 
@@ -46,16 +50,8 @@ const QUICK_SETUP_CHIPS: ReadonlyArray<readonly [readonly string[], readonly str
 ];
 
 const CHAT_STARTER_PROMPTS: readonly [readonly string[], readonly string[]] = [
-  [
-    'Kan jeg beholde mit nuværende telefonnummer?',
-    'Hvad kan appen — og hvad kan den ikke endnu?',
-    'Hvad koster det, og kan det betale sig for mig?',
-  ],
-  [
-    'Can I keep my current phone number?',
-    'What can the app do — and what are its limits?',
-    'What does it cost, and would it save me time?',
-  ],
+  ['Vis mig spørgsmålene før et besøg', 'Hvordan laver jeg et tilbud?', 'Hvad koster det?'],
+  ['Show me the screening questions', 'How do I draft a quote?', 'What does it cost?'],
 ];
 
 function hasObservedResult(summary: ObservedTestCallSummary | null): boolean {
@@ -71,7 +67,8 @@ export function ProspectJourneyAssistant({
   language,
   websiteFacts,
   initialToken = null,
-  initialPanel = 'prospect-call',
+  serviceArea,
+  initialPanel = 'prospect-chat',
 }: ProspectJourneyAssistantProps) {
   const isDanish = language === 'da';
   const reduceMotion = Boolean(useReducedMotion());
@@ -80,6 +77,10 @@ export function ProspectJourneyAssistant({
 
   const [testGeneration, setTestGeneration] = useState(0);
   const [token, setToken] = useState<string | null>(initialToken?.trim() || null);
+  const [sessionPending, setSessionPending] = useState(true);
+  const [queuedQuestion, setQueuedQuestion] = useState<string | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const greeting = useRef<HTMLDivElement>(null);
   const [sessionNotice, setSessionNotice] = useState('');
   const [copiedLink, setCopiedLink] = useState(false);
 
@@ -108,6 +109,8 @@ export function ProspectJourneyAssistant({
     minutes: null,
   });
   const [showInlineTailoredTest, setShowInlineTailoredTest] = useState(false);
+  const [showDownsellCards, setShowDownsellCards] = useState(false);
+  const [showCostComparisonCards, setShowCostComparisonCards] = useState(false);
   const [showHandoffForm, setShowHandoffForm] = useState(false);
   const [handoffChannel, setHandoffChannel] = useState<'call' | 'email'>('call');
   const [handoffContact, setHandoffContact] = useState('');
@@ -128,6 +131,19 @@ export function ProspectJourneyAssistant({
   const activeChips = QUICK_SETUP_CHIPS[answers.length]?.[isDanish ? 0 : 1] ?? [];
   const nextSetupKey = SETUP_SLOT_KEYS[answers.length] ?? null;
   const showObservedCard = hasObservedResult(testCallSummary);
+  const fresh = !answers.length && !setupDeclined && !testCallSummary;
+  const intro = t(`Hej! Jeg er din personlige AI-assistent hos ${companyName}.`,
+    `Hi! I’m your personal AI assistant for ${companyName}.`);
+  const openingQuestion = !fresh
+    ? t('Hvad vil du gerne prøve nu?', 'What would you like to try next?')
+    : serviceArea
+      ? t(`Tager du opgaver i ${serviceArea}?`, `Do you take jobs in ${serviceArea}?`)
+      : t('Ville du tage en opgave 30 km væk?', 'Would you take a job 30 km away?');
+  const openingReplies = [
+    t('Ja', 'Yes'),
+    t('Kun større opgaver', 'Only for larger jobs'),
+    t('Nej', 'No'),
+  ];
   const showSaveLink = Boolean(token) && (turns.length > 0 || answers.length > 0 || callStage === 'ended');
 
   const hydrateFromSession = useCallback((session: ProspectSessionState) => {
@@ -139,9 +155,7 @@ export function ProspectJourneyAssistant({
     if (session.setupAnswers.length === prospectSetupQuestions.length) {
       setShowInlineTailoredTest(true);
     }
-    if (session.turns.length > 0) {
-      setActivePanel('prospect-chat');
-    }
+
   }, []);
 
   useEffect(() => {
@@ -151,6 +165,8 @@ export function ProspectJourneyAssistant({
 
   useEffect(() => {
     let cancelled = false;
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 10000);
     async function init() {
       let activeToken = initialToken?.trim() || null;
       if (!activeToken) {
@@ -170,17 +186,20 @@ export function ProspectJourneyAssistant({
 
       if (activeToken) {
         const res = await fetch(`/api/showcases/prospect-session?slug=${encodeURIComponent(slug)}`, {
+          signal: controller.signal,
           headers: { 'x-prospect-token': activeToken },
           cache: 'no-store',
         }).catch(() => null);
         if (cancelled) return;
         if (res?.ok) {
           const data = (await res.json()) as { session: ProspectSessionState };
+          if (cancelled) return;
           setToken(activeToken);
           hydrateFromSession(data.session);
           return;
         }
-        if (res?.status === 410) {
+        if (!res || res.status >= 500 || res.status === 429) throw new Error('Session temporarily unavailable');
+        if (res.status === 410) {
           setSessionNotice(
             t(
               'Dit tidligere demoloop er udløbet. Vi starter en ny privat session til dig.',
@@ -191,12 +210,15 @@ export function ProspectJourneyAssistant({
       }
 
       const created = await fetch('/api/showcases/prospect-session', {
+        signal: controller.signal,
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ slug, language }),
       }).catch(() => null);
-      if (cancelled || !created?.ok) return;
+      if (cancelled) return;
+      if (!created?.ok) throw new Error('Session unavailable');
       const payload = (await created.json()) as { token: string; session: ProspectSessionState };
+      if (cancelled) return;
       setToken(payload.token);
       hydrateFromSession(payload.session);
       try {
@@ -208,9 +230,20 @@ export function ProspectJourneyAssistant({
         // Ignore storage restrictions.
       }
     }
-    void init();
+    setSessionPending(true);
+    void init().catch(() => {
+      if (!cancelled) {
+        setToken(null);
+        setSessionNotice(t('Sessionen kunne ikke hentes. Nye svar gemmes muligvis ikke.', 'Session unavailable. New replies may not be saved.'));
+      }
+    }).finally(() => {
+      window.clearTimeout(timeout);
+      if (!cancelled) setSessionPending(false);
+    });
     return () => {
       cancelled = true;
+      window.clearTimeout(timeout);
+      controller.abort();
     };
   }, [hydrateFromSession, initialToken, language, slug, storageKey, t]);
 
@@ -225,7 +258,31 @@ export function ProspectJourneyAssistant({
   }, []);
 
   useEffect(() => {
-    if (activePanel === 'prospect-chat' && turns.length > prevTurnsCountRef.current) {
+    function revealChat(panel: string) {
+      const directTyping = !greeting.current && panel === 'chat' && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+      const input = directTyping ? document.getElementById('prospect-chat-input') : null;
+      const target = input && !input.hasAttribute('disabled') ? input : heading.current;
+      if (!greeting.current) target?.focus({ preventScroll: true });
+      if (target && (target.getBoundingClientRect().bottom > window.innerHeight || target.getBoundingClientRect().top < 0)) {
+        target.scrollIntoView({ block: 'nearest' });
+      }
+      if (panel === 'chat' && !reduceMotion) {
+        greeting.current?.animate?.([{ opacity: 0.6, transform: 'translateY(6px)' }, { opacity: 1, transform: 'translateY(0)' }],
+          { duration: 260, easing: 'cubic-bezier(.16,1,.3,1)' });
+      }
+    }
+    const afterIntro = (event: Event) => {
+      if (!document.querySelector('[role="dialog"][aria-modal="true"]')) revealChat((event as CustomEvent<string>).detail);
+    };
+    window.addEventListener('scalix:assistant-reveal', afterIntro);
+    if (initialPanel === 'prospect-chat' && document.activeElement === document.body &&
+        !document.querySelector('[role="dialog"][aria-modal="true"]')) revealChat('chat');
+    return () => window.removeEventListener('scalix:assistant-reveal', afterIntro);
+  }, [initialPanel, reduceMotion]);
+
+  useEffect(() => {
+    if (activePanel === 'prospect-chat' && turns.length > prevTurnsCountRef.current &&
+        !document.querySelector('.showcase-video-scrim')) {
       chatEndRef.current?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'nearest' });
     }
     prevTurnsCountRef.current = turns.length;
@@ -348,12 +405,24 @@ export function ProspectJourneyAssistant({
     [slug, token],
   );
 
+  // An immediate starter click must use the restored conversation and its token.
+  useEffect(() => {
+    if (sessionPending || queuedQuestion === null) return;
+    setQueuedQuestion(null);
+    void sendChatMessage(queuedQuestion);
+  }, [sessionPending, queuedQuestion]);
+
   async function sendChatMessage(
     rawValue: string,
     overrides?: { declineSetup?: boolean; skipKey?: SetupSlotKey | null },
   ) {
     const message = rawValue.trim();
     if (!message || chatBusy || listeningTarget !== null) return;
+    if (queuedQuestion !== null && sessionPending) return;
+    if (sessionPending && !overrides) {
+      setQueuedQuestion(message);
+      return;
+    }
     const nextDeclined = overrides?.declineSetup ? true : setupDeclined;
     const nextSkipped = overrides?.skipKey
       ? Array.from(new Set([...skippedKeys, overrides.skipKey]))
@@ -367,8 +436,15 @@ export function ProspectJourneyAssistant({
       setSkippedKeys(nextSkipped);
     }
 
-    const nextTurns: ProspectTurn[] = [...turns, { role: 'owner', text: message }];
+    // Keep the question in the transcript so short answers retain their meaning.
+    const history: ProspectTurn[] = turns.length ? turns : [
+      { role: 'assistant', text: intro + ' ' + openingQuestion },
+    ];
+    const nextTurns: ProspectTurn[] = [...history, { role: 'owner', text: message }];
     setTurns(nextTurns);
+    setShowDownsellCards(false);
+    setShowCostComparisonCards(false);
+    setOptions([]);
     setChatInput('');
     setChatError('');
     setChatBusy(true);
@@ -381,7 +457,7 @@ export function ProspectJourneyAssistant({
         body: JSON.stringify({
           slug,
           language,
-          turns: nextTurns.slice(-15),
+          turns: nextTurns.slice(-32),
           draft,
           setupAnswers: answers,
           setupDeclined: nextDeclined,
@@ -397,6 +473,8 @@ export function ProspectJourneyAssistant({
         setupDeclined?: boolean;
         showEstimateCard?: EstimateMode | null;
         estimatePrefill?: { count: number | null; minutes: number | null };
+        showDownsellCards?: boolean;
+        showCostComparisonCards?: boolean;
         offerTailoredTest?: boolean;
         offerHandoff?: boolean;
       } = await response.json();
@@ -421,9 +499,9 @@ export function ProspectJourneyAssistant({
           setInlineEstimatePrefill(result.estimatePrefill);
         }
       }
-      if (result.offerTailoredTest || syncedAnswers.length === prospectSetupQuestions.length) {
-        setShowInlineTailoredTest(true);
-      }
+      setShowDownsellCards(Boolean(result.showDownsellCards));
+      setShowCostComparisonCards(Boolean(result.showCostComparisonCards));
+      setShowInlineTailoredTest(Boolean(result.offerTailoredTest));
       if (result.offerHandoff) {
         setShowHandoffForm(true);
       }
@@ -555,32 +633,26 @@ export function ProspectJourneyAssistant({
   };
 
   return (
-    <div className="min-w-0 space-y-6">
+    <div className="min-w-0 space-y-4">
       {sessionNotice ? (
         <p role="status" className="text-[13px] text-[var(--text-secondary)]">
           {sessionNotice}
         </p>
       ) : null}
 
-      <header className="space-y-4">
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div className="min-w-0 flex-1 basis-56 space-y-2">
-            <h1 className="text-[24px] font-medium tracking-[-0.025em] text-[var(--text)] sm:text-[28px]">
+      <header className="space-y-4 max-sm:space-y-0">
+        <div className="flex flex-wrap items-start justify-between gap-2 max-sm:hidden">
+          <div className="min-w-0 flex-1 basis-56 space-y-2 max-sm:sr-only">
+            <h1 ref={heading} tabIndex={-1} className="text-[24px] font-medium tracking-[-0.025em] text-[var(--text)] sm:text-[28px]">
               {activePanel === 'prospect-call'
                 ? t('Hør din receptionist', 'Hear your receptionist')
                 : t('Din assistent', 'Your assistant')}
             </h1>
-            <p className="text-[14px] leading-relaxed text-[var(--text-secondary)]">
-              {activePanel === 'prospect-call'
-                ? t(
-                    'Hør hvordan din AI-receptionist tager telefonen for dig — og tilpas den bagefter i chatten.',
-                    'Hear how your AI receptionist answers calls for you — then tailor it in chat.',
-                  )
-                : t(
-                    'Styr din receptionist, byg tilbudsudkast efter besigtigelse og få svar om din drift — blot ved at tale eller skrive.',
-                    'Configure your receptionist, draft quotes after site visits, and ask about your jobs — just by talking or typing.',
-                  )}
-            </p>
+            {activePanel === 'prospect-call' && (
+              <p className="text-sm text-[var(--text-secondary)]">
+                {t('Prøv et opkald som kunde, og tilpas svarene i chatten.', 'Try a call as a customer, then tailor the answers in chat.')}
+              </p>
+            )}
           </div>
           <div className="flex flex-wrap items-center gap-1">
             <button
@@ -606,8 +678,8 @@ export function ProspectJourneyAssistant({
           className="grid w-full grid-cols-2 gap-1 rounded-xl border border-[var(--line)] bg-[var(--surface-raised)] p-1 sm:inline-grid sm:w-auto"
         >
           {([
-            { id: 'prospect-call' as const, label: t('1. Test receptionist', '1. Test receptionist') },
-            { id: 'prospect-chat' as const, label: t('2. Din assistent', '2. Your assistant') },
+            { id: 'prospect-chat' as const, label: t('Din assistent', 'Your assistant') },
+            { id: 'prospect-call' as const, label: t('Test receptionist', 'Test receptionist') },
           ]).map((tab) => {
             const isActive = activePanel === tab.id;
             return (
@@ -636,15 +708,6 @@ export function ProspectJourneyAssistant({
           })}
         </div>
       </header>
-
-      {token && <TesterLeadHistory key={token} slug={slug} token={token} isDanish={isDanish}
-        onNewLead={() => {
-          setTestGeneration((current) => current + 1);
-          setCallStage('idle');
-          setTailoredCallStage('idle');
-          setTestCallSummary(null);
-          setCheckingSummary(false);
-        }} />}
 
       <AnimatePresence mode="wait" initial={false}>
         {activePanel === 'prospect-call' ? (
@@ -747,24 +810,27 @@ export function ProspectJourneyAssistant({
             animate={{ opacity: 1, y: 0 }}
             exit={reduceMotion ? undefined : { opacity: 0, y: -4 }}
             transition={springFor(reduceMotion, SPRING_SOFT)}
-            className="space-y-6"
+            className="phone-chat space-y-6"
           >
             {/* Editorial single-scroll conversation directly on the ground */}
             <div role="log" aria-label={t('Samtale', 'Conversation')} className="space-y-5">
-              <div className="border-l-2 border-[var(--accent-primary)] pl-4 text-[14px] leading-relaxed">
-                <p className="font-medium text-[var(--text)]">
-                  {t(
-                    `Jeg hjælper dig med at vurdere, om løsningen passer til ${companyName}.`,
-                    `I can help you work out whether this fits ${companyName}.`,
+              {turns.length === 0 && (
+                <div ref={greeting} data-welcome="" className="border-l-2 border-[var(--accent-primary)] pl-4 text-[14px] leading-relaxed">
+                  <p className="text-[var(--text-secondary)]">{intro}</p>
+                  <p className="mt-2 text-xl font-semibold leading-tight text-[var(--text)] max-sm:mt-4 max-sm:text-[clamp(1.5rem,6.7vw,2rem)] max-sm:tracking-tight">{openingQuestion}</p>
+                  {fresh && (
+                    <div role="group" aria-label={openingQuestion} className="mt-4 flex flex-wrap gap-2">
+                      {openingReplies.map(reply => (
+                        <button key={reply} type="button" className={buttonClass('secondary','sm','!min-h-11 !min-w-11')}
+                          disabled={chatBusy || queuedQuestion !== null || listeningTarget !== null || Boolean(chatInput.trim())}
+                          onClick={() => void sendChatMessage(reply)}>
+                          {reply}
+                        </button>
+                      ))}
+                    </div>
                   )}
-                </p>
-                <p className="mt-1 text-[var(--text-secondary)]">
-                  {t(
-                    'Jeg kan sætte receptionisten op til dine opgaver og dit område, forklare hvordan appen fungerer i praksis, og regne på hvilke dele der giver mening hos dig. Spørg om hvad som helst med det samme.',
-                    'I can set up the receptionist for your jobs and area, explain how the app works in practice, and work out which parts make sense for you. Ask anything right away.',
-                  )}
-                </p>
-              </div>
+                </div>
+              )}
 
               {turns.map((turn, index) => (
                 <motion.div
@@ -785,28 +851,41 @@ export function ProspectJourneyAssistant({
                 </motion.div>
               ))}
 
-              {chatBusy ? (
-                <p className="border-l-2 border-[var(--line)] pl-4 text-[13px] text-[var(--muted)]" role="status">
-                  {t('Assistenten svarer…', 'The assistant is replying…')}
-                </p>
+              {chatBusy || queuedQuestion !== null ? (
+                <div className="border-l-2 border-[var(--line)] pl-4">
+                  <TypingDots label={queuedQuestion !== null ? t('Åbner samtalen…', 'Opening your conversation…') : t('Assistenten svarer…', 'The assistant is replying…')} />
+                </div>
               ) : null}
               <div ref={chatEndRef} />
             </div>
 
             {turns.length === 0 && options.length === 0 ? (
-              <div role="group" aria-label={t('Hurtige spørgsmål', 'Quick starter questions')} className="flex flex-wrap gap-2">
-                {starterPrompts.map((prompt) => (
+              <details className="phone-starters" open={!fresh}>
+                <summary className="min-h-11 cursor-pointer py-3 text-sm text-[var(--text-secondary)]">
+                  {t('Andre spørgsmål', 'Other questions')}
+                </summary>
+                <div role="group" aria-label={t('Hurtige spørgsmål', 'Quick starter questions')} className="flex flex-wrap gap-2">
+                  {starterPrompts.map((prompt) => (
+                    <button
+                      key={prompt}
+                      type="button"
+                      className={`${buttonClass('secondary', 'sm')} !min-h-[44px] max-w-full whitespace-normal rounded-lg text-left`}
+                      disabled={chatBusy || queuedQuestion !== null || listeningTarget !== null}
+                      onClick={() => void sendChatMessage(prompt)}
+                    >
+                      {prompt}
+                    </button>
+                  ))}
                   <button
-                    key={prompt}
                     type="button"
-                    className={`${buttonClass('secondary', 'sm')} !min-h-[44px] max-w-full whitespace-normal rounded-lg text-left`}
-                    disabled={chatBusy || listeningTarget !== null}
-                    onClick={() => void sendChatMessage(prompt)}
+                    className={`${buttonClass('ghost', 'sm')} !min-h-[44px] rounded-lg`}
+                    onClick={() => setActivePanel('prospect-call')}
                   >
-                    {prompt}
+                    <PhoneCall size={14} strokeWidth={1.75} aria-hidden />
+                    {t('Test som din kunde', 'Test how it feels for customers')}
                   </button>
-                ))}
-              </div>
+                </div>
+              </details>
             ) : null}
 
             {options.length > 0 ? (
@@ -831,7 +910,7 @@ export function ProspectJourneyAssistant({
                   <button
                     type="button"
                     className={`${buttonClass('ghost', 'sm')} !min-h-[44px]`}
-                    disabled={chatBusy}
+                    disabled={chatBusy || queuedQuestion !== null}
                     onClick={() =>
                       void sendChatMessage(
                         t('Spring dette spørgsmål over.', 'Skip this question.'),
@@ -845,7 +924,7 @@ export function ProspectJourneyAssistant({
                 <button
                   type="button"
                   className={`${buttonClass('ghost', 'sm')} !min-h-[44px]`}
-                  disabled={chatBusy}
+                  disabled={chatBusy || queuedQuestion !== null}
                   onClick={() =>
                     void sendChatMessage(
                       t('Ikke nu — lad os springe opsætningen over og bare tage mine spørgsmål.', 'Not now — skip setup and just answer my questions.'),
@@ -859,6 +938,12 @@ export function ProspectJourneyAssistant({
             ) : null}
 
             {/* Inline tailored test once 3/3 rules are saved */}
+            {showInlineTailoredTest && !setupComplete && !chatBusy ? (
+              <button type="button" className={buttonClass('secondary', 'sm')}
+                onClick={() => setActivePanel('prospect-call')}>
+                {t('Prøv receptionisten som kunde', 'Try the receptionist as a customer')}
+              </button>
+            ) : null}
             {showInlineTailoredTest && setupComplete ? (
               <section className="space-y-4 rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -920,6 +1005,27 @@ export function ProspectJourneyAssistant({
                 prefillCount={inlineEstimatePrefill.count}
                 prefillMinutes={inlineEstimatePrefill.minutes}
                 compact
+              />
+            ) : null}
+
+            {/* Interactive downsell & value breakdown cards when requested */}
+            {showDownsellCards ? (
+              <DownsellFeatureCards
+                language={language}
+                disabled={chatBusy || queuedQuestion !== null}
+                onSelect={(msg) => {
+                  setShowDownsellCards(false);
+                  void sendChatMessage(msg);
+                }}
+                onDismiss={() => setShowDownsellCards(false)}
+              />
+            ) : null}
+
+            {/* Verified Danish market cost comparison cards */}
+            {showCostComparisonCards ? (
+              <DanishCostComparisonCards
+                language={language}
+                onDismiss={() => setShowCostComparisonCards(false)}
               />
             ) : null}
 
@@ -1031,18 +1137,18 @@ export function ProspectJourneyAssistant({
                 event.preventDefault();
                 void sendChatMessage(chatInput);
               }}
-              className="space-y-3 rounded-2xl border border-[var(--line)] bg-[var(--panel)] p-4"
+              className="phone-composer space-y-3 rounded-2xl border border-[var(--line)] bg-[var(--panel)] p-4"
             >
               <Textarea
                 id="prospect-chat-input"
                 aria-label={t('Din besked', 'Your message')}
-                disabled={chatBusy}
+                disabled={chatBusy || queuedQuestion !== null}
                 maxLength={1600}
                 rows={2}
                 value={chatInput}
                 placeholder={t(
-                  'Skriv eller indtal dit spørgsmål…',
-                  'Type or dictate your question…',
+                  'Skriv dit svar eller stil et spørgsmål…',
+                  'Type your answer or ask a question…',
                 )}
                 onChange={(event) => setChatInput(event.target.value)}
                 onKeyDown={(event) => {
@@ -1058,7 +1164,7 @@ export function ProspectJourneyAssistant({
                     <button
                       type="button"
                       className={`${buttonClass('secondary')} !min-h-[44px]`}
-                      disabled={chatBusy}
+                      disabled={chatBusy || queuedQuestion !== null}
                       onClick={() => toggleDictation('chat')}
                       aria-pressed={listeningTarget === 'chat'}
                     >
@@ -1069,7 +1175,7 @@ export function ProspectJourneyAssistant({
                   <button
                     type="submit"
                     className={`${buttonClass('primary')} !min-h-[44px]`}
-                    disabled={!chatInput.trim() || chatBusy || listeningTarget !== null}
+                    disabled={!chatInput.trim() || chatBusy || queuedQuestion !== null || listeningTarget !== null}
                   >
                     <Send size={16} strokeWidth={1.5} aria-hidden />
                     {t('Send', 'Send')}
@@ -1093,12 +1199,16 @@ export function ProspectJourneyAssistant({
               ) : null}
             </form>
 
+            <div className="flex flex-wrap items-center gap-3 sm:hidden">
+              <button type="button" className="flex min-h-11 items-center gap-2 text-sm font-medium" onClick={() => window.dispatchEvent(new Event('nordic:open-portal-guide'))}><PlayCircle size={17}/>Guide</button>
+              {showSaveLink && <button type="button" className="min-h-11 text-sm" onClick={copyResumeLink}>{copiedLink ? t('Kopieret','Copied') : t('Gem link','Save link')}</button>}
+            </div>
             {/* Secondary tools collapsed cleanly below the conversation */}
             <div className="space-y-3 border-t border-[var(--line)] pt-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <button
                   type="button"
-                  className={`${buttonClass('ghost')} !min-h-[44px]`}
+                  className={`${buttonClass('ghost')} !min-h-[44px] max-sm:!hidden`}
                   onClick={() => setActivePanel('prospect-call')}
                 >
                   <Volume2 size={16} strokeWidth={1.5} aria-hidden />
@@ -1117,18 +1227,7 @@ export function ProspectJourneyAssistant({
                   <ChevronDown size={16} strokeWidth={1.5} className="shrink-0 text-[var(--muted)] transition-transform duration-200 group-open:rotate-180" aria-hidden />
                 </summary>
                 <div id="prospect-setup" data-guide="prospect-setup" className="space-y-4 border-t border-[var(--line)] p-4">
-                  {websiteFacts.length > 0 ? (
-                    <div className="space-y-1 text-[12px] text-[var(--text-secondary)]">
-                      <p className="font-medium text-[var(--text)]">
-                        {t('Fra din hjemmeside (udgangspunkt):', 'From your website (starting point):')}
-                      </p>
-                      <ul className="list-disc space-y-1 pl-5">
-                        {websiteFacts.slice(0, 4).map((fact, idx) => (
-                          <li key={idx} className="break-words">{fact}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  ) : null}
+                  {websiteFacts}
 
                   {answers.length > 0 ? (
                     <div className="space-y-2">
@@ -1235,6 +1334,14 @@ export function ProspectJourneyAssistant({
           </motion.div>
         )}
       </AnimatePresence>
+      {token && <TesterLeadHistory key={token} slug={slug} token={token} isDanish={isDanish}
+        onNewLead={() => {
+          setTestGeneration((current) => current + 1);
+          setCallStage('idle');
+          setTailoredCallStage('idle');
+          setTestCallSummary(null);
+          setCheckingSummary(false);
+        }} />}
     </div>
   );
 }

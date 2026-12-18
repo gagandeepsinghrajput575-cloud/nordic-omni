@@ -1,3 +1,5 @@
+import { zonedParts } from './calendar/time';
+
 export const DAY_NAMES = [
 "Sunday",
 "Monday",
@@ -44,14 +46,16 @@ const hours = Math.round(minutes / 60);
 if (hours < 24) return `${hours}h ago`;
 const days = Math.round(hours / 24);
 if (days < 7) return `${days}d ago`;
-return `${date.getDate()} ${DANISH_MONTHS[date.getMonth()]} ${date.getFullYear()}`;
+if (Number.isNaN(date.getTime())) return "";
+const { day, month, year } = zonedParts(date);
+return `${day} ${DANISH_MONTHS[month - 1]} ${year}`;
 }
 
 export function formatDateTime(input: Date | string): string {
 const date = typeof input === "string" ? new Date(input) : input;
-return `${date.getDate()} ${DANISH_MONTHS[date.getMonth()]} · ${String(date.getHours()).padStart(2, "0")}:${String(
-date.getMinutes(),
-).padStart(2, "0")}`;
+if (Number.isNaN(date.getTime())) return "";
+const { day, month, hour, minute } = zonedParts(date);
+return `${day} ${DANISH_MONTHS[month - 1]} · ${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
 }
 
 export function formatClock(seconds: number): string {

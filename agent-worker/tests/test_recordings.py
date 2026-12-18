@@ -88,7 +88,7 @@ def main() -> int:
         check("file exists on disk", copied.exists())
         check("contents identical", copied.read_bytes() == payload)
         check("stored under the tenant slug", "kbh-vvs" in str(copied))
-        check("stored under the recordings root", str(copied).startswith(str(root / "library")))
+        check("stored under the recordings root", copied.resolve().is_relative_to((root / "library").resolve()))
 
         print("\n=== unsafe names cannot escape the root ===")
         result = preserve(

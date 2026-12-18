@@ -145,7 +145,7 @@ ${brandSafety}
 
 BUSINESS
 - Timezone: ${workspace.timezone}
-- Human escalation number: ${workspace.escalationPhone}
+- Keep routing details private. The escalation tool cannot confirm a transfer or notification.
 - Channel: ${input.channel === "browser" ? "in-browser voice conversation (no telephony)" : "telephone call"}
 <caller_metadata>
 - Caller name: ${safeName}

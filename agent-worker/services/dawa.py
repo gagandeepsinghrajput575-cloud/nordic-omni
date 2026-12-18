@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import urllib.parse
 import urllib.request
 from typing import Any
@@ -53,7 +54,15 @@ def normalize_dawa_address_payload(raw: dict[str, Any] | None) -> dict[str, Any]
 
 def lookup_danish_address_dawa(address_query: str | None, *, timeout_sec: float = 3.0) -> dict[str, Any] | None:
     query = str(address_query or "").strip()
-    if len(query) < 4:
+    # Structured street + number only. Never forward free-text job notes,
+    # contact details or identity numbers to the geocoder.
+    if len(query) > 120 or re.search(r"\b(?:kl|efter|kontakt|telefon|cpr|ring til)\b", query, re.I):
+        return None
+    if not re.fullmatch(
+        r"[A-Za-zÆØÅæøåÉé][-A-Za-zÆØÅæøåÉé. ']{1,70} [1-9][0-9]{0,3}[A-Za-z]?"
+        r"(?:,? (?:st|kl|[0-9]{1,2})\.?(?: (?:th|tv|mf)\.?)?)?"
+        r"(?:,? [1-9][0-9]{3}(?: [A-Za-zÆØÅæøåÉé -]+)?)?", query, re.I
+    ):
         return None
     url = f"https://api.dataforsyningen.dk/adresser?q={urllib.parse.quote(query)}&per_side=1&struktur=mini"
     req = urllib.request.Request(url, headers={"Accept": "application/json"})
@@ -66,7 +75,7 @@ def lookup_danish_address_dawa(address_query: str | None, *, timeout_sec: float 
                 return None
             return normalize_dawa_address_payload(payload[0])
     except Exception as exc:
-        _LOG.warning("DAWA address lookup skipped: %s", exc)
+        _LOG.warning("DAWA address lookup skipped: %s", type(exc).__name__)
         return None
 
 

@@ -722,6 +722,33 @@ export const AgencyClientMessageSchema = z
   .strict();
 export type AgencyClientMessage = z.infer<typeof AgencyClientMessageSchema>;
 
+/**
+ * Sanitized DOM snapshot of the owner's current screen, sent with a chat turn.
+ * Hard caps: anything larger is rejected rather than silently truncated.
+ */
+export const PageContextFieldSchema = z
+  .object({
+    name: z.string().max(120),
+    type: z.string().max(32),
+    label: z.string().max(120),
+    placeholder: z.string().max(120),
+    value: z.string().max(200).optional(),
+  })
+  .strict();
+export type PageContextField = z.infer<typeof PageContextFieldSchema>;
+
+export const PageContextSchema = z
+  .object({
+    route: z.string().max(600),
+    title: z.string().max(300),
+    headings: z.array(z.string().max(120)).max(20),
+    labels: z.array(z.string().max(80)).max(60),
+    fields: z.array(PageContextFieldSchema).max(40),
+    text: z.string().max(6000),
+  })
+  .strict();
+export type PageContext = z.infer<typeof PageContextSchema>;
+
 /** Body the agency (or client) posts. Role is deliberately absent. */
 export const PostChatMessageSchema = z
   .object({

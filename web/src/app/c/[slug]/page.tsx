@@ -45,13 +45,22 @@ export default async function ClientBrandedLoginPage({
   const tenantDefaultLocale = String(tenant.default_language ?? 'da-DK') === 'da-DK' ? 'da' : 'en';
 
   const session = await getSession();
+  const isDemoWorkspace = String(tenant.workspace_type ?? '') === 'demo';
   if (session) {
     if (!session.isAgency && session.tenantIds.includes(tenantId)) {
       redirect('/portal');
     }
     if (session.isAgency) {
-      redirect(`/api/agency/preview-portal?tenantId=${tenantId}`);
+      // Demo workspaces open in the same read-only portal as the prospect demo
+      // link, so no agency preview banner appears. Real clients keep preview.
+      redirect(
+        isDemoWorkspace
+          ? `/api/demo/${encodeURIComponent(slug)}?next=/portal`
+          : `/api/agency/preview-portal?tenantId=${tenantId}`,
+      );
     }
+  } else if (isDemoWorkspace) {
+    redirect(`/api/demo/${encodeURIComponent(slug)}?next=/portal`);
   }
 
   const locale = await getServerLocale(tenantDefaultLocale);

@@ -87,7 +87,14 @@ class VoiceSessionTests(unittest.IsolatedAsyncioTestCase):
                     with self.subTest(text=text):
                         xml = ElementTree.fromstring(stream._build_ssml())
                         self.assertEqual(xml.get("{http://www.w3.org/XML/1998/namespace}lang"), locale)
-                        self.assertEqual((xml[0].get("name"), xml[0].text), (name, text))
+                        voice = xml[0]
+                        self.assertEqual(voice.get("name"), name)
+                        # Expressions nest the spoken text inside mstts:express-as.
+                        styled = voice.find("{http://www.w3.org/2001/mstts}express-as")
+                        spoken = styled if styled is not None else voice
+                        self.assertEqual(spoken.text, text)
+                        if styled is not None:
+                            self.assertTrue(styled.get("style"))
             finally:
                 await session.tts.aclose()
 

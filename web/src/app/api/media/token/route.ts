@@ -35,12 +35,12 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const token = signMediaUploadToken(tenantId, contactId, ttlSeconds || 7 * 24 * 3600);
-  const origin = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
-  const uploadUrl = `${origin}/media/upload?token=${token}`;
+  const uploadUrl = new URL('/media/upload', request.url);
+  uploadUrl.searchParams.set('token', token);
 
   return NextResponse.json({
     ok: true,
     token,
-    uploadUrl,
+    uploadUrl: uploadUrl.href,
   });
 }

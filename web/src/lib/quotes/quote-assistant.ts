@@ -1,4 +1,6 @@
+import { legacyQuantity, explicitHours } from '../estimation';
 import {
+  getContactMediaFileRecord,
   getTenantPricingCatalogRecord,
   listRecentContactMediaInspectionsRecord,
   recordBallparkQuoteEstimate,
@@ -13,7 +15,7 @@ import {
   stripInternalLedgerKeys,
   type TemplateAIndicationResult,
 } from '@/lib/quotes/quote-compliance';
-import type { BuildingType, WorkScopeType } from '@/contracts/unit-economics';
+import type { BuildingType, VideoInspectionResult, WorkScopeType } from '@/contracts/unit-economics';
 import { lookupDanishAddressDawa } from '@/lib/quotes/dawa-address';
 import {
   tryCalculateTenantUnitEconomics,
@@ -71,6 +73,46 @@ export interface BallparkQuoteResult {
   contingencyMaxDkk?: number;
   inclusionsDa?: string;
   exclusionsDa?: string;
+  /** Inspection digests for the photos the caller explicitly referenced. */
+  photoBasisDa?: string[];
+  /** Photo ids that were not found on this contact (foreign or unknown). */
+  ignoredPhotoIds?: string[];
+}
+
+/**
+ * Compact text digest of a stored media inspection. Used both when quoting and
+ * when showing the owner which photos informed an estimate.
+ */
+export function summarisePhotoInspection(raw: unknown): string {
+  if (!raw || typeof raw !== 'object') return '';
+  const record = raw as Record<string, unknown>;
+  const parts: string[] = [];
+  if (typeof record.danish_customer_summary === 'string') parts.push(record.danish_customer_summary);
+  const observations = Array.isArray(record.visible_observations)
+    ? record.visible_observations.filter((item): item is string => typeof item === 'string').slice(0, 4)
+    : [];
+  if (observations.length > 0) parts.push(`Set: ${observations.join('; ')}`);
+  const risks = Array.isArray(record.occluded_risk_flags)
+    ? record.occluded_risk_flags.filter((item): item is string => typeof item === 'string').slice(0, 5)
+    : [];
+  if (risks.length > 0) parts.push(`Risici: ${risks.join(', ')}`);
+  return parts.join(' ').replace(/\s+/g, ' ').trim().slice(0, 600);
+}
+
+/**
+ * Pick the inspection that may inform a quote. Explicitly requested photos win;
+ * the most recent inspection is only a fallback when no photo ids were asked
+ * for at all, so an unrelated photo can never influence a price.
+ */
+export function resolveInspectionBasis<T>(
+  requestedPhotoCount: number,
+  matchedInspections: Array<T | null | undefined>,
+  recentInspections: Array<T | null | undefined>,
+): T | null {
+  const matched = matchedInspections.find((item): item is T => item != null);
+  if (matched != null) return matched;
+  if (requestedPhotoCount === 0) return recentInspections[0] ?? null;
+  return null;
 }
 
 const VAT_RATE = DANISH_VAT_RATE; // 25% Danish moms
@@ -86,6 +128,7 @@ export async function generateBallparkQuote(
     scopeDetails,
     squareMeters,
     followupNotes,
+    photoIds,
     roundtripKm,
     isEmergency,
     activeRiskKeys,
@@ -100,9 +143,44 @@ export async function generateBallparkQuote(
     materialsSuppliedBy,
   } = input;
 
+  // Resolve explicitly referenced photos strictly inside this tenant + contact.
+  // Anything else is rejected and reported back instead of silently used.
+  const requestedPhotoIds = Array.from(
+    new Set((photoIds ?? []).filter((id): id is string => typeof id === 'string' && id.trim().length > 0)),
+  );
   // Check if customer uploaded a walkthrough video/photo previously analyzed by Kimi K3.1 Pro
   const recentMedia = await listRecentContactMediaInspectionsRecord(tenantId, contactId).catch(() => []);
-  const latestInspection = recentMedia[0]?.ai_inspection_json ?? null;
+  const inspectionsById = new Map(recentMedia.map(media => [media.id, media]));
+
+  const matchedPhotos: Array<{
+    id: string;
+    file_name: string;
+    description: string;
+    ai_inspection_json: VideoInspectionResult | null;
+  }> = [];
+  const ignoredPhotoIds: string[] = [];
+  for (const id of requestedPhotoIds) {
+    // The lookup is by id, but the row only counts when it belongs to this exact
+    // tenant and contact; a foreign or unknown id is rejected.
+    const row = await getContactMediaFileRecord(id).catch(() => null);
+    if (!row || row.tenant_id !== tenantId || row.contact_id !== contactId) {
+      ignoredPhotoIds.push(id);
+      continue;
+    }
+    const inspection = inspectionsById.get(id);
+    matchedPhotos.push({
+      id,
+      file_name: row.file_name,
+      description: inspection?.description ?? '',
+      ai_inspection_json: inspection?.ai_inspection_json ?? null,
+    });
+  }
+
+  const latestInspection = resolveInspectionBasis(
+    requestedPhotoIds.length,
+    matchedPhotos.map((media) => media.ai_inspection_json),
+    recentMedia.map((media) => media.ai_inspection_json),
+  );
 
   const needsAddressLookup =
     Boolean(address?.trim()) &&
@@ -124,6 +202,7 @@ export async function generateBallparkQuote(
 
   const unitEconomics = await tryCalculateTenantUnitEconomics(tenantId, {
     catalogItemId,
+    explicitHours: explicitHours(scopeDetails),
     scopeValue: squareMeters ?? resolveTrustedVisualScopeValue(latestInspection) ?? null,
     roundtripKm,
     isEmergency: Boolean(isEmergency || latestInspection?.active_emergency_detected),
@@ -152,7 +231,7 @@ export async function generateBallparkQuote(
     minDkkWithVat = unitEconomics.economics.sellPriceIncVatMinDkk;
     maxDkkWithVat = unitEconomics.economics.sellPriceIncVatMaxDkk;
     midpointWithVat = unitEconomics.economics.sellPriceIncVatMidDkk;
-    resolvedScope = unitEconomics.pricingUnit === 'm2' || unitEconomics.pricingUnit === 'hour'
+    resolvedScope = unitEconomics.pricingUnit === 'm2'
       ? unitEconomics.scopeValue
       : null;
   } else {
@@ -172,7 +251,7 @@ export async function generateBallparkQuote(
       }
     }
 
-    const estimate = calculateEstimate(catalog, catalogItemId, squareMeters ?? null);
+    const estimate = calculateEstimate(catalog, catalogItemId, legacyQuantity(catalog.find(i => i.id === catalogItemId), squareMeters, scopeDetails));
     minDkkWithVat = applyDanishVatOnce(estimate.minimum, estimate.vatIncluded);
     maxDkkWithVat = applyDanishVatOnce(estimate.maximum, estimate.vatIncluded);
     midpointWithVat = applyDanishVatOnce(estimate.midpoint, estimate.vatIncluded);
@@ -206,7 +285,19 @@ export async function generateBallparkQuote(
     ? `${templateA.summaryLine} (${unitEconomics.duration.estimatedHoursMin}–${unitEconomics.duration.estimatedHoursMax} timer / ${unitEconomics.duration.calendarDaysMin}–${unitEconomics.duration.calendarDaysMax} arbejdsdage)`
     : templateA.summaryLine;
 
-  const notes = `${followupNotes || ''}\n${danishDisclaimer}`.trim();
+  // Text from the matching inspections is merged into the estimate reasoning.
+  const photoBasis = matchedPhotos
+    .map((media) => {
+      const digest = summarisePhotoInspection(media.ai_inspection_json)
+        || (media.description ?? '').slice(0, 200);
+      return digest ? `${media.file_name}: ${digest}` : '';
+    })
+    .filter(Boolean);
+  const photoNotes = photoBasis.length > 0
+    ? `[FOTOGENNEMGANG] ${photoBasis.join(' | ').slice(0, 1200)}`
+    : '';
+
+  const notes = [followupNotes || '', photoNotes, danishDisclaimer].filter(Boolean).join('\n').trim();
 
   // Persist internal unitEconomics to internal project_estimates + quote_calculations tables,
   // while keeping the serialized response free of internal ex-VAT COGS and margins.
@@ -265,5 +356,7 @@ export async function generateBallparkQuote(
           exclusionsDa: unitEconomics.riskAndContingency.exclusionsDa,
         }
       : {}),
+    ...(photoBasis.length > 0 ? { photoBasisDa: photoBasis } : {}),
+    ...(ignoredPhotoIds.length > 0 ? { ignoredPhotoIds } : {}),
   });
 }

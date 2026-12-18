@@ -8,7 +8,12 @@
  * a factual lie dressed as data.
  */
 
-import { getTenantFacts, getTenantOverview, listOpenEscalations } from '@/lib/db/queries';
+import {
+  getTenantFacts,
+  getTenantOverview,
+  listContractorQuotes,
+  listOpenEscalations,
+} from '@/lib/db/queries';
 import type { CopilotContext, GroundedCatalogItem } from '@/lib/copilot/engine';
 
 function toCatalog(
@@ -70,4 +75,128 @@ export async function buildCopilotContext(
     ownerEmail: tenant.owner_email ?? null,
     activeBroadcast: tenant.active_broadcast_message ?? null,
   };
+}
+
+// -----------------------------------------------------------------------------
+// Quote / estimate acceptance state
+// -----------------------------------------------------------------------------
+
+/**
+ * The lifecycle facts a co-pilot needs to answer "did the customer accept the
+ * offer?" truthfully. `accepted_at` is kept even when the quote was withdrawn
+ * afterwards: a withdrawal is a later event, not a reason to deny that the
+ * acceptance happened.
+ */
+export interface ContactQuoteState {
+  id: string;
+  versionNumber: number;
+  quoteKind: string;
+  status: string;
+  title: string;
+  totalIncVatDkk: number | null;
+  acceptedAt: string | null;
+  withdrawnAt: string | null;
+  withdrawalStatus: string;
+  completedAt: string | null;
+  updatedAt: string | null;
+}
+
+export interface QuoteStateSource {
+  id: string;
+  version_number: number;
+  quote_kind: string;
+  status: string;
+  title: string;
+  total_inc_vat_dkk: number | null;
+  accepted_at: string | null;
+  withdrawn_at: string | null;
+  withdrawal_status: string;
+  completed_at: string | null;
+  updated_at: string | null;
+}
+
+export function toContactQuoteState(rows: ReadonlyArray<QuoteStateSource>): ContactQuoteState[] {
+  return rows.map((row) => ({
+    id: String(row.id),
+    versionNumber: Number(row.version_number ?? 0),
+    quoteKind: String(row.quote_kind ?? ''),
+    status: String(row.status ?? ''),
+    title: String(row.title ?? ''),
+    totalIncVatDkk:
+      row.total_inc_vat_dkk === null || row.total_inc_vat_dkk === undefined
+        ? null
+        : Number(row.total_inc_vat_dkk),
+    acceptedAt: row.accepted_at ?? null,
+    withdrawnAt: row.withdrawn_at ?? null,
+    withdrawalStatus: String(row.withdrawal_status ?? 'none'),
+    completedAt: row.completed_at ?? null,
+    updatedAt: row.updated_at ?? null,
+  }));
+}
+
+/**
+ * Reads every contractor quote for one contact through the RLS-scoped user
+ * connection. Returns `null` when the read itself failed, so the caller says
+ * "I cannot read that" instead of falsely reporting "no quotes".
+ */
+export async function loadContactQuoteState(
+  userId: string,
+  tenantId: string,
+  contactId: string,
+): Promise<ContactQuoteState[] | null> {
+  try {
+    const rows = await listContractorQuotes(userId, contactId, 20);
+    return toContactQuoteState(rows.filter((row) => row.tenant_id === tenantId));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Renders quote state as prompt facts. Never says "no quotes" when the read
+ * failed, and never hides an accepted_at behind a later withdrawal.
+ */
+export function formatQuoteStateForPrompt(
+  quotes: readonly ContactQuoteState[] | null,
+  language: 'da-DK' | 'en-US' = 'da-DK',
+): string {
+  const da = language === 'da-DK';
+  if (quotes === null) {
+    return da
+      ? 'Tilbudsstatus kunne IKKE læses lige nu. Sig det ærligt; antag ikke at der ikke findes tilbud.'
+      : 'Quote state could NOT be read right now. Say so honestly; do not assume no quotes exist.';
+  }
+  if (quotes.length === 0) {
+    return da
+      ? 'Der findes ingen registrerede tilbud til denne kunde (læsningen lykkedes).'
+      : 'No contractor quotes are on file for this customer (the read succeeded).';
+  }
+  const lines = quotes.map((quote) => {
+    const amount =
+      quote.totalIncVatDkk === null
+        ? da
+          ? 'beløb ukendt'
+          : 'amount unknown'
+        : `${Math.round(quote.totalIncVatDkk).toLocaleString('da-DK')} DKK`;
+    const parts = [
+      `v${quote.versionNumber}`,
+      quote.quoteKind || 'quote',
+      `status=${quote.status || 'unknown'}`,
+      quote.title ? `"${quote.title}"` : '',
+      amount,
+      quote.acceptedAt ? `accepted_at=${quote.acceptedAt}` : 'accepted_at=null',
+      quote.withdrawnAt ? `withdrawn_at=${quote.withdrawnAt}` : '',
+      quote.withdrawalStatus && quote.withdrawalStatus !== 'none'
+        ? `withdrawal_status=${quote.withdrawalStatus}`
+        : '',
+      quote.completedAt ? `completed_at=${quote.completedAt}` : '',
+    ].filter(Boolean);
+    return `- ${parts.join('; ')}${quote.acceptedAt ? (da ? ' (kunden accepterede; en senere tilbagetrækning ophæver ikke, at accepten skete)' : ' (customer accepted; a later withdrawal does not erase that the acceptance happened)') : ''}`;
+  });
+  return [
+    da
+      ? 'TILBUDS- OG ACCEPTSTATUS (autoritativ, fra contractor_quotes):'
+      : 'QUOTE AND ACCEPTANCE STATE (authoritative, from contractor_quotes):',
+    ...lines,
+  ].join('\n');
 }

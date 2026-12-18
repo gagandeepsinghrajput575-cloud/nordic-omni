@@ -9,7 +9,7 @@ import { useAudioBands, peakOf } from '@/lib/audio/useAudioBands';
 import { Waveform } from '@/components/audio/Waveform';
 import { buttonClass } from '@/components/ui/form';
 import { Spinner } from '@/components/ui/SubmitButton';
-import { abandonCallAttempt } from '@/lib/livekit/attempt';
+import { abandonCallAttempt, disposeAudioElement } from '@/lib/livekit/attempt';
 
 export type CallPanelStage =
   | 'idle'
@@ -25,6 +25,7 @@ const AGENT_TIMEOUT_MS = 30_000;
 type CallPanelProps = {
   tenantSlug: string;
   contactName: string;
+  simulator?: boolean;
   isDanish: boolean;
   startLabel?: string;
   retryLabel?: string;
@@ -66,7 +67,12 @@ export function CallPanel({
   contactId,
   contactName,
   isDanish,
+  simulator = false,
 }: CallPanelProps) {
+  const [optIn, setOptIn] = useState(false);
+  const [recordingId, setRecordingId] = useState<string | null>(null);
+  const [playback, setPlayback] = useState<'pending' | 'ready' | 'missing'>('pending');
+  const [recordNotice, setRecordNotice] = useState('');
   const [showSetup, setShowSetup] = useState(false);
   const [stage, setStage] = useState<CallPanelStage>('idle');
   const [error, setError] = useState<string | null>(null);
@@ -87,6 +93,35 @@ export function CallPanel({
     onStageChange?.(stage);
   }, [stage, onStageChange]);
 
+  useEffect(() => {
+    if (stage !== 'ended' || !recordingId) return;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    let retries = 15;
+    async function check() {
+      try {
+        const response = await fetch(`/api/recordings/${recordingId}`, {
+          headers: { Range: 'bytes=0-0' }, signal: controller.signal, cache: 'no-store',
+        });
+        await response.body?.cancel();
+        if (response.ok && !response.redirected && !controller.signal.aborted) {
+          setPlayback('ready');
+          return;
+        }
+      } catch { /* The worker may still be finalizing the audio. */ }
+      if (controller.signal.aborted) return;
+      if (retries-- > 0) timer = setTimeout(check, 2000);
+      else setPlayback('missing');
+    }
+    void check();
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [stage, recordingId]);
+
+  async function sendChoice(room: Room, digit: '1' | '2' | '0') {
+    const packet = new TextEncoder().encode(JSON.stringify({ type: 'dtmf', digit }));
+    await room.localParticipant.publishData(packet, { reliable: true });
+  }
+
   const cleanupCall = useCallback(() => {
     // Abandon a cancelled attempt that never reached the agent so its
     // call_logs row cannot stay 'ringing' forever.
@@ -100,7 +135,7 @@ export function CallPanel({
     const room = roomRef.current;
     roomRef.current = null;
     void room?.disconnect();
-    audioRef.current?.remove();
+    if (audioRef.current) disposeAudioElement(audioRef.current);
     audioRef.current = null;
     setAgentStream(null);
     setAgentSpeaking(false);
@@ -128,6 +163,10 @@ export function CallPanel({
       return;
     }
     setError(null);
+    setRecordingId(null);
+    setRecordNotice('');
+    setPlayback('pending');
+    setOptIn(false);
     setStage('requesting');
     setSeconds(0);
     const call = new AbortController();
@@ -141,7 +180,7 @@ export function CallPanel({
       const url = prospectAnswers ? '/api/showcases/receptionist-test' : '/api/livekit/token';
       const payload = prospectAnswers
         ? { slug: tenantSlug, language: isDanish ? 'da' : 'en', mode: prospectMode ?? 'custom_setup', answers: prospectAnswers }
-        : { tenantId, contactId, role: 'customer', ...(answers ? { receptionistSetup: answers } : {}) };
+        : { tenantId, contactId, role: 'customer', simulator, ...(answers ? { receptionistSetup: answers } : {}) };
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
       if (prospectAnswers && prospectToken) headers['x-prospect-token'] = prospectToken;
       const response = await fetch(url, {
@@ -175,8 +214,14 @@ export function CallPanel({
         resolveAgentAudio?.(element);
       });
       room.on(RoomEvent.TrackUnsubscribed, (track) => {
-        track.detach().forEach((element) => element.remove());
-        if (audioRef.current && !audioRef.current.isConnected) audioRef.current = null;
+        track.detach().forEach((element) => {
+          if (element instanceof HTMLAudioElement) disposeAudioElement(element);
+          else element.remove();
+        });
+        if (audioRef.current && !audioRef.current.isConnected) {
+          audioRef.current = null;
+          setAgentStream(null);
+        }
       });
       room.on(RoomEvent.ActiveSpeakersChanged, (speakers) =>
         setAgentSpeaking(speakers.some((participant) => !participant.isLocal)),
@@ -222,6 +267,15 @@ export function CallPanel({
       if (isCurrent()) {
         reachedAgentRef.current = true;
         setStage('live');
+        if (simulator && !prospectAnswers && optIn && data.attemptId) {
+          try {
+            await sendChoice(room, '2');
+            await sendChoice(room, '1');
+            if (isCurrent()) setRecordingId(data.attemptId);
+          } catch {
+            if (isCurrent()) setRecordNotice(t('Samtykke kunne ikke sendes.', 'Could not send recording consent.'));
+          }
+        }
       }
     } catch (reason) {
       if (!isCurrent()) return;
@@ -335,6 +389,34 @@ export function CallPanel({
           </button>
         )}
       </div>
+
+      {simulator && !isConnecting && !isLive && (
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" checked={optIn} onChange={e => setOptIn(e.target.checked)} />
+          {t('Gem begge stemmer og en udskrift af testopkaldet til tilbud og intern fejlfinding efter AI-introen, hvis optagelse er aktiveret.',
+             'Save both voices and a transcript of this test call for quoting and internal troubleshooting after the AI introduction, if recording is enabled.')}
+        </label>
+      )}
+      {isLive && recordingId && (
+        <button type="button" className="text-sm underline" onClick={async () => {
+          const room = roomRef.current;
+          if (!room) return;
+          try {
+            await sendChoice(room, '0');
+            if (roomRef.current === room) {
+              setRecordingId(null);
+              setRecordNotice(t('Stopanmodning sendt.', 'Stop request sent.'));
+            }
+          } catch {
+            if (roomRef.current === room) setRecordNotice(t('Kunne ikke stoppe. Afslut opkaldet.', 'Could not stop. End the call.'));
+          }
+        }}>{t('Træk samtykke tilbage og stop optagelsen', 'Withdraw consent and stop recording')}</button>
+      )}
+      {recordNotice && <p role="status">{recordNotice}</p>}
+      {stage === 'ended' && recordingId && (playback === 'ready'
+        ? <audio controls preload="metadata" className="w-full" aria-label={t('Testopkald', 'Test call')} src={`/api/recordings/${recordingId}`} />
+        : <p role="status">{playback === 'pending' ? t('Søger efter optagelsen…', 'Checking for recording…')
+          : t('Ingen optagelse tilgængelig. Tjek opkaldshistorikken senere.', 'Recording unavailable. Check call history later.')}</p>)}
 
       {isLive ? (
         <div className="studio-surface rounded-xl px-4 py-4">

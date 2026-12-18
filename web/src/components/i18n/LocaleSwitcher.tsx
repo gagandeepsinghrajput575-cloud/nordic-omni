@@ -1,7 +1,6 @@
 'use client';
 
 import { motion, useReducedMotion } from 'framer-motion';
-import { Globe } from 'lucide-react';
 import { useLocale } from '@/lib/i18n/LocaleContext';
 import { SPRING, springFor } from '@/lib/motion/springs';
 
@@ -17,7 +16,7 @@ export function LocaleSwitcher({ className = '' }: { className?: string }) {
   return (
     <div
       role="group"
-      aria-label="Language"
+      aria-label={locale === 'da' ? 'Sprog' : 'Language'}
       className={className}
       style={{
         display: 'inline-flex',
@@ -29,18 +28,6 @@ export function LocaleSwitcher({ className = '' }: { className?: string }) {
         background: 'var(--accent-soft)',
       }}
     >
-      <span
-        aria-hidden
-        style={{
-          display: 'inline-flex',
-          alignItems: 'center',
-          paddingLeft: 6,
-          paddingRight: 2,
-          color: 'var(--muted)',
-        }}
-      >
-        <Globe size={12} strokeWidth={1.8} />
-      </span>
       {(['en', 'da'] as const).map((code) => {
         const active = locale === code;
         return (
@@ -49,7 +36,8 @@ export function LocaleSwitcher({ className = '' }: { className?: string }) {
             type="button"
             onClick={() => setLocale(code)}
             aria-pressed={active}
-            aria-label={code === 'en' ? 'Switch to English' : 'Skift til dansk'}
+            aria-label={locale === 'da' ? (code === 'en' ? 'Skift til engelsk' : 'Dansk') : (code === 'en' ? 'English' : 'Switch to Danish')}
+            className="locale-segment"
             style={{
               position: 'relative',
               display: 'inline-flex',

@@ -1,3 +1,6 @@
+import { normalizeLocale } from '@/lib/i18n/locale';
+import { headers } from 'next/headers';
+import { getTenantBySlugRecord } from '@/lib/db/trusted-records';
 import type { Metadata, Viewport } from 'next';
 import '@fontsource-variable/inter';
 import './globals.css';
@@ -23,7 +26,10 @@ export const viewport: Viewport = {
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const initialLocale = await getServerLocale('en');
+  const page = (await headers()).get('x-omni-public-page')?.match(/^(showcase|embed)\/([a-z0-9_-]{1,160})$/i);
+  const tenant = page ? await getTenantBySlugRecord(page[2].toLowerCase()).catch(() => null) : null;
+  const fallback = tenant ? normalizeLocale(String(tenant.default_language), 'da') : 'en';
+  const initialLocale = page?.[1] === 'embed' ? fallback : await getServerLocale(fallback);
   return (
     <html lang={initialLocale} className="light" data-theme="light" data-scroll-behavior="smooth" suppressHydrationWarning>
       <head>

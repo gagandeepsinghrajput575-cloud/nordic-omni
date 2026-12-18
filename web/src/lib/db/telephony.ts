@@ -2,6 +2,70 @@ import { withUser, jsonb } from '@/lib/db/client';
 import type { RingBehavior, SipCodec, SoundProfile, TelephonyMode } from '@/lib/types';
 
 /**
+ * The only values `tenants.reception_mode` may hold (also enforced by the
+ * CHECK constraint in migration 0012). Every read/write goes through these
+ * helpers so the toggle, agency controls and worker contract cannot drift.
+ */
+export const RECEPTION_MODES = ['voice_ai', 'human_forward', 'hybrid'] as const;
+export type ReceptionMode = (typeof RECEPTION_MODES)[number];
+
+export function isReceptionMode(value: unknown): value is ReceptionMode {
+  return typeof value === 'string' && (RECEPTION_MODES as readonly string[]).includes(value);
+}
+
+/** Normalizes a stored value; an unknown mode falls back to the safe AI-answers default. */
+export function receptionModeOrDefault(value: unknown): ReceptionMode {
+  return isReceptionMode(value) ? value : 'voice_ai';
+}
+
+/** True when the AI answers inbound calls. `human_forward` tries the owner first. */
+export function aiAnswersCalls(mode: ReceptionMode): boolean {
+  return mode !== 'human_forward';
+}
+
+/** The owner-facing on/off switch maps to exactly two of the three stored modes. */
+export function receptionModeForToggle(enabled: boolean): ReceptionMode {
+  return enabled ? 'voice_ai' : 'human_forward';
+}
+
+/**
+ * The number a handoff would actually dial: the explicit transfer target wins,
+ * then the owner phone. Invalid numbers are ignored, not passed to the worker.
+ */
+export function usableHandoffPhone(input: {
+  ownerPhone?: string | null;
+  transferTargetPhone?: string | null;
+}): string | null {
+  for (const raw of [input.transferTargetPhone, input.ownerPhone]) {
+    const normalized = raw ? normalizeE164(raw) : null;
+    if (normalized) return normalized;
+  }
+  return null;
+}
+
+/**
+ * Server-side prerequisite for any reception change that can hand a call to a
+ * person. Returns a user-facing error, or null when the change is safe.
+ *
+ * `human_forward` always needs a number: the worker forwards SIP calls before
+ * the AI speaks, regardless of `transfer_enabled`. `hybrid` needs one only
+ * when the live-transfer tool is armed; otherwise it records a callback.
+ */
+export function validateReceptionChange(input: {
+  mode: ReceptionMode;
+  transferEnabled?: boolean;
+  ownerPhone?: string | null;
+  transferTargetPhone?: string | null;
+}): string | null {
+  if (input.mode === 'voice_ai') return null;
+  if (input.mode === 'hybrid' && input.transferEnabled === false) return null;
+  if (usableHandoffPhone(input)) return null;
+  return input.mode === 'human_forward'
+    ? 'Add an owner phone number before turning the AI receptionist off. Without it the call cannot be handed to you.'
+    : 'Add an owner phone number before enabling live transfer, or turn live transfer off.';
+}
+
+/**
  * Real PostgreSQL telephony, DID inventory, owner call-transfer policy,
  * call transfer audit log, and sound profile persistence.
  *
@@ -412,6 +476,97 @@ export async function getTenantTelephonyConfig(
       transferTargetPhone: (row.transfer_target_phone as string | null) ?? null,
       transferConditions: parseJson<TransferConditions>(row.transfer_conditions, DEFAULT_TRANSFER_CONDITIONS),
       recordCalls: Boolean(row.record_calls),
+    };
+  });
+}
+
+export interface ReceptionModeChange {
+  previousMode: ReceptionMode;
+  mode: ReceptionMode;
+  changed: boolean;
+  workspaceType: string;
+}
+
+/**
+ * Single owner-aware write for the AI-receptionist on/off toggle.
+ *
+ * Locks the tenant row, re-validates the stored mode and the handoff phone
+ * inside the transaction (never trusting the rendered page), and returns the
+ * transition so the caller can report what actually changed. Applies to the
+ * next inbound call: the worker resolves the tenant once when a call starts.
+ */
+export async function setTenantReceptionModeDb(
+  userId: string,
+  tenantId: string,
+  enabled: boolean,
+  options: {
+    requireDemoWorkspace?: boolean;
+    /** Re-check that the caller owns this tenant (real owner path, not agency). */
+    requireOwnerTenant?: boolean;
+    /** Optional new handoff number, written together with a handoff-capable mode. */
+    handoffPhone?: string;
+  } = {},
+): Promise<ReceptionModeChange> {
+  const mode = receptionModeForToggle(enabled);
+  return withUser(userId, async (tx) => {
+    const rows = await tx`
+      select id, reception_mode, owner_phone, transfer_target_phone,
+             coalesce(transfer_enabled, true) as transfer_enabled, workspace_type
+      from public.tenants
+      where id = ${tenantId}::uuid
+      for update
+    `;
+    const row = rows[0];
+    if (!row) throw new Error('Workspace not found.');
+    const workspaceType = String(row.workspace_type ?? '');
+    if (options.requireDemoWorkspace && workspaceType !== 'demo') {
+      throw new Error('The preview toggle is only available for demo workspaces.');
+    }
+    if (options.requireOwnerTenant) {
+      const owned = await tx`select is_tenant_owner(${tenantId}::uuid) as ok`;
+      if (!owned[0]?.ok) throw new Error('Only the workspace owner can change the receptionist.');
+    }
+    const previousMode = row.reception_mode;
+    if (!isReceptionMode(previousMode)) {
+      throw new Error('This workspace has an unknown reception mode. Fix it in agency controls first.');
+    }
+    // A handoff number can only be written while the resulting mode can hand a
+    // call to a person; the migration enforces the same rule in the trigger.
+    const nextHandoffPhone =
+      options.handoffPhone !== undefined && mode !== 'voice_ai' ? options.handoffPhone : null;
+    const problem = validateReceptionChange({
+      mode,
+      transferEnabled: enabled ? Boolean(row.transfer_enabled) : true,
+      ownerPhone: (row.owner_phone as string | null) ?? null,
+      transferTargetPhone: nextHandoffPhone ?? ((row.transfer_target_phone as string | null) ?? null),
+    });
+    if (problem) throw new Error(problem);
+    const handoffChanged =
+      nextHandoffPhone !== null && nextHandoffPhone !== ((row.transfer_target_phone as string | null) ?? null);
+    if (previousMode === mode && !handoffChanged) {
+      return { previousMode, mode, changed: false, workspaceType };
+    }
+    const updated = handoffChanged
+      ? await tx`
+          update public.tenants
+             set reception_mode = ${mode},
+                 transfer_target_phone = ${nextHandoffPhone},
+                 updated_at = now()
+           where id = ${tenantId}::uuid
+          returning reception_mode
+        `
+      : await tx`
+          update public.tenants
+             set reception_mode = ${mode},
+                 updated_at = now()
+           where id = ${tenantId}::uuid
+          returning reception_mode
+        `;
+    return {
+      previousMode,
+      mode: receptionModeOrDefault(updated[0]?.reception_mode),
+      changed: true,
+      workspaceType,
     };
   });
 }

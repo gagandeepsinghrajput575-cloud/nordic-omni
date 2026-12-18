@@ -133,10 +133,16 @@ test('VAL-REVIEW-001..004 live DB behavior: completion gate, neutral 1..5 submis
 
     // 2. VAL-REVIEW-002: All ratings 1..5 persist identically as submitted_neutral.
     for (const rating of [1, 2, 3, 4, 5]) {
+      // Each completed job is eligible for one review, regardless of rating.
+      const jobId = rating === 1 ? completedJobId : randomUUID();
+      if (rating !== 1) await adminSql`
+        insert into public.service_jobs (id, tenant_id, contact_id, title, status, completed_at)
+        values (${jobId}, ${tenantAId}, ${contactAId}, ${'Completed job ' + rating}, 'completed', now())
+      `;
       const saved = await recordNeutralReviewSubmission({
         tenantId: tenantAId,
         contactId: contactAId,
-        jobId: completedJobId,
+        jobId,
         rating,
         feedbackText: `Neutral rating ${rating}`,
         platform: 'web',
@@ -145,11 +151,16 @@ test('VAL-REVIEW-001..004 live DB behavior: completion gate, neutral 1..5 submis
         googleLinkOffered: true,
       });
       assert.equal(saved.status, 'submitted_neutral');
-      assert.equal(saved.job_id, completedJobId);
+      assert.equal(saved.job_id, jobId);
+      assert.equal(saved.rating, rating);
       assert.equal(saved.is_verified_experience, true);
       assert.equal(saved.verification_method, 'completed_service_job');
       assert.equal(saved.google_link_offered, true);
     }
+
+    await assert.rejects(recordNeutralReviewSubmission({
+      tenantId: tenantAId, contactId: contactAId, jobId: completedJobId, rating: 5,
+    }), {code: '23505', constraint_name: 'idx_google_reviews_unique_job'});
 
     // 3. VAL-REVIEW-004: Opt-out is idempotent, suppresses Tenant A, and does NOT leak to Tenant B.
     const idemKey = `review-optout-${suffix}`;

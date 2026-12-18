@@ -17,7 +17,7 @@ export function BrandLockup({ eyebrow, name, compact = false }: { eyebrow: strin
     <span className="flex min-w-0 items-center gap-2.5">
       <BrandMark size={compact ? 27 : 30} />
       <span className="min-w-0">
-        <span className="brand-wordmark block">Nordic Omni</span>
+        <span className="brand-wordmark block truncate">Nordic Omni</span>
         <span className={cn('block truncate text-[11px] text-[var(--muted)]', compact && 'sr-only')}>{name || eyebrow}</span>
       </span>
     </span>

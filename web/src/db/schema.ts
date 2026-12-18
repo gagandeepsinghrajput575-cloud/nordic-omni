@@ -6,6 +6,7 @@ export type TranscriptTurn = {
 };
 
 export interface Workspace {
+  autoReplyEnabled?: boolean;
   id: string;
   slug: string;
   name: string;

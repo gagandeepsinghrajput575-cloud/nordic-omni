@@ -1,3 +1,4 @@
+import { moneyDkk } from './money';
 import { createHash } from 'node:crypto';
 import {
   getPublicMaterialRecommendations,
@@ -211,7 +212,7 @@ export interface FormalOfferConfirmationInput {
   earlyStartRequested: boolean;
   earlyStartAcknowledged: boolean;
   durableDeliveredAtIso?: string;
-  overrideSha256?: string;
+  deferReceiptDeadline?: boolean;
 }
 
 export interface FormalOfferConfirmationSnapshot {
@@ -221,7 +222,7 @@ export interface FormalOfferConfirmationSnapshot {
   contactId: string;
   versionNumber: number;
   acceptedAtIso: string;
-  durableDeliveredAtIso: string;
+  durableDeliveredAtIso: string | null;
   acceptedCtaLabel: typeof FORMAL_OFFER_ACCEPT_CTA_LABEL;
   tradeCategory: TradeCategory;
   title: string;
@@ -245,7 +246,7 @@ export interface FormalOfferConfirmationSnapshot {
   };
   withdrawal: {
     periodDays: number;
-    deadlineIso: string;
+    deadlineIso: string | null;
     earlyStartRequested: boolean;
     earlyStartAcknowledged: boolean;
     proportionatePaymentApplies: boolean;
@@ -333,14 +334,12 @@ export function applyDanishVatOnce(
   if (!Number.isFinite(amountDkk) || amountDkk < 0) {
     throw new Error('DKK amount must be a finite non-negative number.');
   }
-  if (alreadyIncludesVat) {
-    return Math.round(amountDkk);
-  }
-  return Math.round(amountDkk * (1 + DANISH_VAT_RATE));
+  if (typeof alreadyIncludesVat !== 'boolean') throw new Error('VAT basis is required.');
+  return moneyDkk(amountDkk, alreadyIncludesVat ? 0 : DANISH_VAT_RATE);
 }
 
 export function formatDanishNumber(amount: number): string {
-  return Math.round(amount).toLocaleString('da-DK');
+  return amount.toLocaleString('da-DK', { maximumFractionDigits: 2 });
 }
 
 export function formatDkkIncVat(
@@ -609,14 +608,9 @@ export function evaluateEstimateOverrunAlert(
     throw new Error('Revised amount must be a finite non-negative DKK amount.');
   }
 
-  const baselineIncVat =
-    options?.baselineBasis === 'ex_vat'
-      ? Math.round(reviewedEstimateIncVatDkk * (1 + DANISH_VAT_RATE) * 100) / 100
-      : Math.round(reviewedEstimateIncVatDkk * 100) / 100;
-  const revisedIncVat =
-    options?.revisedBasis === 'ex_vat'
-      ? Math.round(revisedAmountIncVatDkk * (1 + DANISH_VAT_RATE) * 100) / 100
-      : Math.round(revisedAmountIncVatDkk * 100) / 100;
+  const baselineIncVat = applyDanishVatOnce(reviewedEstimateIncVatDkk, options?.baselineBasis !== 'ex_vat');
+  const revisedIncVat = applyDanishVatOnce(revisedAmountIncVatDkk, options?.revisedBasis !== 'ex_vat');
+  if (!baselineIncVat) throw new Error('Baseline must be at least one øre.');
 
   const thresholdPct = options?.thresholdPct ?? OVERRUN_ALERT_THRESHOLD_PCT;
   if (!Number.isFinite(thresholdPct) || thresholdPct <= 0) {
@@ -628,7 +622,7 @@ export function evaluateEstimateOverrunAlert(
   const baselineOre = Math.round(baselineIncVat * 100);
   const revisedOre = Math.round(revisedIncVat * 100);
   const thresholdBps = Math.round((1 + thresholdPct) * 10_000); // 11500 for 0.15
-  const triggered = revisedOre * 10_000 > baselineOre * thresholdBps;
+  const triggered = BigInt(revisedOre) * 10_000n > BigInt(baselineOre) * BigInt(thresholdBps);
 
   const overrunDkk = Math.round((revisedIncVat - baselineIncVat) * 100) / 100;
   const overrunPct = Math.round(((revisedOre - baselineOre) / baselineOre) * 10_000) / 10_000;
@@ -937,7 +931,7 @@ export function evaluateWithdrawalEligibility(
   // 2) durable notice was delivered, AND
   // 3) completion occurred BEFORE any timely withdrawal notice.
   const withdrawalLostOnCompletion = Boolean(
-    validWaiverConsent && !extendedDueToMissingDurableNotice && completedBeforeWithdrawal,
+    validWaiverConsent && !extendedDueToMissingDurableNotice && completedBeforeWithdrawal && completedMs !== null && deliveredMs <= completedMs,
   );
 
   const timelyWithdrawal = Boolean(
@@ -1003,7 +997,7 @@ export function buildWithdrawalNoticeAndModelFormDa(params: {
   // so the notice describes the period instead of printing a false deadline.
   const deadlineSentence =
     params.acceptedAtIso && params.deadlineIso
-      ? `Som forbruger har du ret til at træde tilbage fra denne aftale uden begrundelse inden for 14 dage fra aftaleindgåelsen (${params.acceptedAtIso.slice(0, 10)}), dvs. senest ${params.deadlineIso.slice(0, 10)}.`
+      ? `Aftalen blev indgået den ${params.acceptedAtIso.slice(0, 10)}. Den beregnede frist for at fortryde aftalen uden begrundelse er ${params.deadlineIso.slice(0, 10)}.`
       : 'Som forbruger har du ret til at træde tilbage fra denne aftale uden begrundelse inden for 14 dage regnet fra den dag, du godkender tilbuddet. Fristen begynder først at løbe ved din godkendelse, og en eventuel udvidet frist efter § 19, stk. 4, er 12 måneder og 14 dage.';
 
   const noticeDa = [
@@ -1191,9 +1185,14 @@ export function buildFormalOfferConfirmationArtifact(
     );
   }
 
-  const deliveredAtIso = input.durableDeliveredAtIso ?? input.acceptedAtIso;
-  const deadlineMs = Date.parse(input.acceptedAtIso) + WITHDRAWAL_PERIOD_DAYS * 86_400_000;
-  const deadlineIso = new Date(deadlineMs).toISOString();
+  const deliveredAtIso = input.durableDeliveredAtIso ?? null;
+  const deadlineIso = input.deferReceiptDeadline && !deliveredAtIso ? null : evaluateWithdrawalEligibility({
+    acceptedAtIso: input.acceptedAtIso,
+    durableConfirmationDeliveredAtIso: deliveredAtIso,
+    earlyStartRequested: input.earlyStartRequested,
+    earlyStartAcknowledged: input.earlyStartAcknowledged,
+    totalIncVatDkk: offer.totalIncVatDkk,
+  }).effectiveDeadlineIso;
   const complaintBodies = getTradeComplaintBodies(offer.tradeCategory);
 
   const { noticeDa, modelFormDa } = buildWithdrawalNoticeAndModelFormDa({
@@ -1261,9 +1260,7 @@ export function buildFormalOfferConfirmationArtifact(
   });
 
   const canonicalJson = JSON.stringify(snapshot);
-  const sha256 =
-    input.overrideSha256?.trim() ||
-    createHash('sha256').update(canonicalJson, 'utf8').digest('hex');
+  const sha256 = createHash('sha256').update(canonicalJson, 'utf8').digest('hex');
 
   const linesHtml = snapshot.pricing.lineItems
     .map(

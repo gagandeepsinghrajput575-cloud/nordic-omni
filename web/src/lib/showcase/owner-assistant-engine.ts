@@ -33,8 +33,8 @@ interface AssistantReply {
   faqAnswered?: string;
 }
 
-export const STANDARD_PRICE_DKK = 8500;
-export const HARD_FLOOR_PRICE_DKK = 7500;
+export const STANDARD_PRICE_DKK = 4200;
+export const HARD_FLOOR_PRICE_DKK = 2400;
 
 export function createInitialDossier(): OwnerAssistantDossier {
   return {
@@ -378,7 +378,7 @@ export function advanceOwnerAssistant(
         return {
           nextTurn: 'pricing_offer',
           text: `Fair enough — is it the ${STANDARD_PRICE_DKK.toLocaleString('en-US')} DKK monthly budget that feels tight right now, or are there parts of the setup you'd rather leave out to start?`,
-          chips: ['Monthly budget feels tight', 'Keep full setup at 8,500 DKK'],
+          chips: ['Monthly budget feels tight', `Keep full setup at ${STANDARD_PRICE_DKK.toLocaleString('en-US')} DKK`],
           dossier,
         };
       }

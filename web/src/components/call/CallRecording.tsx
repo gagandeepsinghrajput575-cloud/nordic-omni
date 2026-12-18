@@ -1,3 +1,4 @@
+import { formatDateTime } from '@/lib/i18n/format';
 import { AlertTriangle, CheckCircle2, MinusCircle } from 'lucide-react';
 import { Badge, Card, CardHeader } from '@/components/ui/core';
 import type { CallLogRow } from '@/lib/db/queries';
@@ -19,7 +20,7 @@ export function CallRecording({ call, isDanish, index, total }: { call: CallLogR
   const t = (da: string, en: string) => isDanish ? da : en;
   const roles = isDanish ? ROLE_DA : ROLE_EN;
   const turns = normaliseTurns(call.transcript_full);
-  const when = new Date(call.created_at).toLocaleString(isDanish ? 'da-DK' : 'en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const when = formatDateTime(call.created_at, isDanish ? 'da' : 'en', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
   const status = call.recording_status === 'ok' ? <Badge tone="success" dot>{t('Optagelse', 'Recording')}</Badge> : call.recording_status === 'failed' ? <Badge tone="danger" dot>{t('Optagelse fejlede', 'Recording failed')}</Badge> : call.recording_status === 'skipped' ? <Badge tone="neutral">{t('Ikke optaget', 'Not recorded')}</Badge> : <Badge tone="warning">{t('Ikke forsøgt', 'Not attempted')}</Badge>;
 
   return (

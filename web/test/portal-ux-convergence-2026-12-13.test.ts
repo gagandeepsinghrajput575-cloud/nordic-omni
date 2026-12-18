@@ -6,8 +6,11 @@ import test from 'node:test';
 const read = (rel: string) => fs.readFileSync(path.resolve(process.cwd(), rel), 'utf8');
 
 test('the receptionist test lives on the Simulator page, not Today', () => {
+  // 2026-12-18: the phone test card was removed from Today so the full PC
+  // simulator is the single phone experience, in its own tab.
   const overview = read('src/components/portal/PortalOverview.tsx');
-  assert.doesNotMatch(overview, /test-receptionist/);
+  assert.doesNotMatch(overview, /id="test-receptionist"/);
+  assert.doesNotMatch(overview, /data-guide="test-ai"/);
   assert.doesNotMatch(overview, /<CallPanel/);
   const simulator = read('src/app/(client)/portal/simulator/page.tsx');
   assert.match(simulator, /id="test-receptionist"/);
@@ -19,13 +22,14 @@ test('the simulator page converges one customer into one history', () => {
   const simulator = read('src/app/(client)/portal/simulator/page.tsx');
   assert.match(simulator, /getSimulatorCustomerHistory/);
   assert.match(simulator, /Historik & hukommelse/);
-  assert.match(simulator, /name="contact"/);
+  assert.match(simulator, /htmlFor="simulator-contact"/);
   assert.match(simulator, /searchParams/);
 });
 
 test('the guide voice step points at the simulator after the move', () => {
   const guide = read('src/components/portal/PortalGuide.tsx');
   assert.match(guide, /route: previewRoute \? assistant : '\/portal\/simulator'/);
+  assert.match(guide, /target: previewRoute \? '\[data-guide="prospect-call"\]' : '#test-receptionist'/);
 });
 
 test('resolve opens the lead chat first and the tick lives on the lead page', () => {

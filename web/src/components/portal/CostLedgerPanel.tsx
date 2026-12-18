@@ -79,6 +79,43 @@ function resolveMaterialVerification(m: MaterialSummary): 'verified_net' | 'need
   return m.net_unit_cost_dkk > 0 ? 'verified_net' : 'needs_review';
 }
 
+const VERIFICATION_LABELS: Record<string, { da: string; en: string }> = {
+  verified_net: { da: 'Verificeret netto', en: 'Verified net' },
+  needs_review: { da: 'Kræver gennemsyn', en: 'Needs review' },
+};
+
+function verificationLabel(value: string, isDanish: boolean): string {
+  const entry = VERIFICATION_LABELS[value];
+  if (!entry) return value;
+  return isDanish ? entry.da : entry.en;
+}
+
+const DOCUMENT_TYPE_LABELS: Record<string, { da: string; en: string }> = {
+  supplier_pricelist: { da: 'Grossist prisliste', en: 'Supplier price list' },
+  payroll_sheet: { da: 'Løn & medarbejderomkostning', en: 'Payroll & labor' },
+  fleet_ledger: { da: 'Servicevogn & kørsel', en: 'Fleet & service van' },
+};
+
+function documentTypeLabel(value: string, isDanish: boolean): string {
+  const entry = DOCUMENT_TYPE_LABELS[value];
+  if (!entry) return value;
+  return isDanish ? entry.da : entry.en;
+}
+
+const RATE_CODE_LABELS: Record<string, { da: string; en: string }> = {
+  affald_container: { da: 'Container & affaldssortering', en: 'Waste container & sorting' },
+  arkitekt_ing: { da: 'Tegninger, statik & byggetilladelse', en: 'Drawings, structural & permit' },
+  asbest_sanering: { da: 'Asbest- & miljøsanering', en: 'Asbestos & hazard remediation' },
+  faldstamme_omlaeg: { da: 'Faldstamme- & afløbsarbejde', en: 'Riser & drainage work' },
+  stillads_tag: { da: 'Tagstillads & sikkerhed', en: 'Roof scaffolding & safety' },
+};
+
+function rateCodeLabel(code: string, isDanish: boolean): string {
+  const entry = RATE_CODE_LABELS[code];
+  if (!entry) return code;
+  return isDanish ? entry.da : entry.en;
+}
+
 export function CostLedgerPanel({ tenantId, isDanish }: { tenantId: string; isDanish: boolean }) {
   const t = (da: string, en: string) => (isDanish ? da : en);
   const [loading, setLoading] = useState(true);
@@ -233,7 +270,7 @@ export function CostLedgerPanel({ tenantId, isDanish }: { tenantId: string; isDa
           title={t('Upload interne omkostningsark (CSV / Rabatfiler)', 'Upload internal cost sheets (CSV / Wholesaler files)')}
           hint={t(
             'Importer verificerede nettopriser fra Stark, Lemvigh-Müller, AO, lønark eller servicevognsudgifter. Ukendte listepriser markeres til gennemsyn.',
-            'Import verified net wholesaler price files, payroll sheets, or fleet costs. Unknown list prices remain staged as needs_review.',
+            'Import verified net wholesaler price files, payroll sheets, or fleet costs. Unknown list prices stay staged for review.',
           )}
           action={
             <button type="button" onClick={() => void loadData()} className={buttonClass('ghost', 'sm')}>
@@ -279,7 +316,7 @@ export function CostLedgerPanel({ tenantId, isDanish }: { tenantId: string; isDa
           </div>
           <div className="flex items-center justify-between pt-2">
             <p className="text-[11px] text-[var(--muted)]">
-              {t('Prisændringer over ±10% eller ukendt prisbasis markeres som needs_review før aktivering.', 'Price deltas over ±10% or unknown cost basis are flagged as needs_review before promotion.')}
+              {t('Prisændringer over ±10% eller ukendt prisbasis markeres som "Kræver gennemsyn" før aktivering.', 'Price deltas over ±10% or unknown cost basis are flagged as "Needs review" before promotion.')}
             </p>
             <button type="submit" disabled={submitting} className={buttonClass('primary', 'sm')}>
               <Upload size={14} />
@@ -300,14 +337,14 @@ export function CostLedgerPanel({ tenantId, isDanish }: { tenantId: string; isDa
                   <div>
                     <p className="font-medium text-[var(--text)]">{doc.file_name}</p>
                     <p className="text-[11px] text-[var(--muted)]">
-                      {doc.supplier_hint || doc.document_type} · {doc.row_count} {t('linjer', 'rows')}
+                      {doc.supplier_hint || documentTypeLabel(doc.document_type, isDanish)} · {doc.row_count} {t('linjer', 'rows')}
                     </p>
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
                   <Badge tone={doc.parse_status === 'approved' ? 'success' : 'warning'}>
                     {doc.parse_status === 'approved' ? <CheckCircle2 size={12} className="mr-1" /> : <AlertTriangle size={12} className="mr-1" />}
-                    {doc.parse_status === 'approved' ? 'verified_net' : 'needs_review'}
+                    {verificationLabel(doc.parse_status === 'approved' ? 'verified_net' : 'needs_review', isDanish)}
                   </Badge>
                   {doc.parse_status !== 'approved' ? (
                     <button
@@ -343,7 +380,7 @@ export function CostLedgerPanel({ tenantId, isDanish }: { tenantId: string; isDa
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
                         <p className="font-medium text-[var(--text)]">{r.role_name}</p>
-                        <Badge tone="neutral">{utilPct}% util</Badge>
+                        <Badge tone="neutral">{t(`${utilPct}% udnyttelse`, `${utilPct}% util`)}</Badge>
                       </div>
                       <p className="text-[11px] text-[var(--muted)]">
                         {t('Grundløn', 'Base')}: {r.base_hourly_wage_dkk.toFixed(0)} kr./t
@@ -355,7 +392,10 @@ export function CostLedgerPanel({ tenantId, isDanish }: { tenantId: string; isDa
                       </p>
                     </div>
                     <span className="shrink-0 font-semibold tabular-nums text-[var(--text)]">
-                      {r.effective_billable_cost_per_hour_dkk.toFixed(0)} kr./t kost
+                      {t(
+                        `${r.effective_billable_cost_per_hour_dkk.toFixed(0)} kr./t kost`,
+                        `${r.effective_billable_cost_per_hour_dkk.toFixed(0)} DKK/h cost`,
+                      )}
                     </span>
                   </div>
                 );
@@ -374,7 +414,10 @@ export function CostLedgerPanel({ tenantId, isDanish }: { tenantId: string; isDa
               <div key={f.vehicle_class} className="flex items-center justify-between px-5 py-3 text-[12px]">
                 <span className="font-medium text-[var(--text)]">{f.label}</span>
                 <span className="tabular-nums text-[var(--text-secondary)]">
-                  {f.fixed_dispatch_fee_dkk.toFixed(0)} kr./besøg + {f.variable_dkk_per_km.toFixed(2)} kr./km
+                  {t(
+                    `${f.fixed_dispatch_fee_dkk.toFixed(0)} kr./besøg + ${f.variable_dkk_per_km.toFixed(2)} kr./km`,
+                    `${f.fixed_dispatch_fee_dkk.toFixed(0)} DKK/visit + ${f.variable_dkk_per_km.toFixed(2)} DKK/km`,
+                  )}
                 </span>
               </div>
             ))}
@@ -393,7 +436,7 @@ export function CostLedgerPanel({ tenantId, isDanish }: { tenantId: string; isDa
                       </span>
                     </div>
                     <Badge tone={verification === 'verified_net' ? 'success' : 'warning'}>
-                      {verification}
+                      {verificationLabel(verification, isDanish)}
                     </Badge>
                   </div>
                   <span className="shrink-0 tabular-nums text-[var(--text-secondary)]">
@@ -538,7 +581,7 @@ export function CostLedgerPanel({ tenantId, isDanish }: { tenantId: string; isDa
                   <div key={s.rate_code} className="flex items-center justify-between gap-3 px-5 py-3 text-[12px]">
                     <div className="min-w-0">
                       <p className="truncate font-medium text-[var(--text)]">{s.label}</p>
-                      <p className="text-[11px] text-[var(--muted)]">{s.rate_code} · {s.unit}</p>
+                      <p className="text-[11px] text-[var(--muted)]">{rateCodeLabel(s.rate_code, isDanish)} · {s.unit}</p>
                     </div>
                     <div className="flex items-center gap-2">
                       <Input

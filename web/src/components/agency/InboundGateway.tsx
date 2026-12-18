@@ -1,5 +1,6 @@
 'use client';
 
+import { formatDateTime } from '@/lib/i18n/format';
 import { useActionState, useMemo, useState, useTransition } from 'react';
 import {
   AlertCircle,
@@ -199,7 +200,7 @@ function KeyRow({ item }: { item: ApiKeySummary }) {
         </div>
         <p className="mt-1 font-mono text-[11.5px] text-[var(--muted)]">{item.key_prefix}••••••••</p>
         <p className="mt-0.5 text-[11px] text-[var(--muted)]">
-          {item.last_used_at ? `Last used ${new Date(item.last_used_at).toLocaleString('da-DK')}` : 'Never used'}
+          {item.last_used_at ? `Last used ${formatDateTime(item.last_used_at, 'da')}` : 'Never used'}
         </p>
       </div>
       {revoked ? null : (

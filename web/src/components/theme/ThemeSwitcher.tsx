@@ -3,6 +3,7 @@
 import { useCallback } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { Moon, Sun } from 'lucide-react';
+import { useLocale } from '@/lib/i18n/LocaleContext';
 import { useTheme, type PaletteMode } from '@/lib/theme/ThemeContext';
 import { SPRING, springFor } from '@/lib/motion/springs';
 
@@ -24,10 +25,11 @@ export function ThemeSwitcher({
   showPalettes?: boolean;
   layout?: 'inline' | 'sidebar';
 }) {
+  const { locale } = useLocale();
   const { theme, cycleTheme, palette, setPalette } = useTheme();
   const reduceMotion = useReducedMotion();
   const isDark = theme === 'dark';
-  const label = isDark ? 'Switch to light mode' : 'Switch to dark mode';
+  const label = locale === 'da' ? (isDark ? 'Skift til lyst tema' : 'Skift til mørkt tema') : isDark ? 'Switch to light mode' : 'Switch to dark mode';
 
   const onKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLButtonElement>) => {
@@ -48,12 +50,12 @@ export function ThemeSwitcher({
         {showPalettes ? (
           <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-2 px-0.5 text-[11px] text-[var(--muted)]">
-              <span>Appearance</span>
+              <span>{locale === 'da' ? 'Udseende' : 'Appearance'}</span>
               <span className="truncate text-[var(--text-secondary)]">{activePaletteLabel.split(' ')[0]}</span>
             </div>
             <div
               role="group"
-              aria-label="Color palette"
+              aria-label={locale === 'da' ? 'Farvepalet' : 'Color palette'}
               className="grid grid-cols-6 gap-1 rounded-xl border border-[var(--line)] bg-[var(--surface-raised)] p-1"
             >
               {PALETTE_OPTIONS.map((opt) => {
@@ -64,9 +66,9 @@ export function ThemeSwitcher({
                     type="button"
                     onClick={() => setPalette(opt.id)}
                     aria-pressed={active}
-                    aria-label={`Palette: ${opt.label}`}
+                    aria-label={`${locale === 'da' ? 'Farvepalet' : 'Palette'}: ${opt.label}`}
                     title={opt.label}
-                    className={`flex min-h-[34px] w-full items-center justify-center rounded-lg border transition-colors ${
+                    className={`flex min-h-[34px] max-sm:min-h-11 w-full items-center justify-center rounded-lg border transition-colors ${
                       active
                         ? 'border-[var(--border-control)] bg-[var(--panel)]'
                         : 'border-transparent hover:bg-[var(--panel)]'
@@ -94,7 +96,7 @@ export function ThemeSwitcher({
           aria-pressed={isDark}
           aria-label={label}
           title={label}
-          className="flex min-h-[40px] w-full items-center justify-between rounded-xl border border-[var(--line)] bg-[var(--surface-raised)] px-3 text-[12px] font-medium text-[var(--text)] transition-colors hover:border-[var(--border-control)]"
+          className="flex min-h-[40px] max-sm:min-h-11 w-full items-center justify-between rounded-xl border border-[var(--line)] bg-[var(--surface-raised)] px-3 text-[12px] font-medium text-[var(--text)] transition-colors hover:border-[var(--border-control)]"
         >
           <span className="inline-flex items-center gap-2">
             <motion.span
@@ -107,7 +109,7 @@ export function ThemeSwitcher({
             </motion.span>
             <span>{isDark ? 'Obsidian' : 'Studio'}</span>
           </span>
-          <span className="text-[11px] text-[var(--muted)]">{isDark ? 'Dark' : 'Light'}</span>
+          <span className="text-[11px] text-[var(--muted)]">{locale === 'da' ? (isDark ? 'Mørk' : 'Lys') : isDark ? 'Dark' : 'Light'}</span>
         </button>
       </div>
     );
@@ -118,7 +120,7 @@ export function ThemeSwitcher({
       {showPalettes ? (
         <div
           role="group"
-          aria-label="Color palette"
+          aria-label={locale === 'da' ? 'Farvepalet' : 'Color palette'}
           style={{
             display: 'inline-flex',
             alignItems: 'center',
@@ -138,7 +140,7 @@ export function ThemeSwitcher({
                 type="button"
                 onClick={() => setPalette(opt.id)}
                 aria-pressed={active}
-                aria-label={`Palette: ${opt.label}`}
+                aria-label={`${locale === 'da' ? 'Farvepalet' : 'Palette'}: ${opt.label}`}
                 title={opt.label}
                 style={{
                   display: 'grid',

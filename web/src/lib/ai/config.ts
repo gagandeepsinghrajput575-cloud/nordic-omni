@@ -1,4 +1,5 @@
 import "server-only";
+import { routerEnabled, routerModel, routerUrl } from './openrouter';
 
 import type { Workspace } from "@/db/schema";
 import { createOpenAICompatibleClient, type OpenAICompatibleClient } from "@/lib/ai/openai-client";
@@ -64,12 +65,18 @@ export function maskKey(key: string): string {
 }
 
 export function resolveProvider(workspace: Workspace): ResolvedProvider {
+  if (routerEnabled()) {
+    const apiKey = process.env.OPENROUTER_API_KEY?.trim() ?? '';
+    return { configured: Boolean(apiKey), apiKey, apiKeyHint: maskKey(apiKey),
+      label: 'OpenRouter / Alibaba', baseURL: routerUrl, model: routerModel, source: 'environment' };
+  }
   const workspaceKey = workspace.providerApiKey?.trim() ?? "";
   const workspaceBase = workspace.providerBaseUrl?.trim() ?? "";
   const workspaceModel = workspace.providerModel?.trim() ?? "";
 
   if (workspaceBase && workspaceModel) {
-    const apiKey = workspaceKey;
+    const defaultBase = process.env.OPENAI_BASE_URL?.trim() || "https://api.openai.com/v1";
+    const apiKey = workspaceKey || (workspaceBase === defaultBase ? process.env.OPENAI_API_KEY?.trim() ?? "" : "");
     return {
       configured: true,
       label: workspace.providerLabel?.trim() || "Custom provider",

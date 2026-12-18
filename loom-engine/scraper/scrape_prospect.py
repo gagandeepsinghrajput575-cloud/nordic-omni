@@ -1,4 +1,4 @@
-"""Lightweight, $0, Windows 11-ready Python Playwright/Patchright prospect scraper.
+"""Lightweight, $0, macOS and Windows Playwright prospect scraper.
 
 Captures:
 1. Website 2x Retina hero + contact screenshots (hiding Danish cookie banners & chat widgets),
@@ -32,9 +32,13 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import parse_qsl, urlencode, urljoin, urlparse, urlunparse
 
-import httpx
+from urllib.request import build_opener, HTTPRedirectHandler
 import idna
-from selectolax.parser import HTMLParser
+from bs4 import BeautifulSoup
+from PIL import Image
+import hashlib
+import tempfile
+import os
 
 from media_pipeline import compute_laplacian_sharpness, normalize_photo
 from schemas import (
@@ -174,7 +178,7 @@ EXTRACT_SITE_BRAND_JS = """
     .filter(img => img.naturalWidth >= 450 && img.naturalHeight >= 300)
     .filter(img => !/(logo|icon|sprite|cookie|flag)/i.test(img.src + ' ' + (img.alt || '')))
     .slice(0, 6)
-    .map(img => img.src);
+    .map(img => img.currentSrc || img.src);
 
   return {
     themeMeta,
@@ -327,7 +331,9 @@ def slugify_danish(text: str) -> str:
     s = text.strip().lower()
     s = s.replace("æ", "ae").replace("ø", "oe").replace("å", "aa")
     s = re.sub(r"[^a-z0-9]+", "-", s).strip("-")
-    return s or "prospect"
+    if not s:
+        raise ValueError("Company name must include letters or digits")
+    return s[:60].rstrip("-")
 
 
 def assert_safe_public_url(raw_url: str) -> str:
@@ -366,10 +372,10 @@ def assert_safe_public_url(raw_url: str) -> str:
 def classify_website(url: str | None) -> Literal["own_domain", "facebook_only", "directory", "missing"]:
     if not url or not url.strip():
         return "missing"
-    host = (urlparse(url).hostname or "").lower()
-    if "facebook.com" in host or "fb.com" in host:
+    host = (urlparse(url if "://" in url else "https://" + url).hostname or "").lower()
+    if host in ("facebook.com", "fb.com") or host.endswith((".facebook.com", ".fb.com")):
         return "facebook_only"
-    if any(d in host for d in SOCIAL_OR_DIRECTORY_HOSTS):
+    if any(host == d or host.endswith("." + d) for d in SOCIAL_OR_DIRECTORY_HOSTS):
         return "directory"
     return "own_domain"
 
@@ -386,15 +392,19 @@ def parse_closing_time(hours_text: str | None) -> tuple[str | None, Literal["ope
     if not hours_text:
         return None, "missing"
     lower = hours_text.lower()
-    if "24" in lower and ("open" in lower or "åben" in lower):
+    if re.search(r"24 (?:hours|timer)|døgnåbent", lower):
         return "24:00", "24h"
-    m = re.search(r"(\d{1,2})[:.](\d{2})", hours_text)
-    t_str = f"{int(m.group(1)):02d}:{m.group(2)}" if m else None
-    if "lukker" in lower or "closes" in lower or "åben" in lower or "open" in lower:
-        return t_str, "open"
-    if "lukket" in lower or "closed" in lower:
-        return t_str, "closed"
-    return t_str, "missing"
+    if re.search(r"\b(lukket|closed|opens|åbner)\b", lower) and not re.search(r"lukker|closes", lower):
+        return None, "closed"
+    match = re.search(r"(?:lukker|closes)\s*(?:kl\.?|at)?\s*(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)?", lower)
+    if match:
+        hour, minute, suffix = match.groups()
+        hour = int(hour)
+        if suffix:
+            hour = hour % 12 + (12 if suffix == "pm" else 0)
+        if hour < 24 and int(minute or 0) < 60:
+            return f"{hour:02d}:{minute or '00'}", "open"
+    return None, "missing"
 
 
 def parse_rating_and_count(reviews_text: str | None) -> tuple[float | None, int | None]:
@@ -408,17 +418,18 @@ def parse_rating_and_count(reviews_text: str | None) -> tuple[float | None, int 
 
 
 def extract_html_facts(html: str) -> dict[str, object]:
-    tree = HTMLParser(html)
-    text = tree.body.text(separator=" ", strip=True) if tree.body else ""
+    tree = BeautifulSoup(html, "html.parser")
+    text = tree.body.get_text(separator=" ", strip=True) if tree.body else ""
 
     cvr_match = re.search(r"CVR(?:[-.\s]*(?:nr\.?|nummer))?[:\s]*(\d{8})", text, re.IGNORECASE)
-    phone_match = re.search(r"(?:\+45\s*)?(\d{2}\s?\d{2}\s?\d{2}\s?\d{2})", text)
+    phone_text = text.replace(cvr_match.group(0), "") if cvr_match else text
+    phone_match = re.search(r"(?<!\d)(?:\+45\s*)?(\d{2}\s?\d{2}\s?\d{2}\s?\d{2})(?!\d)", phone_text)
     email_match = re.search(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", text)
 
     headings = [
-        node.text(strip=True)
-        for node in tree.css("h2, h3")
-        if 3 <= len(node.text(strip=True)) <= 48
+        node.get_text(strip=True)
+        for node in tree.select("h2, h3")
+        if 3 <= len(node.get_text(strip=True)) <= 48
     ]
     services = list(dict.fromkeys(headings))[:8]
     return {
@@ -445,7 +456,9 @@ def build_part1_script(
     closing_time: str | None,
     verified_maps_rank: int | None,
 ) -> str:
-    closing_label = closing_time or "16:00"
+    if not closing_time or closing_time == "24:00":
+        return f"Hi {prospect_name}, we put this demo together for {company_name}. Let's take a quick look."
+    closing_label = closing_time
     rank_clause = (
         f"you're sitting at position #{verified_maps_rank} on Maps, and "
         if verified_maps_rank and verified_maps_rank > 5
@@ -516,6 +529,67 @@ def _dismiss_google_consent_if_present(page) -> None:
             return
 
 
+def maps_photo_urls(page):
+    """Only inspect the active listing, excluding reviews, avatars and map tiles."""
+    return page.evaluate(r"""
+    () => {
+      const root = document.querySelector('div[role="main"]');
+      if (!root) return [];
+      const urls = new Set();
+      for (const el of root.querySelectorAll('img, [style*="background-image"]')) {
+        if (el.closest('[data-review-id], [role="feed"], [data-reviewer-id]')) continue;
+        const src = el.currentSrc || el.src ||
+          getComputedStyle(el).backgroundImage.match(/url\(["']?([^"')]+)/)?.[1];
+        if (!src || !/^https:\/\/lh[0-9]+\.googleusercontent\.com\/(?:p|gps-cs-s|places)\//i.test(src)) continue;
+        urls.add(src.replace(/=(?:w|s|h)\d+[^?]*/, '=w1280'));
+      }
+      return [...urls].slice(0, 10);
+    }
+    """)
+
+
+class CheckedRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return super().redirect_request(req, fp, code, msg, headers, assert_safe_public_url(newurl))
+
+
+def download_photo(url, raw):
+    with build_opener(CheckedRedirect).open(assert_safe_public_url(url), timeout=12) as response:
+        with raw.open("wb") as out:
+            while chunk := response.read(65536):
+                if out.tell() + len(chunk) > 12_000_000:
+                    raise ValueError("Photo too large")
+                out.write(chunk)
+
+
+def collect_photos(urls, base, folder, assets, seen, source):
+    """Fill up to three slots in order, skipping repeated, oversized or blurry files."""
+    for url in urls:
+        if len(assets) == 3:
+            break
+        try:
+            target = urljoin(base, url)
+            with tempfile.TemporaryDirectory(dir=folder) as tmp:
+                raw = Path(tmp) / "image"
+                download_photo(target, raw)
+                if not raw.exists():
+                    continue
+                with Image.open(raw) as image:
+                    if image.width * image.height > 16000000 or min(image.size) < 300:
+                        continue
+                    digest = hashlib.sha256(image.convert("L").resize((16,16)).tobytes()).digest()
+                if digest in seen:
+                    continue
+                name = f"photo_{len(assets)+1:02d}.webp"
+                asset = normalize_photo(raw, folder / name, "photos/" + name)
+                if asset:
+                    asset.source = source
+                    assets.append(asset)
+                    seen.add(digest)
+        except (ValueError, OSError, Image.DecompressionBombError, KeyError) as error:
+            print(f"Skipping {source} photo: {error}", file=sys.stderr)
+
+
 def scrape_single_prospect(
     *,
     company_name: str,
@@ -530,8 +604,11 @@ def scrape_single_prospect(
     verified_maps_rank: int | None = None,
     headless: bool = True,
 ) -> ProspectBundle:
-    from patchright.sync_api import sync_playwright
+    from playwright.sync_api import sync_playwright
 
+    browser_options = {}
+    if os.getenv("LOOM_SINGLE") == "1":
+        browser_options["args"] = ["--single-process", "--disable-gpu"]
     slug = slugify_danish(company_name)
     out_dir = out_root / slug
     photos_dir = out_dir / "photos"
@@ -543,13 +620,6 @@ def scrape_single_prospect(
     ssl_valid: bool | None = None
     if website_url and website_status == "own_domain":
         safe_website = assert_safe_public_url(website_url)
-        try:
-            with httpx.Client(timeout=10.0, follow_redirects=True) as client:
-                resp = client.head(safe_website)
-                ssl_valid = resp.status_code < 500
-        except httpx.HTTPError:
-            ssl_valid = False
-
     safe_gbp = assert_safe_public_url(gbp_url) if gbp_url and gbp_url.strip() else None
 
     sharpness_scores: dict[str, float] = {}
@@ -570,26 +640,34 @@ def scrape_single_prospect(
     hours_state: Literal["open", "closed", "24h", "missing"] = "missing"
     unanswered_samples: list[UnansweredReview] = []
 
+    photo_hashes = set()
     with sync_playwright() as p:
+        if not Path(p.chromium.executable_path).exists():
+            browser_options["channel"] = "chrome"
         # 1. Website capture in a clean, isolated context (keeps Google profile clean)
         if safe_website and website_status == "own_domain":
-            browser = p.chromium.launch(headless=headless, channel="chrome")
+            browser = p.chromium.launch(headless=headless, **browser_options)
             site_ctx = browser.new_context(
                 viewport=VIEWPORT,
                 device_scale_factor=DPR,
                 locale="da-DK",
-                ignore_https_errors=True,
                 reduced_motion="reduce",
             )
             page = site_ctx.new_page()
             try:
-                page.goto(safe_website, wait_until="domcontentloaded", timeout=30_000)
+                response = page.goto(safe_website, wait_until="domcontentloaded", timeout=30_000)
+                if not response or not response.ok:
+                    raise ValueError("Homepage unavailable")
+                ssl_valid = page.url.startswith("https://")
                 page.wait_for_timeout(1500)
                 page.evaluate("() => document.fonts.ready")
                 page.add_style_tag(content=HIDE_BANNERS_CSS)
                 page.evaluate(PURGE_SHADOW_MODALS_JS)
 
                 html_facts = extract_html_facts(page.content())
+                # Trigger lazy images while retaining the homepage scroll position.
+                page.evaluate("document.querySelectorAll('img[loading=lazy]').forEach(img => img.loading = 'eager')")
+                page.wait_for_timeout(450)
                 brand_raw = page.evaluate(EXTRACT_SITE_BRAND_JS)
 
                 if brand_raw.get("rankedAccents"):
@@ -613,7 +691,14 @@ def scrape_single_prospect(
                 contact_url = brand_raw.get("contactUrl")
                 if contact_url:
                     try:
-                        page.goto(contact_url, wait_until="domcontentloaded", timeout=20_000)
+                        def site_host(url):
+                            return (urlparse(url).hostname or "").lower().removeprefix("www.")
+                        contact_url = urljoin(safe_website, contact_url)
+                        if site_host(contact_url) != site_host(safe_website):
+                            raise ValueError("External contact page")
+                        response = page.goto(contact_url, wait_until="domcontentloaded", timeout=20_000)
+                        if not response or not response.ok or site_host(page.url) != site_host(safe_website):
+                            raise ValueError("No usable company contact page")
                         page.wait_for_timeout(1200)
                         page.add_style_tag(content=HIDE_BANNERS_CSS)
                         page.evaluate(PURGE_SHADOW_MODALS_JS)
@@ -624,29 +709,12 @@ def scrape_single_prospect(
                     except Exception:
                         pass
 
-                # Download & normalize up to 3 real site/project photos
-                with httpx.Client(timeout=15.0, follow_redirects=True, verify=False) as dl:
-                    for idx, photo_url in enumerate(brand_raw.get("photos", [])[:4], start=1):
-                        if len(normalized_photos) >= 3:
-                            break
-                        try:
-                            safe_photo_url = assert_safe_public_url(urljoin(safe_website, photo_url))
-                            r = dl.get(safe_photo_url)
-                            if r.status_code != 200 or len(r.content) < 8_000:
-                                continue
-                            raw_tmp = photos_dir / f"_raw_{idx}.img"
-                            raw_tmp.write_bytes(r.content)
-                            out_webp = photos_dir / f"photo_{idx:02d}.webp"
-                            asset = normalize_photo(
-                                raw_tmp, out_webp, f"photos/photo_{idx:02d}.webp"
-                            )
-                            raw_tmp.unlink(missing_ok=True)
-                            if asset:
-                                normalized_photos.append(asset)
-                        except Exception:
-                            continue
-            except Exception:
-                website_status = "unreachable"
+                collect_photos(brand_raw.get("photos", []), safe_website, photos_dir,
+                               normalized_photos, photo_hashes, "website")
+            except Exception as error:
+                print(f"Website capture failed: {error}", file=sys.stderr)
+                if not site_hero_rel:
+                    website_status = "unreachable"
             finally:
                 page.close()
                 site_ctx.close()
@@ -658,7 +726,7 @@ def scrape_single_prospect(
             gbp_ctx = p.chromium.launch_persistent_context(
                 user_data_dir=str(profile_dir),
                 headless=headless,
-                channel="chrome",
+                **browser_options,
                 viewport=VIEWPORT,
                 device_scale_factor=DPR,
                 locale="da-DK",
@@ -697,6 +765,9 @@ def scrape_single_prospect(
                         unans_png_name: str | None = None
                         unans_box: BBox | None = None
                         has_reviews_tab = bool(extracted.get("hasReviewsTab"))
+                        if len(normalized_photos) < 3:
+                            collect_photos(maps_photo_urls(page), page.url, photos_dir,
+                                           normalized_photos, photo_hashes, "gbp")
 
                         if has_reviews_tab:
                             tab = page.locator(
@@ -732,6 +803,8 @@ def scrape_single_prospect(
                             reviews_text=r_text,
                             maps_limited_view=(not has_reviews_tab) and bool(review_count),
                         )
+                    except Exception as error:
+                        print(f"Google profile {loc} capture incomplete: {error}", file=sys.stderr)
                     finally:
                         page.close()
             finally:
@@ -789,7 +862,8 @@ def scrape_single_prospect(
 
     bundle_path = out_dir / "prospect_bundle.json"
     bundle_path.write_text(bundle.model_dump_json(indent=2), encoding="utf-8")
-    print(f"[OK] Wrote {bundle_path}")
+    print(f"Wrote {bundle_path}: homepage={bool(site_hero_rel)}, "
+          f"profile={list(gbp_captures)}, usable photos={len(normalized_photos)}")
     return bundle
 
 
@@ -838,7 +912,7 @@ def main() -> None:
     if not args.name:
         parser.error("Provide either --csv <file> or --name <company_name>")
 
-    scrape_single_prospect(
+    result = scrape_single_prospect(
         company_name=args.name,
         prospect_name=args.prospect,
         city=args.city,
@@ -851,6 +925,8 @@ def main() -> None:
         verified_maps_rank=args.maps_rank,
         headless=not args.headed,
     )
+    if (args.website or args.gbp) and not (result.assets.site_hero or result.gbp.captures):
+        parser.exit(1, "No usable capture. Check network access and the supplied links.\n")
 
 
 if __name__ == "__main__":

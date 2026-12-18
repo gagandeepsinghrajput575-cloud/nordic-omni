@@ -205,7 +205,7 @@ export function reconcileQuoteAmounts(input: {
   const expectedTotalIncVatDkk = round2(input.baseExVatDkk * (1 + input.vatRate));
   const statedTotalIncVatDkk = round2(input.totalIncVatDkk);
 
-  if (Math.abs(expectedTotalIncVatDkk - statedTotalIncVatDkk) > 0.01) {
+  if (Math.abs(Math.round(expectedTotalIncVatDkk * 100) - Math.round(statedTotalIncVatDkk * 100)) > 1) {
     issues.push({
       code: 'TOTAL_BASE_VAT_MISMATCH',
       message: `Stated total ${statedTotalIncVatDkk} DKK does not equal base ${input.baseExVatDkk} DKK × (1 + ${input.vatRate} VAT) = ${expectedTotalIncVatDkk} DKK.`,
@@ -217,7 +217,7 @@ export function reconcileQuoteAmounts(input: {
     lines.length > 0 ? round2(sumOre(lines) / 100) : null;
   if (
     lineItemsTotalIncVatDkk !== null &&
-    Math.abs(lineItemsTotalIncVatDkk - statedTotalIncVatDkk) > 0.01
+    Math.round(lineItemsTotalIncVatDkk * 100) !== Math.round(statedTotalIncVatDkk * 100)
   ) {
     issues.push({
       code: 'LINE_ITEMS_TOTAL_MISMATCH',

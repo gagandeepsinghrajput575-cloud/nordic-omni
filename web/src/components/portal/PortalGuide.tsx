@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { usePhoneLayout } from './usePhoneLayout';
 import { createPortal } from 'react-dom';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
@@ -9,10 +10,12 @@ import {
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
+  ChevronDown,
   Compass,
   Headphones,
   MousePointerClick,
-  PlayCircle,
+  LayoutDashboard,
+  CalendarClock, FileText, Users, Phone, Settings,
   Video,
   X,
 } from 'lucide-react';
@@ -94,7 +97,8 @@ export function PortalGuide({
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const asking = searchParams.get('guideQuestion') === '1';
+  const asking = searchParams.get('guideQuestion') === '1'
+    && (previewRoute ? searchParams.get('view') === 'assistant' : pathname === '/portal/chat');
   const prospectToken = searchParams.get('p');
   const routeWithSession = useCallback((route: string) => {
     if (!previewRoute || !prospectToken) return route;
@@ -106,71 +110,8 @@ export function PortalGuide({
   const reduceMotion = Boolean(useReducedMotion());
   const t = useCallback((da: string, en: string) => (isDanish ? da : en), [isDanish]);
 
-  const customerSteps = useMemo<GuideStep[]>(() => {
-    const showcaseRoute = `/showcase/${encodeURIComponent(tenantSlug)}`;
-    return [
-      {
-        id: 'cust-arrival',
-        route: showcaseRoute,
-        target: '[data-guide="showcase-hero"]',
-        chapter: t('Scene 1 · Kl. 20:30 en tirsdag aften', 'Scene 1 · Tuesday at 8:30 PM'),
-        title: t('Kunden ringer efter fyraften', 'A customer reaches out after hours'),
-        scene: t(
-          `Forestil dig en boligejer, der opdager en skade eller vil have et tilbud på ${tenantName}. I stedet for en telefonsvarer svarer din AI på under ét sekund — roligt, høfligt og på naturligt dansk eller engelsk.`,
-          `Picture a homeowner needing a quote from ${tenantName} at 8:30 PM. Instead of hitting voicemail, your AI answers in under a second—calm, polite, and grounded in your real business.`,
-        ),
-        benefit: t(
-          'Kunden føler sig taget seriøst med det samme — og går ikke videre til konkurrenten.',
-          'The customer feels looked after immediately instead of calling the next company on Google.',
-        ),
-        tryIt: t(
-          'Klik på "Start conversation" herunder, og spørg om priser, åbningstider eller en tid.',
-          'Tap "Start conversation" below and ask about prices, opening hours, or booking a visit.',
-        ),
-      },
-      {
-        id: 'cust-convo',
-        route: showcaseRoute,
-        target: '[data-guide="showcase-hero"]',
-        chapter: t('Scene 2 · Midt i samtalen', 'Scene 2 · During the conversation'),
-        title: t('Du kan afbryde — præcis som et menneske', 'Natural back-and-forth, zero robot pauses'),
-        scene: t(
-          'Hvis kunden kommer i tanke om noget midt i et svar, stopper AI’en straks og lytter. Den kender dine priser, dit område og dine regler.',
-          'If the customer interrupts mid-sentence, your AI stops right away and listens. It knows your exact services, pricing, and hours.',
-        ),
-        benefit: t(
-          'Lyder som din bedste medarbejder på kontoret — aldrig som en stiv telefonmenu.',
-          'Feels like speaking with your best office coordinator—never a stiff press-1-for-sales menu.',
-        ),
-        tryIt: t(
-          'Prøv at skrive eller tale i rummet — og se svarene dukke op live.',
-          'Try speaking or typing a question in the live box to see how fast it responds.',
-        ),
-      },
-      {
-        id: 'cust-capture',
-        route: showcaseRoute,
-        target: '[data-guide="showcase-proof"]',
-        chapter: t('Scene 3 · Klar til dig', 'Scene 3 · Handed straight to you'),
-        title: t('Alt landes pænt i din indbakke', 'Every detail arrives neatly packaged'),
-        scene: t(
-          'Når samtalen slutter, er kundens navn, telefonnummer, opgavebeskrivelse og eventuelle billeder allerede gemt i dit arbejdsrum — og når opgaven er udført, kan én høflig besked indsamle en Google-anmeldelse.',
-          'The moment they finish, their name, phone number, job summary, and photos are saved in your app—and when the job is done, one polite message collects their Google review.',
-        ),
-        benefit: t(
-          'Du vågner op til færdige, kvalificerede kundeemner i stedet for ubesvarede opkald.',
-          'You wake up to organized, ready-to-quote leads instead of missed calls.',
-        ),
-        tryIt: t(
-          'Klik "Tilbage til min app" nedenfor for at se, hvordan du styrer det hele som ejer.',
-          'Click "Back to my app" below whenever you are ready to see the owner side.',
-        ),
-      },
-    ];
-  }, [tenantName, tenantSlug, t]);
-
   const ownerSteps = useMemo<GuideStep[]>(() => {
-    const overview = previewRoute ?? '/portal';
+    const overview = previewRoute ? `${previewRoute}?view=dashboard` : '/portal';
     const assistant = previewRoute ? `${previewRoute}?view=assistant` : '/portal/chat';
     const leads = previewRoute ? `${previewRoute}?view=leads` : '/portal/leads';
     const settings = previewRoute ? `${previewRoute}?view=settings` : '/portal/settings';
@@ -195,10 +136,10 @@ export function PortalGuide({
           'Scan the key numbers and recent callers here on Today.',
         ),
       },
-      {
+      ...(showChatbot || previewRoute ? [{
         id: 'setup',
-        route: showChatbot || previewRoute ? assistant : settings,
-        target: showChatbot || previewRoute ? chatTarget : 'main',
+        route: assistant,
+        target: chatTarget,
         chapter: t('2 · Opsætning', '2 · Setup'),
         title: t('Lær receptionisten dine regler', 'Set up your receptionist'),
         scene: t(
@@ -213,24 +154,24 @@ export function PortalGuide({
           'Fortæl assistenten, hvad kunderne typisk spørger om.',
           'Tell the assistant what customers usually ask.',
         ),
-      },
+      }] : []),
       ...(showCaller || previewRoute ? [{
         id: 'voice',
         route: previewRoute ? assistant : '/portal/simulator',
-        target: previewRoute ? '[data-guide="prospect-call"]' : '[data-guide="test-ai"]',
+        target: previewRoute ? '[data-guide="prospect-call"]' : '#test-receptionist',
         chapter: t('3 · Prøveopkald', '3 · Test call'),
-        title: t('Ring op som en rigtig kunde', 'Call as a customer'),
+        title: t('Prøv AI-receptionisten', 'Try the AI receptionist'),
         scene: t(
-          'Prøv selv at ringe ind som boligejer. Stil et typisk spørgsmål om pris eller tid — og afbryd den gerne midt i en sætning for at mærke, hvor naturligt den svarer.',
-          'Try calling in like a real homeowner. Ask a typical question about pricing or availability — and interrupt mid-sentence to hear how naturally it responds.',
+          'I AI-receptionisten kan du både skrive som en kunde og ringe op som boligejer. Stil et typisk spørgsmål om pris eller tid — og afbryd den gerne midt i en sætning for at mærke, hvor naturligt den svarer.',
+          'In the AI receptionist you can type as a customer and call in like a homeowner. Ask a typical question about pricing or availability — and interrupt mid-sentence to hear how naturally it responds.',
         ),
         benefit: t(
           'Du hører præcis, hvordan dine kunder bliver mødt, og hvilke detaljer der bliver afklaret.',
           'Hear exactly how callers are greeted and which details the receptionist captures.',
         ),
         tryIt: t(
-          'Åbn stemmetesten og stil et spørgsmål som en kunde.',
-          'Start the voice test and ask a question as a customer.',
+          'Åbn AI-receptionisten, og prøv stemme- eller teksttesten som en kunde.',
+          'Open the AI receptionist and try the voice or text test as a customer.',
         ),
       }] : []),
       ...(showLeads || previewRoute ? [{
@@ -293,6 +234,7 @@ export function PortalGuide({
     ];
   }, [showCaller, showLeads, showChatbot, showSettings, previewRoute, t]);
 
+  const [compact, setCompact] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [isHost, setIsHost] = useState(false);
   const instanceIdRef = useRef<number>(0);
@@ -318,17 +260,23 @@ export function PortalGuide({
       const savedStep = Number(window.sessionStorage.getItem(STORAGE_STEP_KEY) ?? '0');
       if (savedMode === 'owner-story' || savedMode === 'customer' || savedMode === 'owner' || savedMode === 'choose') {
         setMode(savedMode);
-        setActiveIndex(Number.isInteger(savedStep) && savedStep >= 0 ? savedStep : 0);
+        setActiveIndex(Number.isInteger(savedStep) && savedStep >= 0 && savedStep < ownerSteps.length ? savedStep : 0);
       }
     } catch {
       // Ignore storage access errors
     }
-  }, [isHost]);
+  }, [isHost, ownerSteps.length]);
 
-  const steps = mode === 'customer' ? customerSteps : mode === 'owner' ? ownerSteps : [];
+  const steps = mode === 'owner' ? ownerSteps : [];
   const currentStep = isHost && mode === 'owner' ? steps[activeIndex] ?? null : null;
 
   const closeGuide = useCallback(() => {
+    if (asking) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('guideQuestion');
+      window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+    }
+    setCompact(false);
     setMode(null);
     setActiveIndex(0);
     try {
@@ -337,14 +285,14 @@ export function PortalGuide({
     } catch {
       // Ignore
     }
-  }, []);
+  }, [asking]);
 
   const chooseRef = useRef<HTMLDivElement | null>(null);
   useFocusTrap(chooseRef, mode === 'choose', closeGuide);
 
   const handleTryWithOwnBusiness = useCallback(() => {
     closeGuide();
-    const targetRoute = previewRoute ? `${previewRoute}?view=assistant` : '/portal/chat';
+    const targetRoute = routeWithSession(previewRoute ? `${previewRoute}?view=assistant` : '/portal/chat');
     if (previewRoute) {
       window.dispatchEvent(new CustomEvent('nordic:prospect-stage', { detail: 'prospect-chat' }));
     }
@@ -357,7 +305,7 @@ export function PortalGuide({
         }, 180);
       }
     }
-  }, [closeGuide, previewRoute, router]);
+  }, [closeGuide, previewRoute, routeWithSession, router]);
 
   const selectMode = useCallback(
     (nextMode: 'owner-story' | 'customer' | 'owner') => {
@@ -374,6 +322,7 @@ export function PortalGuide({
       }
       const targetSteps = ownerSteps;
       const first = targetSteps[0];
+      setCompact(false);
       setMode('owner');
       setActiveIndex(0);
       try {
@@ -408,21 +357,25 @@ export function PortalGuide({
       const clamped = Math.max(0, Math.min(steps.length - 1, index));
       const targetStep = steps[clamped];
       if (!targetStep) return;
+      setCompact(false);
       setActiveIndex(clamped);
       try {
         window.sessionStorage.setItem(STORAGE_STEP_KEY, String(clamped));
       } catch {
         // Ignore
       }
-      const target = routeWithSession(targetStep.route);
+      const route = previewRoute && targetStep.id === 'voice'
+        ? targetStep.route + '&panel=call' : targetStep.route;
+      const target = routeWithSession(route);
       if (window.location.pathname + window.location.search !== target) {
         router.push(target);
       }
     },
-    [steps, routeWithSession, router],
+    [steps, routeWithSession, router, previewRoute],
   );
 
   const askQuestion = () => {
+    if (previewRoute) window.dispatchEvent(new CustomEvent('nordic:prospect-stage', { detail: 'prospect-chat' }));
     const target = routeWithSession(previewRoute ? `${previewRoute}?view=assistant` : '/portal/chat');
     router.push(`${target}${target.includes('?') ? '&' : '?'}guideQuestion=1`);
   };
@@ -454,14 +407,21 @@ export function PortalGuide({
     let highlighted: HTMLElement | null = null;
     let observer: MutationObserver | undefined;
     const attach = () => {
-      const target = document.querySelector<HTMLElement>(currentStep.target);
+      const target = document.querySelector<HTMLElement>(currentStep.target)
+        ?? (currentStep.id === 'intake' ? document.querySelector<HTMLElement>('#main-content') : null);
       if (!target || target === highlighted) return;
       highlighted?.removeAttribute(attribute);
       target.setAttribute(attribute, '');
       highlighted = target;
       const box = target.getBoundingClientRect();
-      if (box.top < 80 || box.top >= window.innerHeight) {
-        target.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+      const sheet = document.querySelector<HTMLElement>('[data-owner-guide]');
+      const bottom = sheet && getComputedStyle(sheet).position === 'fixed'
+        ? sheet.getBoundingClientRect().top : window.innerHeight;
+      if (box.top < 72 || box.top + Math.min(180, box.height) > bottom) {
+        window.scrollTo({
+          top: window.scrollY + box.top - 72,
+          behavior: reduceMotion ? 'auto' : 'smooth',
+        });
       }
     };
     const frame = window.requestAnimationFrame(() => {
@@ -501,6 +461,26 @@ export function PortalGuide({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isHost, mode, closeGuide]);
 
+  const phone = usePhoneLayout();
+  const ownerDialog = useRef<HTMLDivElement>(null);
+  const fullStep = phone && Boolean(currentStep) && !asking && !compact;
+  useFocusTrap(ownerDialog, fullStep, closeGuide);
+  const stepIcon = { today: LayoutDashboard, setup: CalendarClock, voice: Phone,
+    intake: Users, quote: FileText, settings: Settings };
+  const StepIcon = stepIcon[currentStep?.id as keyof typeof stepIcon] ?? LayoutDashboard;
+  const revealStep = () => {
+    setCompact(true);
+    if (!currentStep) return;
+    requestAnimationFrame(() => {
+      const section = document.querySelector<HTMLElement>(currentStep.target);
+      const control = section?.querySelector<HTMLElement>(
+        currentStep.id === 'setup' || currentStep.id === 'quote' ? 'textarea' :
+        currentStep.id === 'voice' ? 'button:not([disabled])' :
+        currentStep.id === 'intake' ? 'tbody button, tbody a' : '[data-guide-action]'
+      );
+      (control ?? section)?.scrollIntoView({ block: control ? 'center' : 'start', behavior: reduceMotion ? 'instant' : 'smooth' });
+    });
+  };
   const guideDock = mounted && isHost ? document.getElementById('portal-guide-dock') : null;
   const progressPct = steps.length > 0 ? ((activeIndex + 1) / steps.length) * 100 : 0;
 
@@ -546,14 +526,15 @@ export function PortalGuide({
                   tenantSlug={tenantSlug}
                   isDanish={isDanish}
                   onClose={closeGuide}
-                  onTryLiveDemo={() => {
+                  onTryLiveDemo={showCaller || previewRoute ? () => {
                     closeGuide();
-                    const targetRoute = previewRoute ? `${previewRoute}?view=assistant` : `/showcase/${encodeURIComponent(tenantSlug)}`;
+                    const targetRoute = routeWithSession(previewRoute ? `${previewRoute}?view=assistant&panel=call` : '/portal/simulator');
+                    if (previewRoute) window.dispatchEvent(new CustomEvent('nordic:prospect-stage', { detail: 'prospect-call' }));
                     const currentUrl = typeof window !== 'undefined' ? `${window.location.pathname}${window.location.search}` : '';
                     if (currentUrl !== targetRoute) {
                       router.push(targetRoute);
                     }
-                  }}
+                  } : undefined}
                   demoActionLabel={previewRoute ? t('Prøv receptionisten', 'Try the receptionist') : undefined}
                   onSwitchToOwner={() => selectMode('owner')}
                 />
@@ -564,7 +545,7 @@ export function PortalGuide({
                   initial={reduceMotion ? false : { opacity: 0 }}
                   animate={{ opacity: 1 }}
                   exit={reduceMotion ? undefined : { opacity: 0 }}
-                  className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3 sm:p-4"
+                  className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-3 sm:p-4"
                   role="dialog"
                   aria-modal="true"
                   aria-label={t('Vælg din guide', 'Choose your guide')}
@@ -576,31 +557,48 @@ export function PortalGuide({
                     transition={springFor(reduceMotion, SPRING_SOFT)}
                     className="my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-xl overflow-y-auto overscroll-contain rounded-2xl border border-[var(--line)] bg-[var(--panel)] p-5 sm:p-6"
                   >
-                    <div className="flex items-start justify-between gap-4">
-                      <div>
-                        <p className="text-[12px] font-medium text-[var(--muted)]">
-                          {t('Rundvisning', 'Walkthrough')}
-                        </p>
-                        <h2 className="mt-1 text-[20px] font-medium tracking-[-0.02em] text-[var(--text)]">
-                          {t(`Hvad vil du opleve i ${tenantName}?`, `What would you like to see in ${tenantName}?`)}
+                    <div className="mb-5 flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm text-[var(--text-secondary)]">{tenantName}</p>
+                        <h2 className="display mt-1 text-2xl font-semibold tracking-tight">
+                          {t('Vælg din guide', 'Choose your guide')}
                         </h2>
-                        <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
-                          {t(
-                            'Vælg en vej — så guider vi dig trin for trin gennem den rigtige oplevelse.',
-                            'Pick a story below and we will walk you through it step by step.',
-                          )}
-                        </p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={closeGuide}
-                        aria-label={t('Luk guide', 'Close guide')}
-                        className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-raised)] hover:text-[var(--text)]"
-                      >
-                        <X size={16} />
+                      <button type="button" onClick={closeGuide} aria-label={t('Luk guide', 'Close guide')}
+                        className="grid size-11 shrink-0 place-items-center rounded-full bg-[var(--surface-raised)]">
+                        <X size={18} />
                       </button>
                     </div>
-
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      {([
+                        ['owner', LayoutDashboard, t('Sådan bruger du appen', 'How to use the app'),
+                          t('Følg en sag fra første opkald til opfølgning i din egen app.', 'Follow a lead from the first call to follow-up in your app.')],
+                        ['customer', Headphones, t('Kundens oplevelse', 'The customer experience'),
+                          t('Se, hvad kunden oplever fra Google til den sidste anmeldelse.', 'See what happens from the first Google search to the final review.')],
+                      ] as const).map(([track, Icon, title, summary]) => (
+                        <button key={track} type="button" onClick={() => selectMode(track)}
+                          className="group overflow-hidden rounded-2xl border border-[var(--line)] text-left hover:border-[var(--accent-primary)]">
+                          <span aria-hidden className="flex h-24 items-center justify-center gap-4 overflow-hidden bg-[var(--surface-raised)] text-[var(--accent-primary)] sm:h-32">
+                            {track === 'owner' ? (
+                              <span className="mt-5 flex w-44 items-end gap-2 rounded-t-xl border border-[var(--line)] bg-[var(--panel)] p-3 shadow-sm">
+                                <span className="mr-2 grid gap-2"><Icon size={18}/><span className="h-1 w-9 rounded bg-[var(--line)]"/><span className="h-1 w-6 rounded bg-[var(--line)]"/></span>
+                                {[18,32,24,40,52].map(h => <span key={h} style={{height:h}} className="flex-1 rounded-t bg-current opacity-50 last:opacity-100"/>)}
+                              </span>
+                            ) : (
+                              <span className="flex items-center gap-3 rounded-full border border-[var(--line)] bg-[var(--panel)] p-2 pr-5 shadow-sm">
+                                <span className="grid size-11 place-items-center rounded-full bg-[var(--accent-primary)] text-[var(--accent-contrast)]"><Icon size={21}/></span>
+                                <span className="flex items-center gap-1">{[6,12,22,14,30,20,8,14,26,34,20,10,16,8,4].map((h,i) =>
+                                  <span key={i} style={{height:h}} className="w-1 rounded-full bg-current"/>)}</span>
+                              </span>
+                            )}
+                          </span>
+                          <span className="block p-4">
+                            <span className="flex items-center justify-between gap-2 text-base font-semibold">{title}<ArrowRight size={18} className="shrink-0 text-[var(--accent-primary)]"/></span>
+                            <span className="mt-1 block text-sm leading-5 text-[var(--text-secondary)]">{summary}</span>
+                          </span>
+                        </button>
+                      ))}
+                    </div>
                     {showIntroVideo ? (
                       <button
                         type="button"
@@ -614,59 +612,6 @@ export function PortalGuide({
                         {t('Se introduktionsvideo', 'Watch intro video')}
                       </button>
                     ) : null}
-
-                    <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                      <button
-                        type="button"
-                        onClick={() => selectMode('owner')}
-                        className="flex h-full flex-col justify-between rounded-xl border border-[var(--accent-line)] bg-[var(--surface-raised)] p-4 text-left transition-colors hover:border-[var(--accent-primary)] sm:p-5"
-                      >
-                        <div>
-                          <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--accent-line)] bg-[var(--accent-soft)] text-[var(--accent-primary)]">
-                            <PlayCircle size={16} strokeWidth={1.5} aria-hidden />
-                          </span>
-                          <h3 className="mt-3 text-[15px] font-medium text-[var(--text)]">
-                            {t('Sådan bruger du appen', 'How to use the app')}
-                          </h3>
-                          <p className="mt-1.5 text-[12.5px] leading-relaxed text-[var(--text-secondary)]">
-                            {t(
-                              'Følg de rigtige skærme fra opsætning til opfølgning, og stil spørgsmål undervejs.',
-                              'Follow the actual app screens from setup to follow-up, and ask questions along the way.',
-                            )}
-                          </p>
-                        </div>
-                        <span className="mt-4 inline-flex items-center gap-1.5 text-[12px] font-medium text-[var(--accent-primary)]">
-                          {t('Åbn guiden', 'Open the guide')}
-                          <ArrowRight size={13} aria-hidden />
-                        </span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => selectMode('customer')}
-                        className="flex h-full flex-col justify-between rounded-xl border border-[var(--line)] bg-[var(--surface-raised)] p-4 text-left transition-colors hover:border-[var(--border-control)] sm:p-5"
-                      >
-                        <div>
-                          <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--accent-line)] bg-[var(--accent-soft)] text-[var(--accent-primary)]">
-                            <Headphones size={16} strokeWidth={1.5} aria-hidden />
-                          </span>
-                          <h3 className="mt-3 text-[15px] font-medium text-[var(--text)]">
-                            {t('Se hvordan det føles for dine kunder', 'See how it feels for your customer')}
-                          </h3>
-                          <p className="mt-1.5 text-[12.5px] leading-relaxed text-[var(--text-secondary)]">
-                            {t(
-                              'Træd i kundens sko: hør AI’en svare på under 1 sekund, stil spørgsmål og se hvordan opkaldet lander hos dig.',
-                              'Step into your customer’s shoes: hear the AI answer in 1 second, ask real questions, and see how leads are captured.',
-                            )}
-                          </p>
-                        </div>
-                        <span className="mt-4 inline-flex items-center gap-1.5 text-[12px] font-medium text-[var(--accent-primary)]">
-                          {t('Start kundeoplevelse', 'Experience as customer')}
-                          <ArrowRight size={13} aria-hidden />
-                        </span>
-                      </button>
-                    </div>
-
 
                   </motion.div>
                 </motion.div>
@@ -683,136 +628,137 @@ export function PortalGuide({
               animate={{ opacity: 1, y: 0 }}
               exit={reduceMotion ? undefined : { opacity: 0, y: 10 }}
               transition={springFor(reduceMotion, SPRING_SOFT)}
-              className="overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--panel)] xl:sticky xl:top-20"
-              role="region"
+              ref={ownerDialog}
+              aria-modal={fullStep || undefined}
+              data-owner-guide={asking || compact ? 'compact' : 'expanded'}
+              className="flex max-h-[calc(100dvh-6rem)] flex-col overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--panel)] xl:sticky xl:top-20 max-xl:fixed max-xl:inset-x-0 max-xl:bottom-[var(--portal-tabbar-h)] max-xl:z-[60] max-xl:max-h-[53dvh] max-xl:rounded-b-none max-xl:border-x-0 max-xl:border-b-0 max-xl:pb-[env(safe-area-inset-bottom)] max-xl:shadow-[0_-16px_40px_rgb(0_0_0/_.18)]"
+              role={fullStep ? 'dialog' : 'region'}
               aria-label={t('Produktrundvisning', 'Product guide')}
             >
-              <div className="h-1 w-full bg-[var(--surface-raised)]">
+              <div className="h-1 w-full shrink-0 bg-[var(--surface-raised)]">
                 <motion.div
-                  className="h-full bg-[var(--accent-primary)]"
+                  className="h-full w-full origin-left bg-[var(--accent-primary)]"
                   initial={false}
-                  animate={{ width: `${progressPct}%` }}
+                  animate={{ scaleX: progressPct / 100 }}
                   transition={springFor(reduceMotion, SPRING_SOFT)}
                 />
               </div>
 
               {asking && mode === 'owner' ? (
-                <div className="flex flex-wrap items-center justify-between gap-2 p-3">
-                  <span className="text-sm">{t('Spørg assistenten om dette trin.', 'Ask the assistant about this step.')}</span>
+                <div className="flex items-center justify-between gap-2 px-4 py-2">
                   <button type="button" className={buttonClass('secondary', 'sm', 'min-h-11')} onClick={() => goToStep(activeIndex)}>
                     {t('Fortsæt guiden', 'Resume guide')}
                   </button>
+                  <button type="button" onClick={closeGuide} aria-label={t('Luk guide','Close guide')} className="grid size-11 place-items-center"><X size={17}/></button>
                 </div>
-              ) : <div className="p-5">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="inline-flex items-center rounded-md border border-[var(--accent-line)] bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--accent-primary)]">
-                      {currentStep.chapter}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={openChooser}
-                      className="text-[12px] font-medium text-[var(--text-muted)] underline-offset-2 transition-colors hover:text-[var(--text)] hover:underline"
+              ) : <div className="flex min-h-0 flex-col px-4">
+                <div className="flex shrink-0 items-center justify-between gap-1 py-1">
+                  {compact && phone && <button type="button" className="min-h-11 text-sm font-semibold" onClick={() => setCompact(false)}>{t('Fortsæt','Resume')}</button>}
+                  <button type="button" onClick={() => compact ? setCompact(false) : revealStep()}
+                    aria-expanded={!compact} aria-label={compact ? t('Vis trin','Expand step') : t('Minimer guide','Minimize guide')}
+                    className="flex min-h-11 min-w-0 items-center gap-1 text-sm font-semibold text-[var(--accent-primary)]">
+                    <ChevronDown size={17} className={compact ? 'shrink-0 rotate-180' : 'shrink-0'} />
+                    <span className="truncate">{activeIndex+1} · {currentStep.chapter.replace(/^\d+ · /, '')}</span>
+                  </button>
+                  <button type="button" onClick={openChooser} className="ml-auto min-h-11 shrink-0 px-1 text-[13px] text-[var(--text-secondary)]">
+                    {t('Skift spor', 'Switch path')}
+                  </button>
+                  <button type="button" onClick={closeGuide} aria-label={t('Luk guide','Close guide')} className="grid size-11 shrink-0 place-items-center">
+                    <X size={17} />
+                  </button>
+                </div>
+                {!compact && <>
+                  <div key={currentStep.id} className="min-h-0 overflow-y-auto overscroll-contain pb-3 max-sm:flex-1">
+                    {phone && <div className="mb-5 flex items-center gap-3 pt-4">
+                      <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-[var(--accent-soft)] text-[var(--accent-primary)]"><StepIcon size={26}/></span>
+                      <span className="truncate text-sm text-[var(--text-secondary)]">{tenantName}</span>
+                    </div>}
+                    <motion.div
+                      key={`${currentStep.id}-scene`}
+                      initial={reduceMotion ? false : { opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ ...springFor(reduceMotion, SPRING_SOFT), delay: reduceMotion ? 0 : 0.04 }}
                     >
-                      {t('Skift spor', 'Switch path')}
-                    </button>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={closeGuide}
-                    aria-label={t('Luk guide', 'Close guide')}
-                    className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-raised)] hover:text-[var(--text)]"
-                  >
-                    <X size={15} />
-                  </button>
-                </div>
+                      <h3 className="mt-1 text-[19px] max-sm:text-2xl max-sm:font-semibold font-medium leading-snug text-[var(--text)]">{currentStep.title}</h3>
+                      <p className="mt-1.5 text-sm leading-5 max-sm:mt-3 max-sm:text-base max-sm:leading-6 text-[var(--text-secondary)]">
+                        {currentStep.scene}
+                      </p>
+                    </motion.div>
 
-                <motion.div
-                  initial={reduceMotion ? false : { opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ ...springFor(reduceMotion, SPRING_SOFT), delay: reduceMotion ? 0 : 0.04 }}
-                >
-                  <h3 className="mt-3 text-[18px] font-medium leading-snug text-[var(--text)]">{currentStep.title}</h3>
-                  <p className="mt-1.5 text-[13px] leading-relaxed text-[var(--text-secondary)]">
-                    {currentStep.scene}
-                  </p>
-                </motion.div>
-
-                <motion.div
-                  initial={reduceMotion ? false : { opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ ...springFor(reduceMotion, SPRING_SOFT), delay: reduceMotion ? 0 : 0.08 }}
-                  className="mt-3.5"
-                >
-                  <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-raised)] p-3.5 text-[12.5px]">
-                    <div className="space-y-2">
-                      <div className="flex items-start gap-2 text-[var(--text-secondary)]">
-                        <CheckCircle2 size={14} className="mt-0.5 shrink-0 text-[var(--accent-primary)]" aria-hidden />
-                        {currentStep.benefit}
+                    <motion.div
+                      key={`${currentStep.id}-benefit`}
+                      initial={reduceMotion ? false : { opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ ...springFor(reduceMotion, SPRING_SOFT), delay: reduceMotion ? 0 : 0.08 }}
+                      className="mt-3"
+                    >
+                      <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-raised)] p-3 text-[13px]">
+                        <div className="space-y-2">
+                          <div className="flex items-start gap-2 text-[var(--text-secondary)]">
+                            <CheckCircle2 size={14} className="mt-0.5 shrink-0 text-[var(--accent-primary)]" aria-hidden />
+                            {currentStep.benefit}
+                          </div>
+                          <div className="flex items-start gap-2 font-medium text-[var(--text)]">
+                            <MousePointerClick size={14} className="mt-0.5 shrink-0 text-[var(--accent-primary)]" aria-hidden />
+                            {currentStep.tryIt}
+                          </div>
+                        </div>
                       </div>
-                      <div className="flex items-start gap-2 font-medium text-[var(--text)]">
-                        <MousePointerClick size={14} className="mt-0.5 shrink-0 text-[var(--accent-primary)]" aria-hidden />
-                        {currentStep.tryIt}
-                      </div>
-                    </div>
-                  </div>
-                </motion.div>
+                    </motion.div>
 
-                {mode === 'owner' && (previewRoute || showChatbot) && (
-                  <button type="button" onClick={askQuestion} className={buttonClass('secondary', 'sm', 'mt-4 min-h-11')}>
-                    {t('Spørg om noget', 'Ask a question')}
-                  </button>
-                )}
-                <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--line)] pt-3.5">
-                  <div className="flex items-center gap-1">
-                    {steps.map((s, idx) => (
-                      <button
-                        key={s.id}
-                        type="button"
-                        onClick={() => goToStep(idx)}
-                        aria-label={s.title}
-                        aria-current={idx === activeIndex ? 'step' : undefined}
-                        className={`min-h-8 min-w-8 rounded-md px-1 text-xs transition-colors ${
-                          idx === activeIndex
-                            ? 'bg-[var(--accent-soft)] text-[var(--text)]'
-                            : 'text-[var(--text-secondary)] hover:bg-[var(--surface-raised)]'
-                        }`}
-                      >{idx + 1}</button>
-                    ))}
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    {activeIndex > 0 ? (
-                      <button
-                        type="button"
-                        onClick={() => goToStep(activeIndex - 1)}
-                        className={`${buttonClass('secondary', 'sm')} !min-h-[44px]`}
-                      >
-                        <ArrowLeft size={13} aria-hidden />
-                        {t('Tilbage', 'Back')}
-                      </button>
-                    ) : null}
-
-                    {activeIndex < steps.length - 1 ? (
-                      <button
-                        type="button"
-                        onClick={() => goToStep(activeIndex + 1)}
-                        className={`${buttonClass('primary', 'sm')} !min-h-[44px]`}
-                      >
-                        {t('Næste', 'Next')}
-                        <ArrowRight size={13} aria-hidden />
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={closeGuide}
-                        className={`${buttonClass('primary', 'sm')} !min-h-[44px]`}
-                      >
-                        {t('Færdig', 'Got it')}
+                    {mode === 'owner' && (previewRoute || showChatbot) && (
+                      <button type="button" onClick={askQuestion} className={buttonClass('secondary', 'sm', 'mt-4 min-h-11')}>
+                        {t('Spørg om noget', 'Ask a question')}
                       </button>
                     )}
                   </div>
-                </div>
+                  {phone && <button type="button" onClick={revealStep} className={buttonClass('secondary','md','mb-3 min-h-12 w-full shrink-0')}>
+                    <MousePointerClick size={17}/>{t('Vis mig i appen','Show me in the app')}
+                  </button>}
+                  <div className="flex shrink-0 items-center justify-between gap-2 border-t border-[var(--line)] py-2">
+                    <label className="relative flex h-11 w-20 items-center justify-center gap-1 rounded-lg bg-[var(--surface-raised)] text-sm font-medium focus-within:ring-2">
+                      {activeIndex+1} / {steps.length} <ChevronDown size={14} aria-hidden />
+                      <select value={activeIndex} onChange={e => goToStep(Number(e.target.value))}
+                      aria-label={t('Gå til trin', 'Go to step')}
+                      className="absolute inset-0 h-full w-full cursor-pointer text-base opacity-0">
+                      {steps.map((step, idx) => (
+                        <option key={step.id} value={idx}>{idx + 1}/{steps.length} · {step.title}</option>
+                      ))}
+                      </select>
+                    </label>
+                    <div className="flex items-center gap-2">
+                      {activeIndex > 0 ? (
+                        <button
+                          type="button"
+                          onClick={() => goToStep(activeIndex - 1)}
+                          className={buttonClass('secondary', 'sm', '!min-h-11 !min-w-11')}
+                        >
+                          <ArrowLeft size={13} aria-hidden />
+                          <span className="max-sm:sr-only">{t('Tilbage', 'Back')}</span>
+                        </button>
+                      ) : null}
+
+                      {activeIndex < steps.length - 1 ? (
+                        <button
+                          type="button"
+                          onClick={() => goToStep(activeIndex + 1)}
+                          className={`${buttonClass('primary', 'sm')} guide-next !min-h-12 px-5 text-sm font-semibold max-sm:flex-1`}
+                        >
+                          {t('Næste', 'Next')}
+                          <ArrowRight size={13} aria-hidden />
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={closeGuide}
+                          className={`${buttonClass('primary', 'sm')} guide-next !min-h-12 px-5 text-sm font-semibold max-sm:flex-1`}
+                        >
+                          {t('Færdig', 'Got it')}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </>}
               </div>}
             </motion.div>
           ) : null}

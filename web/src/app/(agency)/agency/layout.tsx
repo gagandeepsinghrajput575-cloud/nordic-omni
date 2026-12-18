@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { ShieldCheck } from 'lucide-react';
 import { requireAgency } from '@/lib/auth/guard';
 import { AppShell, type NavItem } from '@/components/shell/AppShell';
-import { AgencyCommandCenter } from '@/components/agency/AgencyCommandCenter';
+import { AgencyAiDock } from '@/components/agency/AgencyAiDock';
 import { getServerLocale } from '@/lib/i18n/server';
 import { getDictionary } from '@/lib/i18n/locale';
 
@@ -25,10 +25,13 @@ export default async function AgencyLayout({ children }: { children: React.React
       accountEmail={session.email}
       toolbar={
         <div className="flex items-center gap-3">
-          <Link href="/portal" className="btn btn-ghost btn-sm">
+          <Link href="/agency/clients" className="btn btn-ghost btn-sm">
             Client Viewer
           </Link>
-          <AgencyCommandCenter mode="modal" />
+          <Link href="/account/security" className="btn btn-ghost btn-sm">
+            Security
+          </Link>
+          <AgencyAiDock />
           <span className="hidden md:inline text-[12px] text-[var(--muted)]">{session.email}</span>
         </div>
       }

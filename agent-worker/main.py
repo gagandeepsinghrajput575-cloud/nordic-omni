@@ -25,6 +25,7 @@ import time
 from typing import Any, Optional
 
 from dotenv import load_dotenv
+from livekit.agents.types import APIConnectOptions
 from livekit.agents import (
     Agent,
     AgentSession,
@@ -40,14 +41,24 @@ from livekit.agents import (
 )
 from livekit.plugins import azure, silero
 
-from agents.customer_agent import CustomerAgent, greeting_for
+try:
+    # LiveKit plugins must be registered on the worker's main thread, so this
+    # import cannot live inside the per-job session builder.
+    from livekit.plugins import google as lk_google
+except Exception:  # optional dependency
+    lk_google = None
+
+from agents.customer_agent import CustomerAgent, open_state, opening_parts
+from services.voice_metrics import observe_voice
 from agents.azure_tts import SafeAzureTTS
+from agents.reply_language import BilingualVoiceAgent
 from agents.owner_copilot_agent import OwnerCopilotAgent
 from config import Config, load as load_config
 from services.call_memory import build_structured_call_summary, scrub_pii
 from services.call_slots import CallSlotRegistry
 from services.db import Database
-from services.phone import forward_sip_call, redact_phone_numbers
+from services.notifications import notify_owner_escalation
+from services.phone import forward_sip_call, normalize_phone, redact_phone_numbers
 from services.preview_summary import build_sanitized_preview_summary
 from services.recordings import (
     RecordingConsentController,
@@ -58,7 +69,25 @@ from services.recordings import (
     validate_no_emotion_recognition,
 )
 
-load_dotenv()
+load_dotenv(Path(__file__).resolve().with_name(".env"))
+
+
+def build_llm(model: str) -> Any:
+    if os.getenv("OPENROUTER_PINNED") != "1":
+        return inference.LLM(model=model)
+    from livekit.plugins import openai
+    return openai.LLM(
+        model="deepseek/deepseek-v4.1-flash-1214",
+        base_url="https://openrouter.ai/api/v1",
+        api_key=os.environ["OPENROUTER_API_KEY"],
+        prompt_cache_breakpoints=True,
+        extra_body={
+            "provider": {"only": ["alibaba"], "allow_fallbacks": False},
+            "reasoning": {"effort": "medium"},
+        },
+    )
+
+
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("omni-worker")
 
@@ -174,15 +203,27 @@ def prewarm(proc: JobProcess) -> None:
     proc.userdata[VAD_KEY] = silero.VAD.load()
 
 
-def get_room_input_options() -> room_io.RoomInputOptions:
-    """Provide BVC PSTN noise cancellation with safe fallback for local development."""
+def get_room_input_options(
+    participant_identity: Optional[str] = None, telephony: bool = False
+) -> room_io.RoomInputOptions:
+    """Provide BVC noise cancellation with safe fallback for local development.
+
+    Telephony (SIP) calls use the telephony-tuned model; browser WebRTC calls use
+    the standard one. Pinning the identity makes the session listen to the actual
+    caller instead of whichever participant happens to connect first (e.g. a
+    colleague joining the same room), and closes the session only when that
+    caller leaves.
+    """
     nc_option = None
     try:
         from livekit.plugins import noise_cancellation
-        nc_option = noise_cancellation.BVC()
+        nc_option = noise_cancellation.BVCTelephony() if telephony else noise_cancellation.BVC()
     except Exception as exc:
         logger.warning("LiveKit BVC noise cancellation unavailable: %s; using standard audio", exc)
-    return room_io.RoomInputOptions(noise_cancellation=nc_option)
+    kwargs: dict[str, Any] = {"noise_cancellation": nc_option}
+    if participant_identity:
+        kwargs["participant_identity"] = participant_identity
+    return room_io.RoomInputOptions(**kwargs)
 
 
 def get_voice_privacy_config(sound_profile: Optional[dict[str, Any]] = None) -> dict[str, Any]:
@@ -191,13 +232,29 @@ def get_voice_privacy_config(sound_profile: Optional[dict[str, Any]] = None) -> 
     return validate_no_emotion_recognition(profile)
 
 
-def _resolve_google_tts_voice(clean_voice: str, language: str) -> str:
-    """Resolve a valid Google Cloud TTS voice name for Danish or English."""
-    if clean_voice and any(
-        token in clean_voice for token in ("Chirp3-HD", "Wavenet", "Neural2", "Standard")
-    ):
+def _resolve_google_tts_voice(clean_voice: str, language: str, *, gemini: bool = False) -> str:
+    """Resolve a valid Google Cloud TTS voice name for Danish or English.
+
+    Gemini TTS voices are language-independent names ("Kore", "Puck"), while
+    Chirp 3 HD voices are locale-prefixed. A voice from the wrong locale (or a
+    legacy WaveNet/Neural2 name that the plugin would pair with the Gemini
+    model) is replaced by the locale default instead of being reused.
+    """
+    if gemini:
+        return clean_voice if clean_voice and "chirp" not in clean_voice.lower() else "Kore"
+    lang_code = "da-DK" if language.startswith("da") else "en-US"
+    if clean_voice and "Chirp3-HD" in clean_voice and clean_voice.lower().startswith(lang_code.lower()):
         return clean_voice
     return "da-DK-Chirp3-HD-Leda" if language.startswith("da") else "en-US-Chirp3-HD-Aoede"
+
+
+# Gemini TTS can pause for more than the SDK's default 10 s stream deadline
+# between chunks on long utterances (greeting + consent), which truncates the
+# reply mid-sentence ("TTS failed after partial audio"). The stream deadline is
+# a default argument, so a thin subclass raises it without touching the plugin.
+_GOOGLE_TTS_CONN_OPTIONS = APIConnectOptions(
+    max_retry=3, retry_interval=2.0, timeout=30.0, liveness_timeout=15.0
+)
 
 
 def _build_google_tts(
@@ -205,15 +262,13 @@ def _build_google_tts(
     language: str,
     voice_name: str,
     credentials_file: Optional[str] = None,
+    model_name: Optional[str] = None,
 ) -> Optional[Any]:
     """Instantiate Google Cloud TTS via livekit-plugins-google when installed & configured."""
-    try:
-        from livekit.plugins import google as lk_google
-    except Exception as exc:
+    if lk_google is None:
         logger.warning(
-            "livekit-plugins-google is not installed (%s); install with "
-            "`pip install livekit-plugins-google` to enable Google Cloud TTS.",
-            exc,
+            "livekit-plugins-google is not installed; install with "
+            "`pip install livekit-plugins-google` to enable Google Cloud TTS."
         )
         return None
 
@@ -222,9 +277,101 @@ def _build_google_tts(
         "language": lang_code,
         "voice_name": voice_name,
     }
+    if model_name:
+        # e.g. "gemini-2.5-flash-tts": multilingual, auto language detection.
+        tts_kwargs["model_name"] = model_name
+    try:
+        from google.cloud import texttospeech
+
+        # Chirp 3 HD voices reject the plugin's default PCM encoding.
+        tts_kwargs["audio_encoding"] = texttospeech.AudioEncoding.LINEAR16
+    except Exception as exc:
+        logger.warning("google-cloud-texttospeech is unavailable (%s); keeping default encoding", exc)
     if credentials_file:
         tts_kwargs["credentials_file"] = credentials_file
-    return lk_google.TTS(**tts_kwargs)
+    class _PatientTTS(lk_google.TTS):
+        def synthesize(self, text: str, *, conn_options: APIConnectOptions = _GOOGLE_TTS_CONN_OPTIONS):
+            return super().synthesize(text, conn_options=conn_options)
+
+        def stream(self, *, conn_options: APIConnectOptions = _GOOGLE_TTS_CONN_OPTIONS):
+            return super().stream(conn_options=conn_options)
+
+    return _PatientTTS(**tts_kwargs)
+
+
+async def start_voice_preview(session: AgentSession, instructions: str, room: Any, language: str) -> None:
+    """Speak immediately with TTS. Stage logs contain no audio, transcript or credentials."""
+    @session.on("agent_state_changed")
+    def _state(event: Any) -> None:
+        logger.info("Voice preview state=%s", event.new_state)
+
+    @session.on("user_input_transcribed")
+    def _heard(event: UserInputTranscribedEvent) -> None:
+        if event.is_final and event.transcript.strip():
+            logger.info("Voice preview recognized speech")
+
+    @session.on("error")
+    def _error(event: Any) -> None:
+        cause = getattr(event.error, "error", None)
+        logger.error("Voice preview stage=%s error=%s status=%s recoverable=%s",
+                     getattr(event.error, "type", "unknown"), type(cause).__name__,
+                     getattr(cause, "status_code", None), getattr(event.error, "recoverable", None))
+
+    await session.start(BilingualVoiceAgent(instructions=instructions), room=room, record=False)
+    da = language == "da"
+    await speak_opening(session,
+        "Hej, du taler med AI-receptionisten i en test." if da else "Hi, this is a test of the AI receptionist.",
+        "Hvad kan jeg hjælpe dig med?" if da else "How can I help?")
+
+
+async def speak_opening(session, notice, rest, on_disclosed=None):
+    # Keep the identity notice audible. If someone already took the floor,
+    # never queue a greeting behind the answer to their first question.
+    heard = getattr(session, "user_state", None) == "speaking"
+
+    def speaking(event):
+        nonlocal heard
+        if event.new_state == "speaking":
+            heard = True
+
+    session.on("user_state_changed", speaking)
+    try:
+        first = await session.say(notice, allow_interruptions=False)
+        if first.interrupted is True:
+            return False
+        if on_disclosed:
+            await on_disclosed()
+        if heard or getattr(session, "user_state", None) == "speaking":
+            return False
+        if not rest:
+            return True
+        tail = await session.say(rest, allow_interruptions=True)
+        return not tail.interrupted
+    finally:
+        session.off("user_state_changed", speaking)
+
+
+async def play_opening(session, tenant, contact, ctrl, *, simulator, start_test_audio=None):
+    notice, greeting, prompt = opening_parts(tenant, contact)
+    # The signed simulator presents the recording choice before connecting.
+    # A phone caller must hear all options before any buffered key is valid.
+    rest = greeting if simulator else " ".join(filter(None, (greeting, prompt)))
+
+    async def disclosed():
+        ctrl.mark_ai_disclosed()
+        if simulator and ctrl.outcome == "pending" and tenant.get("record_calls", True):
+            ctrl.mark_prompt_finished()
+            if ctrl.should_record and ctrl.qa_training_consented and start_test_audio:
+                await start_test_audio()
+
+    complete = await speak_opening(session, notice, rest, disclosed)
+    if simulator and ctrl.prompt_finished:
+        return True
+    if complete and ctrl.outcome == "pending" and tenant.get("record_calls", True):
+        ctrl.mark_prompt_finished()
+        return True
+    ctrl.handle_disconnect()
+    return False
 
 
 def build_session(
@@ -234,6 +381,7 @@ def build_session(
     *,
     voice_override: Optional[str] = None,
     sound_profile: Optional[dict[str, Any]] = None,
+    browser_customer: bool = False,
 ) -> AgentSession:
     """STT/LLM/TTS come from Google Cloud TTS (preferred), LiveKit Inference, or optional Azure fallback."""
     profile = sound_profile if isinstance(sound_profile, dict) else {}
@@ -273,16 +421,22 @@ def build_session(
 
     tts_instance: Any = None
 
-    # 1. Preferred: Google Cloud Text-to-Speech (Chirp 3 HD / WaveNet / Neural2)
+    # 1. Preferred: Google Cloud Text-to-Speech (Gemini TTS or Chirp 3 HD)
+    gemini_model = (
+        cfg.tts_model.split("/", 1)[-1].strip()
+        if cfg.tts_model.lower().startswith(("google/gemini", "gemini"))
+        else ""
+    )
     if is_google and has_google_auth:
-        google_voice = _resolve_google_tts_voice(clean_voice, language)
+        google_voice = _resolve_google_tts_voice(clean_voice, language, gemini=bool(gemini_model))
         tts_instance = _build_google_tts(
             language=language,
             voice_name=google_voice,
             credentials_file=google_creds,
+            model_name=gemini_model or None,
         )
         if tts_instance is not None:
-            logger.info("Using Google Cloud TTS voice: %s", google_voice)
+            logger.info("Using Google Cloud TTS voice: %s (model=%s)", google_voice, gemini_model or "auto")
 
     # 2. Optional legacy fallback: Microsoft Azure TTS (when explicitly requested & configured)
     if tts_instance is None and is_azure and has_azure_auth:
@@ -297,6 +451,14 @@ def build_session(
             azure_kwargs["speech_key"] = speech_key
         if speech_region:
             azure_kwargs["speech_region"] = speech_region
+        # TTS_RATE tunes speaking speed by ear (e.g. 1.05 = 5 % faster).
+        rate = os.getenv("TTS_RATE", "").strip()
+        if rate:
+            try:
+                from livekit.plugins.azure.tts import ProsodyConfig
+                azure_kwargs["prosody"] = ProsodyConfig(rate=float(rate))
+            except (TypeError, ValueError, ImportError):
+                logger.warning("Ignoring invalid TTS_RATE=%r (expected a number like 1.05)", rate)
 
         logger.info(f"Using Microsoft Azure TTS voice: {azure_voice}")
         tts_instance = SafeAzureTTS(**azure_kwargs)
@@ -336,8 +498,10 @@ def build_session(
         logger.info(f"Using LiveKit Inference TTS model={model_name} kwargs={tts_kwargs}")
         tts_instance = inference.TTS(model_name, **tts_kwargs)
 
-    # Check for Microsoft Azure STT selection
-    if (cfg.stt_model.lower().startswith("azure") or has_azure_auth) and has_azure_auth:
+    # Check for Microsoft Azure STT selection. Azure credentials alone must
+    # not override an explicitly configured STT model: a deployment that only
+    # uses Azure TTS would otherwise silently lose nova-3 multi-language STT.
+    if cfg.stt_model.lower().startswith("azure") and has_azure_auth:
         stt_langs = ["da-DK", "en-US"] if language.startswith("da") else ["en-US", "da-DK"]
         stt_kwargs: dict[str, Any] = {"language": stt_langs}
         speech_key = cfg.azure_speech_key or os.getenv("AZURE_SPEECH_KEY")
@@ -349,6 +513,20 @@ def build_session(
 
         logger.info(f"Using Microsoft Azure STT with multi-language detection: {stt_langs}")
         stt_instance = azure.STT(**stt_kwargs)
+    elif cfg.stt_model.startswith("deepgram/nova-3"):
+        # Danish and English callers (and code-switching) in one session. A
+        # single forced language leaves the other language untranscribed, which
+        # is also why a barge-in could be judged a "false interruption" and the
+        # receptionist resumed speaking. The hint biases detection without
+        # restricting it; the gateway drops the hint if that flag is closed.
+        primary = language.split("-")[0].lower()
+        language_hint = [primary] + [code for code in ("da", "en") if code != primary]
+        logger.info(f"Using Deepgram nova-3 multi-language STT with hint {language_hint}")
+        stt_instance = inference.STT(
+            model=cfg.stt_model,
+            language="multi",
+            extra_kwargs={"language_hint": language_hint},
+        )
     else:
         stt_instance = inference.STT(model=cfg.stt_model, language=language)
 
@@ -367,17 +545,28 @@ def build_session(
     session = AgentSession(
         vad=proc.userdata[VAD_KEY],
         stt=stt_instance,
-        llm=inference.LLM(model=cfg.llm_model),
+        llm=build_llm(cfg.llm_model),
         tts=tts_instance,
         expressive=False,
+        # Browser microphone capture already uses echo cancellation. Preserve
+        # the SDK echo warm-up on carrier and owner paths.
+        **({"aec_warmup_duration": 0.0} if browser_customer else {}),
         turn_handling={
             "endpointing": {"min_delay": endpoint_min_delay, "max_delay": 1.5},
             "preemptive_generation": {"preemptive_tts": True},
             "interruption": {
                 "enabled": barge_sensitivity > 0,
-                "mode": "vad",
+                "discard_audio_if_uninterruptible": not browser_customer,
+                # Adaptive (ML) detection with a word requirement: a cough, a
+                # door or line noise must not cut the receptionist off - only
+                # actual transcribed words do. VAD-only mode triggered on any
+                # speech-like noise and left the turn without a transcript.
+                "mode": "adaptive",
+                "min_words": 1,
                 "min_duration": barge_min_duration,
-                "resume_false_interruption": True,
+                # A caller who starts speaking owns the turn: never resume the
+                # interrupted sentence after the false-interruption timeout.
+                "resume_false_interruption": False,
             },
         },
     )
@@ -453,7 +642,9 @@ async def read_metadata(ctx: JobContext) -> dict[str, Any]:
                     if job_meta.get(key) is not None:
                         parsed.setdefault(key, job_meta[key])
 
-    parsed.setdefault("participant_identity", getattr(participant, "identity", "") or "")
+    # Never setdefault: JSON metadata is caller-controlled and must not be able
+    # to claim to be another participant (RoomIO linking, consent, SIP transfer).
+    parsed["participant_identity"] = getattr(participant, "identity", "") or ""
     return parsed
 
 
@@ -641,7 +832,10 @@ async def finalise_call(
         allow_persistent_transcript=persist_transcript,
     )
     duration = duration_seconds(started_at)
-    terminal_status = "completed" if raw_turns else "missed"
+    # The agent's own greeting always adds an assistant turn, so a silent
+    # caller would otherwise be finalized as "completed". Only a caller turn
+    # proves the conversation happened.
+    terminal_status = "completed" if any(turn.get("role") == "user" for turn in raw_turns) else "missed"
     try:
         await db.finalise_call(
             tenant_id=tenant_id,
@@ -732,6 +926,229 @@ async def finalise_call(
             logger.exception("Could not even record the recording failure")
 
 
+HUMAN_FORWARD_FAILURE_INSTRUCTIONS = (
+    "The live transfer to the business owner just failed. In the caller's language, "
+    "tell them plainly and briefly that you could not connect them to the owner right now, "
+    "that the owner has received an urgent callback request and will call them back, and "
+    "confirm the best phone number for the callback. Do not greet again or repeat the opening. "
+    "Then continue helping with their request. Never claim the transfer succeeded and never stay silent."
+)
+
+
+def _transfer_conditions(tenant: dict[str, Any]) -> dict[str, Any]:
+    conditions = tenant.get("transfer_conditions")
+    if isinstance(conditions, str):
+        try:
+            conditions = json.loads(conditions)
+        except (TypeError, ValueError):
+            conditions = {}
+    return conditions if isinstance(conditions, dict) else {}
+
+
+def _business_hours_configured(tenant: dict[str, Any]) -> bool:
+    hours = tenant.get("business_hours")
+    if isinstance(hours, str):
+        try:
+            hours = json.loads(hours)
+        except (TypeError, ValueError):
+            hours = None
+    return bool(hours)
+
+
+def human_forward_hours_note(tenant: dict[str, Any]) -> str:
+    """Explain whether opening hours and after-hours policy applied to a handoff."""
+    if not _business_hours_configured(tenant):
+        return "Opening hours are not configured, so the after-hours policy was not applied."
+    is_open, verdict = open_state(tenant)
+    if is_open:
+        return f"Within opening hours ({verdict})."
+    allowed = bool(_transfer_conditions(tenant).get("on_after_hours"))
+    return (
+        f"After hours ({verdict}); transfer_conditions.on_after_hours="
+        f"{'allows' if allowed else 'disallows'} ringing the owner."
+    )
+
+
+def human_forward_ready(tenant: dict[str, Any], *, sip_call: bool) -> bool:
+    """Whether this call may be muted and handed to a human owner.
+
+    The reception-mode contract (web/src/lib/db/telephony.ts) is that
+    human_forward always hands off when a usable number exists; transfer_enabled
+    only arms the in-conversation transfer tool. Browser/WebRTC calls are never
+    forwarded, an unusable number never mutes the caller, and outside opening
+    hours the owner's transfer_conditions.on_after_hours decides.
+    """
+    if not sip_call or tenant.get("reception_mode") != "human_forward":
+        return False
+    phone = str(tenant.get("transfer_target_phone") or tenant.get("owner_phone") or "")
+    if normalize_phone(phone) is None:
+        return False
+    if _business_hours_configured(tenant):
+        is_open, _ = open_state(tenant)
+        if not is_open and not bool(_transfer_conditions(tenant).get("on_after_hours")):
+            return False
+    return True
+
+
+async def record_human_forward_callback(
+    *,
+    db: Database,
+    tenant: dict[str, Any],
+    contact: dict[str, Any],
+    room_name: str,
+    channel: str,
+    target_phone: str,
+    detail: str,
+) -> None:
+    """Persist an urgent owner callback after a failed human-forward attempt."""
+    tenant_id = str(tenant["id"])
+    contact_id = str(contact["id"])
+    briefing = (
+        "Live SIP transfer to the owner failed"
+        f" ({detail or 'no detail'}). The caller is still on the line with the AI"
+        f" and needs an urgent callback. {human_forward_hours_note(tenant)}"
+    )
+    await db.update_contact_stage(
+        contact_id, tenant_id, "dire_escalated", 95, f"Human forward failed: {briefing}"
+    )
+    await db.update_call_status(
+        room_name=room_name,
+        tenant_id=tenant_id,
+        status="dire_hold_for_owner",
+        dire_reason="ai_unanswered_question",
+        briefing=briefing,
+    )
+    payload = {
+        "event": "owner_escalation",
+        "tenant": {"id": tenant_id, "name": tenant.get("name"), "slug": tenant.get("slug")},
+        "contact": {
+            "id": contact_id,
+            "name": contact.get("full_name"),
+            "phone": contact.get("phone_number"),
+        },
+        "owner": {
+            "name": tenant.get("owner_name"),
+            "phone": target_phone,
+            "email": tenant.get("owner_email"),
+        },
+        "channel": channel,
+        # conversation_escalations uses the web vocabulary, which has no
+        # after_hours value; the real reason stays in the briefing.
+        "reason": "human_requested",
+        "urgency": 4,
+        "briefing": briefing[:1200],
+        "createdAt": datetime.now(timezone.utc).isoformat(),
+    }
+    escalation_id = await db.record_escalation(
+        tenant_id=tenant_id,
+        contact_id=contact_id,
+        channel=channel,
+        reason=payload["reason"],
+        urgency=payload["urgency"],
+        briefing=briefing,
+        payload=payload,
+    )
+    delivered, notify_error = await notify_owner_escalation(payload)
+    if delivered or notify_error:
+        await db.set_escalation_notification(
+            escalation_id, tenant_id=tenant_id, delivered=delivered, error=notify_error
+        )
+
+
+async def announce_human_forward_failure(session: AgentSession) -> None:
+    """Tell the caller the handoff failed, after the single opening has played."""
+    await session.generate_reply(instructions=HUMAN_FORWARD_FAILURE_INSTRUCTIONS)
+
+
+async def attempt_human_forward_handoff(
+    *,
+    ctx: JobContext,
+    session: AgentSession,
+    db: Database,
+    tenant: dict[str, Any],
+    contact: dict[str, Any],
+    participant_identity: str,
+    channel: str,
+    call_log_id: str,
+) -> tuple[bool, bool]:
+    """Hand an already-muted SIP call to the owner, never silently.
+
+    Returns (handed_off, callback_pending). handed_off True means the SIP
+    provider confirmed the transfer and the job was shut down. callback_pending
+    True means an owner callback was recorded and the caller still has to be
+    told after the opening (announce_human_forward_failure).
+    """
+    tenant_id = str(tenant["id"])
+    contact_id = str(contact["id"])
+    room_name = ctx.room.name
+    target_phone = normalize_phone(
+        str(tenant.get("transfer_target_phone") or tenant.get("owner_phone") or "")
+    ) or ""
+    if not target_phone or not human_forward_ready(tenant, sip_call=True):
+        logger.info("Human forwarding not eligible for tenant %s; the AI keeps the call.", tenant_id)
+        # Safe even if a caller muted the input before invoking this helper.
+        session.input.set_audio_enabled(True)
+        return False, False
+    transferred = False
+    try:
+        try:
+            transferred, detail = await forward_sip_call(
+                room_name, participant_identity, target_phone, ringing_timeout_seconds=12
+            )
+        except Exception as exc:
+            logger.warning(
+                "Human forwarding raised for tenant %s: %s", tenant_id, redact_phone_numbers(exc)
+            )
+            transferred, detail = False, "The SIP provider could not complete the transfer."
+        try:
+            await db.record_call_transfer(
+                tenant_id=tenant_id,
+                call_log_id=call_log_id,
+                contact_id=contact_id,
+                room_name=room_name,
+                participant_identity=participant_identity,
+                target_phone=target_phone,
+                initiated_by="human_forward",
+                reason="human_forward_mode",
+                status="confirmed" if transferred else "failed",
+                detail=detail,
+            )
+            await db.emit_event(str(tenant["id"]), "HUMAN_FORWARD_RESULT", {
+                "contactId": contact_id, "confirmed": transferred, "targetPhone": target_phone,
+            })
+        except Exception:
+            logger.exception("Could not record the human-forward result for %s", room_name)
+        if transferred:
+            try:
+                await db.update_call_status(
+                    room_name=room_name, tenant_id=tenant_id,
+                    status="merged_live_with_owner", dire_reason=None,
+                    briefing="Human forwarding confirmed by SIP provider.",
+                )
+            except Exception:
+                logger.exception("Could not mark %s as merged with the owner", room_name)
+            ctx.shutdown("human forwarding finished")
+            return True, False
+        logger.info("Human forwarding unavailable for tenant %s; recording an owner callback.", tenant_id)
+        try:
+            await record_human_forward_callback(
+                db=db,
+                tenant=tenant,
+                contact=contact,
+                room_name=room_name,
+                channel=channel,
+                target_phone=target_phone,
+                detail=detail,
+            )
+        except Exception:
+            # The caller must still be told the truth even if persistence fails.
+            logger.exception("Could not record the owner callback for tenant %s", tenant_id)
+        return False, True
+    finally:
+        if not transferred:
+            session.input.set_audio_enabled(True)
+
+
 async def entrypoint(ctx: JobContext) -> None:
     job_id = ctx.job.id
     session: Optional[AgentSession] = None
@@ -741,6 +1158,7 @@ async def entrypoint(ctx: JobContext) -> None:
     should_record = False
     should_persist_transcript = False
     call_log_ready = False
+    demo_timer = None
     shutdown_lock = asyncio.Lock()
     shutdown_complete = False
     consent_ctrl: Optional[RecordingConsentController] = None
@@ -754,6 +1172,8 @@ async def entrypoint(ctx: JobContext) -> None:
             if shutdown_complete:
                 return
             shutdown_complete = True
+            if demo_timer is not None:
+                demo_timer.cancel()
             try:
                 if session is not None:
                     try:
@@ -928,7 +1348,7 @@ async def entrypoint(ctx: JobContext) -> None:
             )
         instructions = (
             "Role-play the company's AI receptionist for a short product demo. "
-            f"Respond in {'Danish' if language == 'da' else 'English'}. "
+            f"Start in {'Danish' if language == 'da' else 'English'}. Follow the caller when they switch languages. "
             "Disclose that you are an AI in a test conversation. Ask one question at a time. "
             + mode_guidance
             + "Do not request sensitive information or claim to save, send, book or transfer anything. "
@@ -944,7 +1364,7 @@ async def entrypoint(ctx: JobContext) -> None:
             )
         if text_only:
             # Match the voice preview's LLM and instructions, without speech services.
-            session = AgentSession(llm=inference.LLM(model=cfg.llm_model))
+            session = AgentSession(llm=build_llm(cfg.llm_model))
             track_preview_memory(session)
             turns = 0
 
@@ -978,7 +1398,8 @@ async def entrypoint(ctx: JobContext) -> None:
             ctx.shutdown("prospect text test time limit")
             return
 
-        session = build_session(cfg, language, ctx.proc)
+        session = build_session(cfg, language, ctx.proc, browser_customer=True)
+        observe_voice(session)
         track_preview_memory(session)
         preview_summary_saved = False
 
@@ -1028,9 +1449,7 @@ async def entrypoint(ctx: JobContext) -> None:
             ctx.shutdown("prospect test ended")
 
         # Explicitly disable recording on public demo preview rooms.
-        await session.start(Agent(instructions=instructions), room=ctx.room, record=False)
-        await asyncio.sleep(0.6)
-        session.generate_reply(instructions="Greet the caller briefly and ask what you can help with.")
+        await start_voice_preview(session, instructions, ctx.room, language)
         await asyncio.sleep(180)
         await _persist_preview_summary()
         ctx.shutdown("prospect test time limit")
@@ -1061,6 +1480,13 @@ async def entrypoint(ctx: JobContext) -> None:
         )
     if str(tenant.get("status") or "active") != "active":
         raise await pre_session_failure(session, f"Tenant {tenant_id} is not accepting calls")
+    # A browser token always names its room after the tenant slug. Refusing a
+    # mismatch stops a signed tenant_id from being paired with another room.
+    if not sip_call and role == "customer" and not ctx.room.name.startswith(f"{tenant['slug']}_call_"):
+        raise await pre_session_failure(
+            session,
+            f"Room {ctx.room.name} does not belong to tenant {tenant['slug']}; refusing to link.",
+        )
 
     # Browser tokens pre-create this row. From this point onward every setup
     # failure (including contact resolution) must settle it as missed.
@@ -1086,7 +1512,9 @@ async def entrypoint(ctx: JobContext) -> None:
             await session.start(
                 OwnerCopilotAgent(tenant=tenant, db=db),
                 room=ctx.room,
-                room_input_options=get_room_input_options(),
+                room_input_options=get_room_input_options(
+                    str(meta.get("participant_identity") or "") or None
+                ),
             )
         except Exception as exc:
             logger.warning("Owner session.start with noise cancellation failed: %s; retrying standard", exc)
@@ -1131,13 +1559,23 @@ async def entrypoint(ctx: JobContext) -> None:
             "(shared household or business numbers are common). Caller identity is not yet verified. "
             "Treat this call as a separate fresh enquiry and never reveal or assume prior conversation details."
         )
-    if not sip_call and tenant.get("workspace_type") == "demo":
+    dispatch = {}
+    if not sip_call:
         # Only the server-created agent dispatch can supply test-call answers.
         try:
             dispatch = json.loads(getattr(ctx.job, "metadata", "") or "{}")
         except (TypeError, ValueError):
             dispatch = {}
-        setup = dispatch.get("receptionist_setup") if isinstance(dispatch, dict) else None
+        if not isinstance(dispatch, dict):
+            dispatch = {}
+    simulator = dispatch.get("simulator_caller") == meta.get("participant_identity") and bool(meta.get("participant_identity"))
+    if not sip_call and tenant.get("workspace_type") == "demo":
+        remaining = await db.demo_seconds_remaining(str(tenant["id"]))
+        if remaining <= 0:
+            ctx.shutdown("demo allowance exhausted")
+            return
+        demo_timer = asyncio.get_running_loop().call_later(remaining, ctx.shutdown, "demo allowance exhausted")
+        setup = dispatch.get("receptionist_setup")
         if isinstance(setup, list) and setup:
             knowledge += (
                 "\n\nOwner-confirmed business facts for this browser test. "
@@ -1152,7 +1590,7 @@ async def entrypoint(ctx: JobContext) -> None:
         if unverified_caller
         else await db.get_recent_messages(str(tenant["id"]), str(contact["id"]), limit=12)
     )
-    await db.ensure_call_log(
+    call_log_id = await db.ensure_call_log(
         tenant_id=str(tenant["id"]),
         contact_id=str(contact["id"]),
         room_name=ctx.room.name,
@@ -1161,7 +1599,7 @@ async def entrypoint(ctx: JobContext) -> None:
 
     started_at = time.time()
     participant_identity = str(meta.get("participant_identity") or "")
-    human_first = sip_call and tenant.get("reception_mode") == "human_forward"
+    human_first = human_forward_ready(tenant, sip_call=sip_call)
 
     call_log_ready = True
     should_record = False
@@ -1172,11 +1610,14 @@ async def entrypoint(ctx: JobContext) -> None:
         @ctx.room.on("sip_dtmf_received")
         def _on_sip_dtmf(dtmf_ev: Any) -> None:
             digit = str(getattr(dtmf_ev, "digit", "") or "").strip()
-            if digit:
+            if sip_call and digit and getattr(getattr(dtmf_ev, "participant", None), "identity", None) == participant_identity:
                 consent_ctrl.handle_dtmf(digit)
 
         @ctx.room.on("data_received")
         def _on_data_dtmf(packet: Any) -> None:
+            sender = getattr(packet, "participant", None)
+            if sip_call or not participant_identity or getattr(sender, "identity", None) != participant_identity:
+                return
             raw_data = getattr(packet, "data", None)
             if not raw_data:
                 return
@@ -1188,8 +1629,11 @@ async def entrypoint(ctx: JobContext) -> None:
                 consent_ctrl.handle_dtmf(str(parsed["digit"]))
 
         @ctx.room.on("participant_disconnected")
-        def _on_participant_disconnected(*_: Any) -> None:
-            consent_ctrl.handle_disconnect()
+        def _on_participant_disconnected(participant: Any, *_: Any) -> None:
+            # Only the caller's own disconnect settles consent. A second human
+            # (or the agent's participant) leaving must not decide it for them.
+            if not participant_identity or getattr(participant, "identity", None) == participant_identity:
+                consent_ctrl.handle_disconnect()
 
     logger.info(
         "Customer session for tenant=%s contact=%s room=%s",
@@ -1203,7 +1647,10 @@ async def entrypoint(ctx: JobContext) -> None:
         ctx.proc,
         voice_override=tenant.get("voice_id"),
         sound_profile=tenant.get("sound_profile"),
+        browser_customer=not sip_call,
     )
+    report = observe_voice(session, allow_commands=session.options.interruption["enabled"])
+    report("start", call_id=call_log_id, transport="sip" if sip_call else "simulator" if simulator else "browser")
     agent = CustomerAgent(
         tenant=tenant,
         contact=contact,
@@ -1233,7 +1680,9 @@ async def entrypoint(ctx: JobContext) -> None:
             agent,
             room=ctx.room,
             record=False,
-            room_input_options=get_room_input_options(),
+            room_input_options=get_room_input_options(
+                participant_identity or None, telephony=channel == "voice_inbound"
+            ),
         )
     except Exception as exc:
         logger.warning("Customer session.start with noise cancellation failed: %s; retrying standard", exc)
@@ -1241,57 +1690,56 @@ async def entrypoint(ctx: JobContext) -> None:
             agent,
             room=ctx.room,
             record=False,
+            room_input_options=room_io.RoomInputOptions(participant_identity=participant_identity or None),
         )
     # Brief grace period so WebRTC client audio track subscription completes before first utterance.
     await asyncio.sleep(0.6)
+    human_forward_callback_pending = False
     if human_first:
-        # read_metadata resolved the actual room participant. JobContext has no
-        # `.participant` property in LiveKit Agents 1.x; use that verified identity.
-        target_phone = str(tenant.get("transfer_target_phone") or tenant.get("owner_phone") or "")
-        transferred, detail = await forward_sip_call(
-            ctx.room.name, participant_identity, target_phone, ringing_timeout_seconds=12
-        )
-        call_log_id = await db.ensure_call_log(
-            tenant_id=str(tenant["id"]),
-            contact_id=str(contact["id"]),
-            room_name=ctx.room.name,
-            channel=channel,
-        )
-        await db.record_call_transfer(
-            tenant_id=str(tenant["id"]),
-            call_log_id=call_log_id,
-            contact_id=str(contact["id"]),
-            room_name=ctx.room.name,
+        handed_off, human_forward_callback_pending = await attempt_human_forward_handoff(
+            ctx=ctx,
+            session=session,
+            db=db,
+            tenant=tenant,
+            contact=contact,
             participant_identity=participant_identity,
-            target_phone=target_phone,
-            initiated_by="human_forward",
-            reason="human_forward_mode",
-            status="confirmed" if transferred else "failed",
-            detail=detail,
+            channel=channel,
+            call_log_id=call_log_id,
         )
-        await db.emit_event(str(tenant["id"]), "HUMAN_FORWARD_RESULT", {
-            "contactId": str(contact["id"]), "confirmed": transferred, "targetPhone": target_phone,
-        })
-        if transferred:
-            await db.update_call_status(
-                room_name=ctx.room.name, tenant_id=str(tenant["id"]),
-                status="merged_live_with_owner", dire_reason=None,
-                briefing="Human forwarding confirmed by SIP provider.",
-            )
+        if handed_off:
+            # The confirmed transfer already wrote the merged status; finalisation
+            # must not overwrite it if the status write itself failed.
             call_log_ready = False
-            ctx.shutdown("human forwarding finished")
             return
-        logger.info("Human forwarding unavailable for tenant %s; continuing with AI.", tenant["id"])
-        session.input.set_audio_enabled(True)
 
-    # Consent and AI identity must be exact, not an LLM paraphrase of instructions.
-    # Disallow barge-in during the upfront AI disclosure & DTMF consent prompt.
-    consent_ctrl.mark_ai_disclosed()
-    # Await the full consent sentence before any DTMF digit can take effect.
-    await session.say(greeting_for(tenant, contact), allow_interruptions=False)
-    consent_ctrl.mark_prompt_finished()
+    async def attach_recorder():
+        nonlocal should_record, should_persist_transcript, revocation_watcher
+        if should_record or not consent_ctrl.should_record:
+            return
+        started = await start_post_consent_recording(session, ctx.session_directory / "audio.ogg")
+        if not started:
+            report("recorder_failed")
+            return
+        if not consent_ctrl.should_record:
+            await stop_post_consent_recording(session)
+            return
+        should_record = should_persist_transcript = True
+        report("recorder_started")
 
-    if tenant.get("record_calls", True):
+        async def watch_revocation():
+            await consent_ctrl.revocation_event.wait()
+            await stop_post_consent_recording(session)
+            report("recorder_revoked")
+
+        revocation_watcher = asyncio.create_task(watch_revocation(), name="_watch_consent_revocation")
+
+    eligible = await play_opening(session, tenant, contact, consent_ctrl, simulator=simulator,
+                                  start_test_audio=attach_recorder)
+    report("opening", consent_prompt_complete=eligible)
+    if human_forward_callback_pending:
+        # The opening has already played, so this is the one and only opening.
+        await announce_human_forward_failure(session)
+    if tenant.get("record_calls", True) and eligible:
         timeout_s = float(os.getenv("CONSENT_DTMF_TIMEOUT_SECONDS", "4.0"))
         grace_s = float(os.getenv("CONSENT_DTMF_SECONDARY_GRACE_SECONDS", "1.5"))
         consent_snapshot = await consent_ctrl.wait_for_consent(
@@ -1305,30 +1753,14 @@ async def entrypoint(ctx: JobContext) -> None:
             consent_snapshot=consent_snapshot,
         )
         if consent_ctrl.should_record:
-            should_record = True
-            should_persist_transcript = True
-            started = await start_post_consent_recording(
-                session, ctx.session_directory / "audio.ogg"
-            )
-            if not started:
-                # Never leave the controller claiming consent while no
-                # recorder is running: state and call must agree.
-                should_record = False
-                should_persist_transcript = False
-            else:
-                async def _watch_consent_revocation() -> None:
-                    await consent_ctrl.revocation_event.wait()
-                    await stop_post_consent_recording(session)
-
-                revocation_watcher = asyncio.create_task(
-                    _watch_consent_revocation(), name="_watch_consent_revocation"
-                )
+            await attach_recorder()
         else:
             should_record = False
             should_persist_transcript = False
             discard_unconsented_session_audio(ctx.session_directory)
     else:
-        consent_ctrl.mark_tenant_disabled()
+        if not tenant.get("record_calls", True):
+            consent_ctrl.mark_tenant_disabled()
         await persist_call_consent_metadata(
             db,
             tenant_id=str(tenant["id"]),

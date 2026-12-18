@@ -1495,6 +1495,8 @@ def compute_unit_economics_quote(
     min_scope = float(template.get("min_scope_value", 1.0))
     max_scope = float(template.get("max_scope_value", 2500.0))
 
+    if pricing_unit == "hour" and (scope_value is None or not min_scope <= float(scope_value) <= max_scope or float(scope_value) <= 0):
+        raise ValueError("Explicit hours within the configured range are required")
     video_scope = video.get("estimated_scope_value") if video else None
     if pricing_unit in ("fixed", "callout"):
         scope = 1.0

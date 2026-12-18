@@ -17,6 +17,7 @@ function computeSignature(encoded: string): string {
     .slice(0, 32);
 }
 
+export const RECEIPT_TTL_SECONDS = 381 * 24 * 3600;
 export const DEFAULT_FORMAL_OFFER_TOKEN_TTL_SECONDS = 30 * 24 * 3600;
 
 /**

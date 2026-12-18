@@ -1,5 +1,6 @@
 'use client';
 
+import { usePhoneLayout } from './usePhoneLayout';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
@@ -64,7 +65,7 @@ function VideoStageCursor({
   return (
     <motion.div
       aria-hidden
-      className="pointer-events-none absolute z-30"
+      className="pointer-events-none absolute z-30 max-sm:hidden"
       animate={{
         left: `${waypoint.x}%`,
         top: `${waypoint.y}%`,
@@ -128,7 +129,7 @@ function VideoStageCursor({
                 animate={{ opacity: 1, y: -10, scale: 1 }}
                 exit={{ opacity: 0 }}
                 transition={SPRING_SNAP}
-                className="absolute left-6 top-0 whitespace-nowrap rounded-full border border-[var(--accent-line)] bg-[var(--accent-primary)] px-2 py-0.5 text-[10px] font-bold tracking-wide text-[var(--accent-contrast)] shadow-lg"
+                className="absolute left-6 top-0 whitespace-nowrap rounded-full border border-[var(--accent-line)] bg-[var(--accent-primary)] px-2 py-0.5 text-xs font-bold tracking-wide text-[var(--accent-contrast)] shadow-lg"
               >
                 {waypoint.tag}
               </motion.span>
@@ -142,8 +143,6 @@ function VideoStageCursor({
 
 export function CustomerJourneyVideoStage({
   sceneId,
-  sceneIndex,
-  totalScenes,
   beat,
   direction,
   playing,
@@ -152,8 +151,6 @@ export function CustomerJourneyVideoStage({
   isDanish,
 }: {
   sceneId: JourneySceneId;
-  sceneIndex: number;
-  totalScenes: number;
   beat: 0 | 1 | 2;
   direction: -1 | 1;
   playing: boolean;
@@ -166,6 +163,14 @@ export function CustomerJourneyVideoStage({
 
   const [clicking, setClicking] = useState(false);
   const [quoteDemoMode, setQuoteDemoMode] = useState<'bathroom' | 'roofing' | 'custom'>('bathroom');
+  // Repeating (Infinity) animations only run after mount and never with
+  // reduced motion, so an interrupted render can't leave them running.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    setMounted(true);
+    return () => setMounted(false);
+  }, []);
+  const canRepeat = mounted && playing && !reduceMotion;
 
   const quoteDemoPreset = useMemo(() => {
     if (quoteDemoMode === 'roofing') {
@@ -235,18 +240,18 @@ export function CustomerJourneyVideoStage({
         captions: [
           t('Finder dig på Google · **Åben 24/7**', 'Found on Google · **Open 24/7**'),
           t('Trykker **Send SMS** direkte fra profilen', 'Taps **Message (SMS)** right from profile'),
-          t('Direkte besked åbner på **2 sekunder**', 'Direct message opens in **2 seconds**'),
+          t('Kunden kan **skrive direkte**', 'The customer can **message directly**'),
         ],
       },
       pickup: {
         waypoints: [
           { x: 52, y: 30, tag: t('SMS', 'SMS') },
-          { x: 50, y: 60, tag: '0.8s' },
+          { x: 50, y: 60, tag: 'AI' },
           { x: 64, y: 75, tag: t('Live AI', 'Live AI') },
         ],
         captions: [
           t('Kunden trykker **Ring nu** fra mobilen', 'Customer taps **Call Now** from mobile'),
-          t('AI tager telefonen på **0,8 sekunder**', 'AI picks up in **0.8 seconds**'),
+          t('**AI-receptionisten** svarer', 'The **AI receptionist** picks up'),
           t('Håndterer **afbrydelser** naturligt', 'Handles **natural interruptions** live'),
         ],
       },
@@ -259,7 +264,7 @@ export function CustomerJourneyVideoStage({
         captions: [
           t('Spørger høfligt: **“Må jeg sende eksempler?”**', 'Asks politely: **“May I text past work?”**'),
           t('Kunden svarer **“Ja tak!”** med det samme', 'Customer replies **“Yes please!”**'),
-          t('**Projektbilleder & garanti** lander på SMS', '**Project photos & warranty** land on SMS'),
+          t('**Projektbilleder** lander på SMS', '**Project photos** land on SMS'),
         ],
       },
       quote_priority: {
@@ -302,71 +307,90 @@ export function CustomerJourneyVideoStage({
     [t],
   );
 
-  const activeChoreo = choreography[sceneId];
-  const currentWaypoint = activeChoreo.waypoints[beat];
-  const currentCaption = activeChoreo.captions[beat];
+  const activeChoreo = choreography[sceneId] ?? choreography.discovery;
+  const beatIndex = Number.isInteger(beat) && beat >= 0 && beat < activeChoreo.waypoints.length ? beat : 0;
+  const currentWaypoint = activeChoreo.waypoints[beatIndex] ?? activeChoreo.waypoints[0];
+  const currentCaption = activeChoreo.captions[beatIndex] ?? activeChoreo.captions[0];
 
-  const elapsedSeconds = sceneIndex * 27 + beat * 9 + 1;
-  const totalSeconds = totalScenes * 27;
-  const fmtSec = (s: number) => {
-    const mins = Math.floor(s / 60);
-    const secs = s % 60;
-    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-  };
+  const phone = usePhoneLayout();
+  if (phone) {
+    const bubble = 'w-fit max-w-[94%] rounded-2xl bg-[var(--panel)] px-4 py-3 text-sm';
+    const selected = 'bg-[var(--accent-soft)] text-[var(--accent-primary)]';
+    const quote = quoteDemoPreset;
+    return (
+      <div data-preview="">
+        {sceneId === 'discovery' && <>
+          <div className="flex items-center gap-2 text-sm text-[var(--text-secondary)]"><MapPin size={18}/>Google · {t('Virksomhedsprofil','Business profile')}</div>
+          <h3 className="text-xl font-semibold">{tenantName}</h3>
+          <div className={`rounded-xl p-3 text-sm ${beat === 1 ? selected : 'bg-[var(--panel)]'}`}>
+            {t('AI-receptionist hele døgnet','24-hour AI receptionist')}
+          </div>
+          <div className={`flex items-center justify-around rounded-xl py-3 text-sm ${beat === 2 ? selected : ''}`}>
+            <Phone size={16}/>{t('Ring nu','Call now')}<MessageSquare size={16}/>{t('Send SMS','Text us')}
+          </div>
+        </>}
+        {sceneId === 'pickup' && <>
+          <div className="mx-auto grid size-14 place-items-center rounded-full bg-[var(--accent-primary)] text-[var(--accent-contrast)]"><Phone size={24}/></div>
+          <h3 className="text-center text-lg font-semibold">{tenantName}</h3>
+          <p className="text-center text-sm text-[var(--text-secondary)]">{beat === 0 ? t('Ringer op…','Calling…') : t('Forbundet · AI-receptionist','Connected · AI receptionist')}</p>
+          {beat > 0 && <p className={bubble}>{t('Hej, jeg er AI-receptionisten. Hvad kan jeg hjælpe med?', 'Hi, I’m the AI receptionist. How can I help?')}</p>}
+          {beat === 2 && <p className={`${bubble} ml-auto ${selected}`}>{t('Har I åbent lørdag?', 'Are you open on Saturday?')}</p>}
+        </>}
+        {sceneId === 'sms_projects' && <>
+          <div className="flex items-center gap-2 text-sm"><MessageSquare size={18}/>{tenantName}</div>
+          <p className={bubble}>{t('Må jeg sende et eksempel på SMS?', 'May I text you an example?')}</p>
+          {beat > 0 && <p className={`${bubble} ml-auto ${selected}`}>{t('Ja tak!', 'Yes please!')}</p>}
+          {beat === 2 && <div className="flex items-center gap-3 rounded-xl bg-[var(--panel)] p-3">
+            <FileText size={25} className="shrink-0 text-[var(--accent-primary)]"/>
+            <span className="text-sm">{t('Renovering · Materialer og tidsplan','Renovation · Materials and timeline')}</span>
+          </div>}
+        </>}
+        {sceneId === 'quote_priority' && <>
+          <label className="block">
+            <span className="mb-1 block text-xs text-[var(--text-secondary)]">{t('Vælg eksempel','Choose example')}</span>
+            <select value={quoteDemoMode} onChange={e => setQuoteDemoMode(e.target.value as typeof quoteDemoMode)}
+              className="h-11 w-full rounded-xl bg-[var(--panel)] px-3 text-base font-semibold">
+              <option value="bathroom">{t('Badeværelse','Bathroom')}</option>
+              <option value="roofing">{t('Tagrens og maling','Roof cleaning and paint')}</option>
+              <option value="custom">{t('Solceller','Solar panels')}</option>
+            </select>
+          </label>
+          <p className="text-sm text-[var(--text-secondary)]">{quote.asked}</p>
+          <div className="story-row">{t('Materialer','Materials')}<strong>{quote.materials}</strong></div>
+          <div className="story-row">{t('Arbejde','Labour')}<strong>{quote.labor}</strong></div>
+          <div className={`story-row border-t border-[var(--line)] pt-3 ${beat >= 1 ? 'text-[var(--accent-primary)]' : ''}`}>
+            {t('I alt inkl. moms','Total incl. VAT')}<strong>{quote.total}</strong>
+          </div>
+          {beat === 2 && <p className="text-sm">{t('Ejeren følger op på tilbuddet.', 'The owner follows up on the quote.')}</p>}
+        </>}
+        {sceneId === 'lead_to_booked' && <>
+          <div className="flex items-center gap-2 font-semibold"><CalendarCheck size={19}/>{t('Kundens aftale','Customer visit')}</div>
+          {[t('Henvendelse modtaget','Enquiry received'), t('Tirsdag kl. 09.00','Tuesday at 9 am'),t('Opgave udført','Work completed')].map((label,i) =>
+            <div key={label} className={`flex items-center gap-3 rounded-xl p-3 text-sm ${i === beat ? selected : 'bg-[var(--panel)]'}`}>
+              <span className="grid size-5 place-items-center rounded-full border border-current">{i<=beat && <Check size={14}/>}</span>{label}
+            </div>)}
+        </>}
+        {sceneId === 'review_popup' && <>
+          <h3 className="text-lg font-semibold">{t('Hvordan gik opgaven?', 'How did the job go?')}</h3>
+          <div className="flex gap-2 text-[var(--accent-primary)]">{[1,2,3,4,5].map(i=><Star key={i} size={22} fill={beat > 0 && i <= 4 ? 'currentColor' : 'none'}/>)}</div>
+          {beat > 0 && <p className={bubble}>{t('Flot arbejde og god kommunikation.', 'Great work and clear communication.')}</p>}
+          {beat === 2 && <p className="flex items-center gap-2 text-sm"><ExternalLink size={16}/>{t('Gennemse på Google','Review on Google')}</p>}
+        </>}
+      </div>
+    );
+  }
 
   return (
     <div
-      className="relative flex min-h-[340px] flex-col justify-between overflow-hidden p-3.5 sm:min-h-[420px] sm:p-6"
+      className="relative flex min-h-[220px] flex-col justify-between overflow-hidden p-3.5 sm:min-h-[420px] sm:p-6"
       style={{
         backgroundColor: 'color-mix(in srgb, var(--bg-raised) 74%, transparent)',
         backgroundImage:
           'radial-gradient(circle at 50% 0%, color-mix(in srgb, var(--accent-primary) 16%, transparent), transparent 62%), radial-gradient(circle at 90% 100%, color-mix(in srgb, var(--accent-primary) 9%, transparent), transparent 55%)',
       }}
     >
-      {/* Top Frosted Video HUD */}
-      <div
-        style={GLASS_SUBTLE_STYLE}
-        className="relative z-20 flex items-center justify-between rounded-full border border-[var(--border-subtle)] px-3.5 py-1.5 text-[11px]"
-      >
-        <div className="flex items-center gap-2">
-          <span className="relative flex h-2 w-2">
-            {playing && !reduceMotion ? (
-              <motion.span
-                animate={{ scale: [1, 1.9, 1], opacity: [0.8, 0, 0.8] }}
-                transition={{ duration: 1.6, repeat: Infinity }}
-                className="absolute inset-0 rounded-full bg-[var(--accent-primary)]"
-              />
-            ) : null}
-            <span className="relative h-2 w-2 rounded-full bg-[var(--accent-primary)]" />
-          </span>
-          <span className="font-mono font-semibold uppercase tracking-wider text-[var(--text)]">
-            {t('Video-simulering', 'Motion Preview')} · 0{sceneIndex + 1}/0{totalScenes}
-          </span>
-        </div>
-
-        {/* 3-Beat Micro-Step Indicator + Timecode */}
-        <div className="flex items-center gap-2.5">
-          <div className="flex items-center gap-1" aria-hidden>
-            {[0, 1, 2].map((b) => (
-              <motion.span
-                key={b}
-                animate={{
-                  width: beat === b ? 16 : 6,
-                  opacity: beat >= b ? 1 : 0.35,
-                }}
-                transition={SPRING_SNAP}
-                className="h-1.5 rounded-full bg-[var(--accent-primary)]"
-              />
-            ))}
-          </div>
-          <span className="font-mono text-[10.5px] text-[var(--text-muted)]">
-            {fmtSec(elapsedSeconds)} / {fmtSec(totalSeconds)}
-          </span>
-        </div>
-      </div>
-
       {/* Center Interactive Stage Viewport */}
-      <div className="relative my-4 flex flex-1 items-center justify-center">
+      <div className="relative sm:my-4 flex flex-1 items-center justify-center">
         <VideoStageCursor
           waypoint={currentWaypoint}
           clicking={clicking}
@@ -391,7 +415,7 @@ export function CustomerJourneyVideoStage({
               >
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                    <span className="inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                       <MapPin size={11} className="text-[var(--accent-primary)]" />
                       Google Business Profile
                     </span>
@@ -409,9 +433,9 @@ export function CustomerJourneyVideoStage({
                     </p>
                   </div>
                   <motion.span
-                    animate={beat === 0 && !reduceMotion ? { scale: [1, 1.07, 1] } : { scale: 1 }}
+                    animate={canRepeat && beat === 0 ? { scale: [1, 1.07, 1] } : { scale: 1 }}
                     transition={{ type: 'tween', duration: reduceMotion ? 0 : 0.3, ease: 'easeInOut' }}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent-line)] bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent-primary)]"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent-line)] bg-[var(--accent-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--accent-primary)]"
                   >
                     <span className="h-1.5 w-1.5 rounded-full bg-[var(--studio-mint)]" />
                     {t('Åben 24/7', 'Open 24/7')}
@@ -435,7 +459,7 @@ export function CustomerJourneyVideoStage({
                     className="flex items-center justify-center gap-1.5 rounded-xl border border-[var(--accent-primary)] bg-[var(--accent-soft)] py-2 text-[12px] font-semibold text-[var(--accent-primary)] shadow-sm"
                   >
                     <MessageSquare size={13} />
-                    {t('Send SMS / Besked', 'Message (SMS)')}
+                    {t('Send SMS', 'Text message')}
                   </motion.div>
                 </div>
               </OpticalLensCard>
@@ -457,19 +481,19 @@ export function CustomerJourneyVideoStage({
                         <p className="text-[12.5px] font-medium text-[var(--text)]">
                           {tenantSlug}.dk
                         </p>
-                        <p className="text-[11px] text-[var(--text-muted)]">
+                        <p className="text-xs text-[var(--text-muted)]">
                           <MagnifyingText
                             text={
                               beat >= 2
                                 ? t('**Direkte SMS åbnet** · AI klar 24/7', '**Direct SMS opened** · AI ready 24/7')
-                                : t('AI svarer på sekunder — dag & nat', 'AI answers in seconds — day & night')
+                                : t('AI-receptionist · Dag og nat', 'AI receptionist · Day and night')
                             }
                             magnifyScale={1.08}
                           />
                         </p>
                       </div>
                     </div>
-                    <span className="rounded-full border border-[var(--accent-line)] bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-primary)]">
+                    <span className="rounded-full border border-[var(--accent-line)] bg-[var(--accent-soft)] px-2 py-0.5 text-xs font-semibold text-[var(--accent-primary)]">
                       {beat >= 2 ? t('Aktiv', 'Active') : '24/7'}
                     </span>
                   </div>
@@ -494,12 +518,12 @@ export function CustomerJourneyVideoStage({
                 className="rounded-[28px] border-2 border-[var(--border-control)] p-4"
               >
                 <div className="mx-auto mb-3 h-1 w-12 rounded-full bg-[var(--border-subtle)]" />
-                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)]/80 p-2.5 text-[11.5px] text-[var(--text-secondary)]">
-                  <span className="block font-mono text-[10px] text-[var(--text-muted)]">
-                    SMS · {t('Direkte besked', 'Direct SMS')}
+                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)]/80 p-2.5 text-xs text-[var(--text-secondary)]">
+                  <span className="block font-mono text-xs text-[var(--text-muted)]">
+                    {t('Opkald', 'Phone call')}
                   </span>
                   <MagnifyingText
-                    text={t('“Hej! Kan I se på en opgave hos os?”', '“Hi! Can someone take a look at a job for us?”')}
+                    text={t('Kunden ringer fra virksomhedsprofilen', 'Calling from the business profile')}
                     magnifyScale={1.09}
                   />
                 </div>
@@ -511,20 +535,20 @@ export function CustomerJourneyVideoStage({
                 >
                   <motion.span
                     animate={
-                      beat === 0 && !reduceMotion
+                      canRepeat && beat === 0
                         ? { rotate: [-8, 8, -8, 8, 0] }
                         : { rotate: 0 }
                     }
-                    transition={{ duration: 0.6, repeat: beat === 0 ? Infinity : 0 }}
+                    transition={{ duration: 0.6, repeat: canRepeat && beat === 0 ? Infinity : 0 }}
                     className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--panel)] text-[var(--accent-primary)] shadow-md"
                   >
                     <Phone size={19} />
                   </motion.span>
                   <p className="mt-2.5 text-[14px] font-semibold text-[var(--text)]">{tenantName}</p>
-                  <p className="mt-0.5 font-mono text-[11px] text-[var(--accent-primary)]">
+                  <p className="mt-0.5 font-mono text-xs text-[var(--accent-primary)]">
                     {beat === 0
                       ? t('Ringer op...', 'Incoming Call...')
-                      : t('Forbundet på 0,8 sek · Live AI', 'Picked up in 0.8s · Live AI')}
+                      : t('Forbundet · AI-receptionist', 'Connected · AI receptionist')}
                   </p>
 
                   {/* Animated voice waveform */}
@@ -535,11 +559,11 @@ export function CustomerJourneyVideoStage({
                         className="w-1 rounded-full bg-[var(--accent-primary)]"
                         style={{ height: 18 }}
                         animate={
-                          reduceMotion
-                            ? undefined
+                          !canRepeat
+                            ? { scaleY: [0.4,0.65,1,0.5][bar % 4] }
                             : { scaleY: beat >= 1 ? [0.25, 1, 0.35] : [0.2, 0.45, 0.2] }
                         }
-                        transition={{ duration: 0.7, repeat: Infinity, delay: bar * 0.08 }}
+                        transition={{ duration: 0.7, repeat: canRepeat ? Infinity : 0, delay: bar * 0.08 }}
                       />
                     ))}
                   </div>
@@ -550,7 +574,7 @@ export function CustomerJourneyVideoStage({
                       initial={reduceMotion ? false : { opacity: 0, y: 8 }}
                       animate={{ opacity: 1, y: 0 }}
                       transition={springFor(reduceMotion, SPRING_SOFT)}
-                      className="mt-3 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--panel)]/90 px-3 py-2 text-left text-[11px] text-[var(--text)]"
+                      className="mt-3 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--panel)]/90 px-3 py-2 text-left text-xs text-[var(--text)]"
                     >
                       <span className="font-semibold text-[var(--accent-primary)]">
                         {t('Kunde afbryder:', 'Caller interrupts:')}{' '}
@@ -583,13 +607,13 @@ export function CustomerJourneyVideoStage({
               >
                 <div className="space-y-2.5">
                   <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)]/80 p-3 text-[12.5px] text-[var(--text)]">
-                    <span className="block font-mono text-[10px] text-[var(--accent-primary)]">
+                    <span className="block font-mono text-xs text-[var(--accent-primary)]">
                       {t('AI-receptionist (stemme)', 'AI Receptionist (Voice)')}
                     </span>
                     <MagnifyingText
                       text={t(
-                        '“Må jeg have lov til at sende et par billeder af vores **tidligere projekter** og info direkte på din SMS?”',
-                        '“By the way, would it be wrong if I shared a few photos of our **past projects** and info right on your SMS?”',
+                        '“Må jeg sende dig billeder fra **tidligere projekter** på SMS?”',
+                        '“May I text you photos of **past projects**?”',
                       )}
                       magnifyScale={1.09}
                     />
@@ -616,33 +640,33 @@ export function CustomerJourneyVideoStage({
                 >
                   <OpticalLensCard
                     style={GLASS_CARD_STYLE}
-                    className="-rotate-1 rounded-xl border border-[var(--line)] p-3"
+                    className="-rotate-1 rounded-xl border border-[var(--line)] p-3 [overflow-wrap:anywhere]"
                   >
-                    <span className="inline-block rounded bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-primary)]">
+                    <span className="inline-block rounded bg-[var(--accent-soft)] px-2 py-0.5 text-xs font-semibold text-[var(--accent-primary)]">
                       SMS · {t('Tidligere projekt', 'Past Project #1')}
                     </span>
                     <p className="mt-2 text-[12px] font-semibold text-[var(--text)]">
                       <MagnifyingText
-                        text={t('Komplet renovering · Frederiksberg', 'Full Renovation · Copenhagen')}
+                        text={t('Komplet renovering · Frederiksberg', 'Full renovation · Frederiksberg')}
                         magnifyScale={1.09}
                       />
                     </p>
-                    <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">4.9 ★ · 14 {t('dage', 'days')}</p>
+                    <p className="mt-0.5 text-xs text-[var(--text-muted)]">4.9 ★ · 14 {t('dage', 'days')}</p>
                   </OpticalLensCard>
                   <OpticalLensCard
                     style={GLASS_CARD_STYLE}
-                    className="rotate-1 rounded-xl border border-[var(--line)] p-3"
+                    className="rotate-1 rounded-xl border border-[var(--line)] p-3 [overflow-wrap:anywhere]"
                   >
-                    <span className="inline-block rounded bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-primary)]">
-                      SMS · {t('Pris & info', 'Info & Warranty')}
+                    <span className="inline-block rounded bg-[var(--accent-soft)] px-2 py-0.5 text-xs font-semibold text-[var(--accent-primary)]">
+                      SMS · {t('Projektinfo', 'Project details')}
                     </span>
                     <p className="mt-2 text-[12px] font-semibold text-[var(--text)]">
                       <MagnifyingText
-                        text={t('5 års garanti + fast tidsplan', '5-Year Guarantee + Timeline')}
+                        text={t('Materialer og tidsplan', 'Materials and timeline')}
                         magnifyScale={1.09}
                       />
                     </p>
-                    <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">{t('Sendt til mobil ✓', 'Delivered to SMS ✓')}</p>
+                    <p className="mt-0.5 text-xs text-[var(--text-muted)]">{t('Sendt til mobil ✓', 'Delivered to SMS ✓')}</p>
                   </OpticalLensCard>
                 </motion.div>
               ) : null}
@@ -674,7 +698,7 @@ export function CustomerJourneyVideoStage({
                   <motion.span
                     animate={beat >= 2 && !reduceMotion ? { scale: [1, 1.1, 1] } : { scale: 1 }}
                     transition={{ type: 'tween', duration: reduceMotion ? 0 : 0.3, ease: 'easeInOut' }}
-                    className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent-primary)]"
+                    className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--accent-primary)]"
                   >
                     {t('VIP-prioritet', 'Priority Slot')}
                   </motion.span>
@@ -695,7 +719,7 @@ export function CustomerJourneyVideoStage({
                         key={key}
                         type="button"
                         onClick={() => setQuoteDemoMode(key)}
-                        className={`relative rounded-full border px-2.5 py-0.5 text-[10.5px] font-medium transition-colors ${
+                        className={`relative min-h-11 min-w-11 rounded-full border px-2.5 py-0.5 text-xs font-medium transition-colors ${
                           active
                             ? 'border-[var(--accent-primary)] text-[var(--accent-primary)]'
                             : 'border-[var(--border-subtle)] bg-[var(--surface-raised)]/80 text-[var(--text-muted)] hover:text-[var(--text)]'
@@ -723,7 +747,7 @@ export function CustomerJourneyVideoStage({
                     exit={reduceMotion ? undefined : { opacity: 0, y: -4, transition: EASE_EXIT }}
                     transition={springFor(reduceMotion, SPRING_SOFT)}
                   >
-                    <div className="mt-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)]/75 px-3 py-2 text-[11.5px]">
+                    <div className="mt-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)]/75 px-3 py-2 text-xs">
                       <span className="font-semibold text-[var(--accent-primary)]">
                         {t('Spurgte mål', 'Asked measurements')} ({quoteDemoPreset.label}):{' '}
                       </span>
@@ -841,7 +865,7 @@ export function CustomerJourneyVideoStage({
                 style={GLASS_CARD_STYLE}
                 className="rounded-2xl border border-[var(--line)] p-5"
               >
-                <div className="flex items-center gap-2 text-[11px] font-semibold text-[var(--accent-primary)]">
+                <div className="flex items-center gap-2 text-xs font-semibold text-[var(--accent-primary)]">
                   <ShieldCheck size={13} />
                   {t('Automatisk sendt efter udført opgave', 'Sent automatically when work finishes')}
                 </div>
@@ -910,7 +934,7 @@ export function CustomerJourneyVideoStage({
           exit={reduceMotion ? undefined : { opacity: 0, y: -6, transition: EASE_EXIT }}
           transition={springFor(reduceMotion, SPRING_SOFT)}
           style={GLASS_SUBTLE_STYLE}
-          className="relative z-20 mx-auto flex w-fit max-w-full items-center gap-2 rounded-full border border-[var(--border-subtle)] px-4 py-2 text-center text-[12px] text-[var(--text-secondary)] shadow-md"
+          className="relative z-20 mx-auto hidden sm:flex w-fit max-w-full items-center gap-2 rounded-full border border-[var(--border-subtle)] px-4 py-2 text-center text-[12px] text-[var(--text-secondary)] shadow-md"
         >
           <Sparkles size={13} className="shrink-0 text-[var(--accent-primary)]" aria-hidden />
           <MagnifyingText text={currentCaption} magnifyScale={1.1} />

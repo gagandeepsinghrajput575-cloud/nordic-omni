@@ -15,6 +15,12 @@ const SESSION_COOKIE = 'omni_session';
 const PROTECTED_PREFIXES = ['/agency', '/portal'];
 
 export function middleware(req: NextRequest) {
+  const page = req.nextUrl.pathname.match(/^\/(showcase|embed)\/([a-z0-9_-]+)\/?$/i);
+  if (page) {
+    const headers = new Headers(req.headers);
+    headers.set('x-omni-public-page', page[1] + '/' + page[2]);
+    return NextResponse.next({ request: { headers } });
+  }
   if (
     process.env.LOCAL_VIEWER_NO_AUTH === '1' &&
     (req.nextUrl.hostname === 'localhost' || req.nextUrl.hostname === '127.0.0.1')
@@ -29,7 +35,12 @@ export function middleware(req: NextRequest) {
   );
   if (!isProtected) return NextResponse.next();
 
-  const hasSession = Boolean(req.cookies.get(SESSION_COOKIE)?.value);
+  // Coarse gate only: the demo capability is validated (signature, expiry and
+  // workspace type) by the server components via requireUser(). An invalid
+  // cookie simply falls through to the normal login redirect there.
+  const hasSession = Boolean(
+    req.cookies.get(SESSION_COOKIE)?.value || req.cookies.get('omni_demo_tenant')?.value,
+  );
   if (hasSession) return NextResponse.next();
 
   const url = req.nextUrl.clone();
@@ -40,5 +51,5 @@ export function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/agency/:path*', '/portal/:path*'],
+  matcher: ['/showcase/:slug', '/embed/:slug', '/agency/:path*', '/portal/:path*'],
 };

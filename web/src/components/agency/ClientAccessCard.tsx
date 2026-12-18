@@ -6,6 +6,7 @@ import { Check, Copy, Eye, ExternalLink, Lock, RefreshCw, Send, Users } from 'lu
 import { useLocale } from '@/lib/i18n/LocaleContext';
 import { Badge, Card, CardHeader } from '@/components/ui/core';
 import { buttonClass } from '@/components/ui/form';
+import { appOrigin } from '@/lib/app-url';
 
 interface ClientAccessCardProps {
   tenantId: string;
@@ -25,10 +26,7 @@ export function ClientAccessCard({
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [copiedInvite, setCopiedInvite] = useState(false);
 
-  const origin =
-    typeof window !== 'undefined'
-      ? window.location.origin
-      : process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
+  const origin = typeof window !== 'undefined' ? window.location.origin : appOrigin();
   const loginUrl = `${origin}/c/${tenantSlug}`;
   const primaryEmail = memberEmails[0] ?? '';
 

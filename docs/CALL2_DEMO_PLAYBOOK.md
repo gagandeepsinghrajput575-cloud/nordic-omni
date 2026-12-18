@@ -76,7 +76,7 @@ Run these exact commands in the Agency AI Command Center:
   - Open `/offer/[token]` briefly to show the legally compliant Danish acceptance page (`Godkend tilbud med betalingspligt`) and PDF.
 - Switch to **Tab 4 (`/portal/chat`)** — **The Closer Moment**:
   - Type: `Forklar prisen for Mikkel` → show the exact OK25 labor, materials, waste, overhead, and margin breakdown (contractor-only, never shown to customers).
-  - Type: `Lær af fejl på proj-bath: Glemte bortskaffelse, læg altid 6500 kr til` → show that if they ever catch a pricing mistake, the AI permanently learns it for future web, chat, and voice quotes.
+  - Type: `Lær af fejl på proj-bath: Glemte bortskaffelse, læg altid 6500 kr til` → show that if they ever catch a pricing mistake, the AI saves it as a pricing lesson for future web, chat, and voice quotes, and you review it before it applies.
 - Ask the script question: *"Compared to how you're doing that right now, how much time do you think something like this would save you?"* and **stop talking**.
 
 ### 05 — Let Them Test It (Min 17–21)
@@ -99,7 +99,7 @@ Run these exact commands in the Agency AI Command Center:
 ## Phase 3: Top 5 Danish Contractor Objections (Quick Counters)
 
 1. **"What if the AI gives a customer the wrong price?"**  
-   *Counter:* "It never sends a binding price without your approval. It only gives a calibrated ballpark range based on *your* numbers, explains every krone to you privately in `/portal/chat`, and if you ever spot a mistake you just tell it once and it remembers forever."
+   *Counter:* "It never sends a binding price without your approval. It only gives a calibrated ballpark range based on *your* numbers, explains every krone to you privately in `/portal/chat`, and if you ever spot a mistake you tell it once—it saves the lesson and you review it before it applies."
 2. **"Danish customers hate talking to robots."**  
    *Counter:* "They hate voicemail and never getting called back way more. And we start on overflow and after-hours calls only—calls you were going to miss anyway—so you only gain leads you'd otherwise lose."
 3. **"Can we filter out 1–3 star reviews so they don't hit Google?"**  

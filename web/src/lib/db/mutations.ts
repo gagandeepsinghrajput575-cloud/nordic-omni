@@ -1,5 +1,18 @@
 import { withUser, jsonb } from '@/lib/db/client';
 import { hashPassword } from '@/lib/auth/password';
+import { appUrl } from '@/lib/app-url';
+import type { CatalogItem } from '@/lib/estimation';
+import { signReviewToken } from '@/lib/review/tokens';
+import {
+  computeFormalOfferTokenTtlSeconds,
+  signFormalOfferToken,
+} from '@/lib/quotes/offer-tokens';
+import {
+  OfferTransitionError,
+  createContractorQuoteRecord,
+  publishContractorQuoteRecord,
+  updateContractorQuoteDraftRecord,
+} from '@/lib/db/trusted-records';
 
 /**
  * Write functions. Every one runs inside withUser(), so `app.user_id` is set and
@@ -207,19 +220,6 @@ export async function createTenantWithAgent(
         )
       `;
 
-      if (input.ownerPassword) {
-        const passwordHash = hashPassword(input.ownerPassword);
-        await tx`
-          select public.subaccount_create_user(
-            ${tenantId}::uuid,
-            ${input.ownerEmail},
-            ${input.ownerName},
-            ${passwordHash},
-            'owner'
-          )
-        `;
-      }
-
       return { id: tenantId, slug: tenants[0].slug as string };
     } catch (e) {
       rethrow(e);
@@ -307,6 +307,7 @@ export async function createKnowledgeItem(
 
 export async function updateKnowledgeItem(
   userId: string,
+  tenantId: string,
   itemId: string,
   item: KnowledgeInput
 ): Promise<number> {
@@ -318,18 +319,398 @@ export async function updateKnowledgeItem(
         category = ${item.category},
         priority = ${item.priority},
         updated_at = now()
-      where id = ${itemId}
+      where id = ${itemId} and tenant_id = ${tenantId}
       returning id
     `;
     return rows.length;
   });
 }
 
-export async function deleteKnowledgeItem(userId: string, itemId: string): Promise<number> {
+export async function deleteKnowledgeItem(userId: string, tenantId: string, itemId: string): Promise<number> {
   return withUser(userId, async (tx) => {
-    const rows = await tx`delete from knowledge_items where id = ${itemId} returning id`;
+    const rows = await tx`
+      delete from knowledge_items where id = ${itemId} and tenant_id = ${tenantId} returning id
+    `;
     return rows.length;
   });
+}
+
+/* ---------------------------------------------------------- Demo seeding --- */
+
+/** A demo-seed failure with an HTTP status the route can return verbatim. */
+export class DemoSeedError extends Error {
+  readonly statusCode: number;
+  constructor(message: string, statusCode = 400) {
+    super(message);
+    this.name = 'DemoSeedError';
+    this.statusCode = statusCode;
+  }
+}
+
+export interface DemoSeedResult {
+  tenantId: string;
+  slug: string;
+  leadId: string;
+  jobId: string;
+  estimateQuoteId: string;
+  offerQuoteId: string;
+  offerPath: string;
+  reviewPath: string;
+  demoUrl: string;
+  showcaseUrl: string;
+  seeded: {
+    businessHours: boolean;
+    pricingCatalog: boolean;
+    contact: boolean;
+    estimate: boolean;
+    offer: boolean;
+    serviceJob: boolean;
+  };
+  idempotent: boolean;
+}
+
+/** Marker values make every seeded row findable again on a re-run. */
+const DEMO_CONTACT_EMAIL = 'mette.jensen@example.dk';
+const DEMO_ESTIMATE_TITLE = 'Vandskade i kælder – overslag';
+const DEMO_OFFER_TITLE = 'Udbedring af vandskade i kælder';
+const DEMO_JOB_TITLE = 'Udbedring af vandskade – afsluttet';
+const DEMO_ESTIMATE_IDEM_KEY = 'demo-seed:estimate:v1';
+const DEMO_OFFER_IDEM_KEY = 'demo-seed:offer:v1';
+const DEMO_OFFER_CONTACT =
+  'kontakt@example.dk · +4520304050 · Vesterbrogade 12, 1620 København V';
+
+const DEMO_BUSINESS_HOURS: Record<string, { open: string; close: string; closed: boolean }> = {
+  mon: { open: '07:00', close: '16:00', closed: false },
+  tue: { open: '07:00', close: '16:00', closed: false },
+  wed: { open: '07:00', close: '16:00', closed: false },
+  thu: { open: '07:00', close: '16:00', closed: false },
+  fri: { open: '07:00', close: '14:00', closed: false },
+  sat: { open: '09:00', close: '13:00', closed: true },
+  sun: { open: '00:00', close: '00:00', closed: true },
+};
+
+const DEMO_PRICING_CATALOG: CatalogItem[] = [
+  { id: 'demo-timetakst', service: 'Timetakst', price_dkk: 795, unit: 'pr. time inkl. moms', vat_included: true },
+  { id: 'demo-fremkoersel', service: 'Fremkørsel', price_dkk: 495, unit: 'pr. besøg inkl. moms', vat_included: true },
+  {
+    id: 'demo-badevaerelse',
+    service: 'Badeværelse',
+    price_dkk: 95000,
+    unit: 'fra, inkl. moms',
+    estimate_model: 'fixed',
+    estimate_min_dkk: 95000,
+    estimate_max_dkk: 165000,
+    vat_included: true,
+  },
+  {
+    id: 'demo-tag',
+    service: 'Tagrenovering',
+    price_dkk: 1400,
+    unit: 'pr. m² inkl. moms',
+    estimate_model: 'per_square_meter',
+    estimate_min_dkk: 1400,
+    estimate_max_dkk: 2400,
+    vat_included: true,
+  },
+];
+
+// Line totals are VAT-inclusive (25 % moms) and reconcile exactly to the quote totals.
+const DEMO_ESTIMATE_LINE_ITEMS = [
+  { title: 'Fugtmåling og nedrivning', quantity: 1, unit: 'opgave', unitPriceIncVatDkk: 3750, lineTotalIncVatDkk: 3750 },
+  { title: 'Materialer og tørring', quantity: 1, unit: 'opgave', unitPriceIncVatDkk: 6250, lineTotalIncVatDkk: 6250 },
+  { title: 'Håndværkertimer', quantity: 1, unit: 'opgave', unitPriceIncVatDkk: 5000, lineTotalIncVatDkk: 5000 },
+];
+
+const DEMO_OFFER_LINE_ITEMS = [
+  { title: 'Udbedring af vandskade', quantity: 1, unit: 'opgave', unitPriceIncVatDkk: 6250, lineTotalIncVatDkk: 6250 },
+  { title: 'Nyt gulv og sokkel', quantity: 1, unit: 'opgave', unitPriceIncVatDkk: 3750, lineTotalIncVatDkk: 3750 },
+];
+
+interface DemoSeedTenantRow {
+  id: string;
+  slug: string;
+  name: string;
+  workspace_type: string;
+  business_hours: Record<string, unknown> | null;
+  pricing_catalog: unknown[] | null;
+}
+
+type SeedQuoteRow = {
+  id: string;
+  tenant_id: string;
+  contact_id: string;
+  status: string;
+  version_number: number;
+  expires_at: string | null;
+  updated_at: string;
+  idempotentReplay?: boolean;
+};
+
+/**
+ * Creates a demo quote through the trusted-record path and, on an idempotency
+ * conflict (replay payload drift or a pre-0042 schema), falls back to the row
+ * already stored for this tenant/contact/kind/title.
+ */
+async function ensureDemoQuote(
+  args: Parameters<typeof createContractorQuoteRecord>[0] & { userId: string },
+): Promise<SeedQuoteRow> {
+  const { userId, ...createArgs } = args;
+  try {
+    const created = await createContractorQuoteRecord(createArgs);
+    return created as unknown as SeedQuoteRow;
+  } catch (err) {
+    if (err instanceof OfferTransitionError && err.statusCode === 409) {
+      const rows = await withUser(userId, async (tx) => {
+        const found = await tx`
+          select id, tenant_id, contact_id, status, version_number, expires_at, updated_at
+            from public.contractor_quotes
+           where tenant_id = ${createArgs.tenantId}::uuid
+             and contact_id = ${createArgs.contactId}::uuid
+             and quote_kind = ${createArgs.quoteKind}
+             and title = ${createArgs.title}
+           order by version_number desc
+           limit 1
+        `;
+        return found;
+      });
+      const existing = rows[0] as unknown as SeedQuoteRow | undefined;
+      if (existing) return { ...existing, idempotentReplay: true };
+    }
+    throw err;
+  }
+}
+
+async function findPublishedDemoOffer(
+  userId: string,
+  tenantId: string,
+  contactId: string,
+): Promise<SeedQuoteRow | null> {
+  const rows = await withUser(userId, async (tx) => {
+    const found = await tx`
+      select id, tenant_id, contact_id, status, version_number, expires_at, updated_at
+        from public.contractor_quotes
+       where tenant_id = ${tenantId}::uuid
+         and contact_id = ${contactId}::uuid
+         and quote_kind = 'formal_offer'
+         and status in ('published', 'accepted')
+       order by version_number desc
+       limit 1
+    `;
+    return found;
+  });
+  return (rows[0] as unknown as SeedQuoteRow | undefined) ?? null;
+}
+
+/**
+ * Turns a freshly provisioned demo workspace into a realistic one, idempotently.
+ *
+ * Agency-only (enforced by the route, re-checked here through RLS and
+ * `is_agency()`), and it refuses real client workspaces outright so a demo
+ * fixture can never write into a paying customer's data.
+ *
+ * Every row is either keyed by a deterministic marker (contact e-mail, quote
+ * idempotency key, seeded titles) or checked before insert, so a second call
+ * returns the same ids and creates no duplicates.
+ */
+export async function seedDemoWorkspace(
+  userId: string,
+  input: { tenantId?: string; slug?: string },
+): Promise<DemoSeedResult> {
+  const tenantRows = await withUser(userId, async (tx) => {
+    const [access] = await tx`select public.is_agency() as is_agency`;
+    if (!access?.is_agency) throw new DemoSeedError('Agency access required', 403);
+    const rows = input.tenantId
+      ? await tx`
+          select id, slug, name, workspace_type, business_hours, pricing_catalog
+            from public.tenants where id = ${input.tenantId}::uuid limit 1
+        `
+      : await tx`
+          select id, slug, name, workspace_type, business_hours, pricing_catalog
+            from public.tenants where slug = ${input.slug ?? ''} limit 1
+        `;
+    return rows as unknown as DemoSeedTenantRow[];
+  });
+
+  const tenant = tenantRows[0];
+  if (!tenant) throw new DemoSeedError('Workspace not found', 404);
+  if (tenant.workspace_type !== 'demo') {
+    throw new DemoSeedError('Only demo workspaces can be seeded', 409);
+  }
+  const tenantId = tenant.id;
+  const slug = tenant.slug;
+
+  const needsHours = Object.keys(tenant.business_hours ?? {}).length === 0;
+  const needsCatalog = !Array.isArray(tenant.pricing_catalog) || tenant.pricing_catalog.length === 0;
+  if (needsHours || needsCatalog) {
+    const updated = await updateTenantFacts(userId, tenantId, {
+      ...(needsHours ? { businessHours: DEMO_BUSINESS_HOURS } : {}),
+      ...(needsCatalog ? { pricingCatalog: DEMO_PRICING_CATALOG } : {}),
+    });
+    if (updated === 0) throw new DemoSeedError('Workspace could not be updated', 403);
+  }
+
+  const contactRows = await withUser(userId, async (tx) => {
+    const found = await tx`
+      select id from public.contacts
+       where tenant_id = ${tenantId}::uuid
+         and lower(email) = lower(${DEMO_CONTACT_EMAIL})
+       limit 1
+    `;
+    return found;
+  });
+  let leadId = String((contactRows[0] as { id?: string } | undefined)?.id ?? '');
+  let contactCreated = false;
+  if (!leadId) {
+    const contact = await createContact(userId, tenantId, {
+      fullName: 'Mette Jensen',
+      phoneNumber: '+4520304050',
+      email: DEMO_CONTACT_EMAIL,
+      preferredLanguage: 'da',
+      preferredChannel: 'voice_inbound',
+      pipelineStage: 'closed_won',
+      leadScore: 82,
+      estimatedValueDkk: 12500,
+      sharedMemorySummary:
+        'Ringede om vandskade i kælderen. Tilbud sendt og opgaven er udført. Kunden er tilfreds og vil gerne anmelde forløbet.',
+    });
+    leadId = contact.id;
+    contactCreated = true;
+  }
+
+  const estimateQuote = await ensureDemoQuote({
+    userId,
+    tenantId,
+    contactId: leadId,
+    quoteKind: 'reviewed_estimate',
+    idempotencyKey: DEMO_ESTIMATE_IDEM_KEY,
+    title: DEMO_ESTIMATE_TITLE,
+    scopeSummary: 'Overslag på udbedring af vandskade i kælder inkl. tørring og nyt gulv.',
+    baseExVatDkk: 12000,
+    vatRate: 0.25,
+    lineItems: DEMO_ESTIMATE_LINE_ITEMS,
+    reviewedByUserId: userId,
+  });
+  const estimateCreated = !estimateQuote.idempotentReplay;
+
+  const offerDraft = await ensureDemoQuote({
+    userId,
+    tenantId,
+    contactId: leadId,
+    quoteKind: 'formal_offer',
+    idempotencyKey: DEMO_OFFER_IDEM_KEY,
+    title: DEMO_OFFER_TITLE,
+    scopeSummary:
+      'Fast tilbud på udbedring af vandskade i kælder: nedrivning, tørring, nyt gulv og sokkel. Alle priser er inkl. 25 % moms.',
+    contractorName: tenant.name,
+    cvrNumber: '32109876',
+    contractorContact: DEMO_OFFER_CONTACT,
+    paymentTerms: 'Netto 14 dage efter aflevering',
+    baseExVatDkk: 8000,
+    vatRate: 0.25,
+    lineItems: DEMO_OFFER_LINE_ITEMS,
+  });
+  const offerCreated = !offerDraft.idempotentReplay;
+
+  let offer: SeedQuoteRow = offerDraft;
+  if (offer.status === 'draft') {
+    try {
+      const reviewed = await updateContractorQuoteDraftRecord({
+        reviewOnly: true,
+        tenantId,
+        quoteId: offer.id,
+        reviewedByUserId: userId,
+        expectedUpdatedAt: new Date(offer.updated_at).toISOString(),
+      });
+      offer = (await publishContractorQuoteRecord({
+        tenantId,
+        quoteId: offer.id,
+        reviewedByUserId: userId,
+        expectedUpdatedAt: new Date(reviewed.updated_at).toISOString(),
+        contractorContact: DEMO_OFFER_CONTACT,
+      })) as unknown as SeedQuoteRow;
+    } catch (err) {
+      // A newer version may already be published; reuse it instead of failing.
+      const latest = await findPublishedDemoOffer(userId, tenantId, leadId);
+      if (!latest) throw err;
+      offer = latest;
+    }
+  } else if (offer.status !== 'published' && offer.status !== 'accepted') {
+    const latest = await findPublishedDemoOffer(userId, tenantId, leadId);
+    if (!latest) throw new DemoSeedError('Formal offer could not be published', 409);
+    offer = latest;
+  }
+
+  const jobRows = await withUser(userId, async (tx) => {
+    const found = await tx`
+      select id from public.service_jobs
+       where tenant_id = ${tenantId}::uuid
+         and contact_id = ${leadId}::uuid
+         and status = 'completed'
+         and completed_at is not null
+       order by completed_at desc
+       limit 1
+    `;
+    return found;
+  });
+  let jobId = String((jobRows[0] as { id?: string } | undefined)?.id ?? '');
+  let serviceJobCreated = false;
+  if (!jobId) {
+    const inserted = await withUser(userId, async (tx) => {
+      const rows = await tx`
+        insert into public.service_jobs (
+          tenant_id, contact_id, quote_id, title, status, completed_at, completed_by
+        ) values (
+          ${tenantId}::uuid, ${leadId}::uuid, ${offer.id}::uuid, ${DEMO_JOB_TITLE},
+          'completed', now() - interval '3 days', ${userId}::uuid
+        )
+        returning id
+      `;
+      return rows;
+    });
+    jobId = String((inserted[0] as { id?: string } | undefined)?.id ?? '');
+    if (!jobId) throw new DemoSeedError('Service job could not be created', 500);
+    serviceJobCreated = true;
+  }
+
+  const offerPath = `/offer/${signFormalOfferToken(
+    {
+      tenantId,
+      contactId: leadId,
+      quoteId: offer.id,
+      versionNumber: Number(offer.version_number),
+    },
+    computeFormalOfferTokenTtlSeconds(offer.expires_at),
+  )}`;
+  const reviewPath = `/review/${signReviewToken(tenantId, leadId, 30 * 24 * 3600, { jobId })}`;
+
+  return {
+    tenantId,
+    slug,
+    leadId,
+    jobId,
+    estimateQuoteId: estimateQuote.id,
+    offerQuoteId: offer.id,
+    offerPath,
+    reviewPath,
+    demoUrl: appUrl(`/api/demo/${encodeURIComponent(slug)}?next=/portal`),
+    showcaseUrl: appUrl(`/showcase/${encodeURIComponent(slug)}`),
+    seeded: {
+      businessHours: needsHours,
+      pricingCatalog: needsCatalog,
+      contact: contactCreated,
+      estimate: estimateCreated,
+      offer: offerCreated,
+      serviceJob: serviceJobCreated,
+    },
+    idempotent: !(
+      needsHours ||
+      needsCatalog ||
+      contactCreated ||
+      estimateCreated ||
+      offerCreated ||
+      serviceJobCreated
+    ),
+  };
 }
 
 

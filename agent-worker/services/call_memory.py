@@ -96,9 +96,28 @@ _YEAR_OR_MONEY_RE = re.compile(
     re.I,
 )
 _EMERGENCY_RE = re.compile(
-    r"\b(akut|vandskade|spr[æa]ngt|oversv[øo]mm\w*|l[æa]kker|brand|gaslugt|emergency|flood\w*|burst pipe|gas leak)\b",
+    r"\b(akut|vandskade|spr[æa]ngt|oversv[øo]mm\w*|brand|gaslugt|emergency|flood\w*|burst pipe|gas leak)\b",
     re.I,
 )
+# "lækker" is also the Danish adjective "delicious"; only leak context counts.
+_LEAK_RE = re.compile(
+    r"\b(?:vand|gas|olie|kloak|r[øo]r|tag|taget|varmer?)\w*\s+l[æa]kker\b|\bl[æa]kker\s+(?:vand|gas|olie|kloak)\b",
+    re.I,
+)
+# A keyword inside a negation ("det er ikke akut", "no emergency") is not an emergency.
+_NEGATION_RE = re.compile(r"\b(?:ikke|ingen|no|not|uden|aldrig|never)\b[^.!?]{0,12}$", re.I)
+
+
+def _is_negated(text: str, start: int) -> bool:
+    return bool(_NEGATION_RE.search(text[max(0, start - 20):start]))
+
+
+def _any_unnegated(pattern: re.Pattern[str], text: str) -> bool:
+    return any(not _is_negated(text, match.start()) for match in pattern.finditer(text))
+
+
+def _detect_emergency(text: str) -> bool:
+    return _any_unnegated(_EMERGENCY_RE, text) or bool(_LEAK_RE.search(text))
 _TIMELINE_SOON_RE = re.compile(
     r"\b(i dag|i morgen|denne uge|hurtigst muligt|snarest|asap|today|tomorrow|this week)\b",
     re.I,
@@ -144,7 +163,7 @@ _REFUSAL_RULES: tuple[tuple[str, str, str, re.Pattern[str]], ...] = (
         "ønsker ikke at oplyse budget",
         "declined sharing budget",
         re.compile(
-            r"(?:ikke|vil ikke|ved ikke|nej|no|don't|do not|unsure|rather not)[^.!?]{0,45}\b(budget\w*|prisramme\w*)\b",
+            r"\b(?:vil ikke|ønsker ikke|ikke oplyse|nej tak|no thanks|don't want|do not want|rather not|prefer not)\b(?:(?!\b(?:og jeg|and I|ved ikke)\b)[^.!?]){0,45}\b(budget\w*|prisramme\w*)\b",
             re.I,
         ),
     ),
@@ -174,9 +193,14 @@ def _postcode_rejected(text: str, candidate: str, start: int) -> bool:
     # postcodes (e.g. 2000 Frederiksberg).
     if 2020 <= value <= 2039:
         return True
+    if 1900 <= value <= 2019 and re.search(
+        r"\b(?:bygget|opført|renoveret|built|renovated|år|year|siden|since)\s+(?:(?:i|in)\s+)?$",
+        text[:start], re.I,
+    ):
+        return True
     trailing = text[start + len(candidate): start + len(candidate) + 18]
     if re.match(
-        r"\s*(?:kr\.?|dkk|kroner|m2|m²|kvm|sq\.?\s*ft\.?|square\s*(?:feet|foot)|ft²|ft2)\b",
+        r"\s*(?:liter|litres?|liters?|l|kr\.?|dkk|kroner|m2|m²|kvm|sq\.?\s*ft\.?|square\s*(?:feet|foot)|ft²|ft2)\b",
         trailing,
         re.I,
     ):
@@ -185,6 +209,7 @@ def _postcode_rejected(text: str, candidate: str, start: int) -> bool:
 
 
 def _extract_postcode(text: str) -> str | None:
+    text = re.sub(r"\b\d{6}[-\s]?\d{4}\b", " ", text)
     match = _POSTCODE_CONTEXT_RE.search(text)
     if match and not _postcode_rejected(text, match.group(1), match.start(1)):
         return match.group(1)
@@ -278,7 +303,7 @@ def build_structured_call_summary(
         square_meters = roof_area_meters
 
     postcode = _extract_postcode(joined)
-    is_emergency = bool(_EMERGENCY_RE.search(joined))
+    is_emergency = _detect_emergency(joined)
     timeline_bucket: str | None = None
     if is_emergency:
         timeline_bucket = "urgent"
@@ -287,7 +312,7 @@ def build_structured_call_summary(
     elif _TIMELINE_MONTH_RE.search(joined):
         timeline_bucket = "planned"
 
-    visit_requested = bool(_VISIT_RE.search(joined))
+    visit_requested = _any_unnegated(_VISIT_RE, joined)
     callback_requested = bool(_CALLBACK_RE.search(joined))
 
     refusals: list[str] = []

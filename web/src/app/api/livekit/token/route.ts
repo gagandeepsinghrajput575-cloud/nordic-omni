@@ -13,6 +13,8 @@ import {
   buildParticipantIdentity,
   buildRoomName,
   FixedWindowRateLimiter,
+  isJoinableCallStatus,
+  isRoomNameForTenant,
   resolveLiveKitAccess,
 } from '@/lib/livekit/policy';
 
@@ -24,6 +26,7 @@ const BodySchema = z.object({
   participantName: z.string().min(1).max(200).optional(),
   role: z.enum(['customer', 'owner_consult', 'owner_merged']).default('customer'),
   contactId: z.string().uuid().optional(),
+  simulator: z.boolean().optional(),
   receptionistSetup: z.array(z.string().trim().min(1).max(400)).length(receptionistQuestions.length).optional(),
 });
 const limiter = new FixedWindowRateLimiter(10, 60_000);
@@ -88,14 +91,60 @@ export async function POST(req: NextRequest) {
     answer,
   }));
 
+  // A second person may join an existing live call by passing its room name.
+  // The room must belong to this tenant and the call must still be live; the
+  // first participant keeps the agent dispatch, so joining never spawns a
+  // second receptionist.
+  let joinRoom: { roomName: string; callLogId: string } | null = null;
+  const requestedRoomName = parsed.data.roomName?.trim();
+  if (requestedRoomName && access.role === 'customer') {
+    if (!isRoomNameForTenant(tenant.slug, requestedRoomName)) {
+      return NextResponse.json({ error: 'Room does not belong to this workspace' }, { status: 403 });
+    }
+    const roomRows = await adminSql`
+      select id, status from call_logs
+       where room_name = ${requestedRoomName} and tenant_id = ${tenantId}
+       limit 1
+    `;
+    const roomCall = roomRows[0] as { id?: string; status?: string } | undefined;
+    if (!roomCall?.id || !isJoinableCallStatus(String(roomCall.status))) {
+      return NextResponse.json({ error: 'This call is no longer active' }, { status: 409 });
+    }
+    joinRoom = { roomName: requestedRoomName, callLogId: roomCall.id };
+  }
+
   const attemptId = randomUUID();
   const subjectId = access.role === 'customer' ? access.contactId! : session!.userId;
-  const roomName = buildRoomName(tenant.slug, subjectId, attemptId);
+  const roomName = joinRoom?.roomName ?? buildRoomName(tenant.slug, subjectId, attemptId);
   const participantIdentity = buildParticipantIdentity(access.role, subjectId, attemptId);
   const participantName = access.role === 'customer' ? contact?.full_name || 'Customer' : session!.fullName || 'Owner';
 
-  // Track the attempt even if the browser never reaches the worker.
-  if (access.role === 'customer') {
+  const DEMO_RECEPTIONIST_CAP_SECONDS = 35 * 60;
+  let tokenTtlSeconds = 15 * 60;
+
+  if (tenant.workspace_type === 'demo') {
+    const usageRows = await adminSql`
+      select coalesce(sum(duration_seconds), 0)::int as used_seconds
+        from call_logs
+       where tenant_id = ${tenantId}
+    `.catch(() => [{ used_seconds: 0 }]);
+    const usedSeconds = Number(usageRows[0]?.used_seconds ?? 0);
+    const remainingSeconds = DEMO_RECEPTIONIST_CAP_SECONDS - usedSeconds;
+    if (remainingSeconds <= 0) {
+      return NextResponse.json(
+        {
+          error:
+            'Jeres 35 minutters gratis AI-receptionist test er brugt. Skriv i chatten eller kontakt os for fuld adgang.',
+        },
+        { status: 429 },
+      );
+    }
+    tokenTtlSeconds = Math.max(60, Math.min(15 * 60, remainingSeconds));
+  }
+
+  // Track the attempt even if the browser never reaches the worker. The demo
+  // cap is checked first so a capped request cannot leave an orphan row.
+  if (access.role === 'customer' && !joinRoom) {
     // Lazy TTL sweeper: attempts abandoned by a closed tab or crashed browser
     // have no client to report them, so they would stay 'ringing' forever.
     // Sweeping here (on the next call for the same workspace) keeps the rows
@@ -117,25 +166,31 @@ export async function POST(req: NextRequest) {
   const at = new AccessToken(env.LIVEKIT_API_KEY, env.LIVEKIT_API_SECRET, {
     identity: participantIdentity,
     name: participantName,
-    ttl: '15m',
+    ttl: tokenTtlSeconds,
     metadata: JSON.stringify({
       tenant_id: tenantId,
       role: access.role,
       contact_id: access.contactId ?? null,
-      call_id: access.role === 'customer' ? attemptId : null,
+      call_id: joinRoom?.callLogId ?? (access.role === 'customer' ? attemptId : null),
     }),
   });
-  at.addGrant({ roomJoin: true, room: roomName, canPublish: true, canSubscribe: true, canPublishData: false });
-  at.roomConfig = new RoomConfiguration({
-    agents: [new RoomAgentDispatch({ agentName: LIVEKIT_AGENT_NAME, ...(testSetup ? { metadata: JSON.stringify({ receptionist_setup: testSetup }) } : {}) })],
-    metadata: JSON.stringify({ tenant_id: tenantId, call_id: attemptId }),
-  });
+  at.addGrant({ roomJoin: true, room: roomName, canPublish: true, canSubscribe: true, canPublishData: Boolean(session && parsed.data.simulator && access.role === 'customer') });
+  if (!joinRoom) {
+    const simulator = Boolean(session && parsed.data.simulator && access.role === 'customer');
+    at.roomConfig = new RoomConfiguration({
+      agents: [new RoomAgentDispatch({ agentName: LIVEKIT_AGENT_NAME, metadata: JSON.stringify({
+        receptionist_setup: testSetup,
+        simulator_caller: simulator ? participantIdentity : undefined,
+      }) })],
+      metadata: JSON.stringify({ tenant_id: tenantId, call_id: attemptId }),
+    });
+  }
 
   try {
     const token = await at.toJwt();
     return NextResponse.json({ success: true, token, attemptId, roomName, participantIdentity, serverUrl: env.NEXT_PUBLIC_LIVEKIT_URL, role: access.role });
   } catch (error) {
-    if (access.role === 'customer') {
+    if (access.role === 'customer' && !joinRoom) {
       await adminSql`
         update call_logs set status = 'missed', updated_at = now()
         where id = ${attemptId} and status not in ('completed', 'missed')

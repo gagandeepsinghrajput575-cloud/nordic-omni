@@ -8,7 +8,7 @@ Windows 11, macOS, and Linux.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -41,7 +41,7 @@ class BBox(StrictModel):
     viewport_height: int = Field(gt=0)
     dpr: float = Field(gt=0)
     norm: NormalizedRect
-    matched_text: str | None = None
+    matched_text: Optional[str] = None
 
 
 class CropBox(StrictModel):
@@ -62,25 +62,25 @@ class Meta(StrictModel):
 
 class Company(StrictModel):
     name: str = Field(min_length=1)
-    domain: str | None = None
-    website_url: str | None = None
+    domain: Optional[str] = None
+    website_url: Optional[str] = None
     website_status: Literal["own_domain", "facebook_only", "directory", "missing", "unreachable"] = "missing"
-    ssl_valid: bool | None = None
+    ssl_valid: Optional[bool] = None
     city: str = Field(min_length=1)
     trade: str = Field(min_length=1)
-    phone: str | None = None
-    email: str | None = None
-    address: str | None = None
-    cvr_if_found: DanishCVR | None = None
+    phone: Optional[str] = None
+    email: Optional[str] = None
+    address: Optional[str] = None
+    cvr_if_found: Optional[DanishCVR] = None
     services: list[str] = Field(default_factory=list)
-    business_hours: dict[DayKey, str | None] = Field(default_factory=dict)
+    business_hours: dict[DayKey, Optional[str]] = Field(default_factory=dict)
     knowledge_items: list[str] = Field(default_factory=list)
 
 
 class Brand(StrictModel):
     accent_hex: HexColor = "#1D4ED8"
     secondary_hex: HexColor = "#111318"
-    logo_file: RelAssetPath | None = None
+    logo_file: Optional[RelAssetPath] = None
     heading_font: str = "Inter"
     body_font: str = "Inter"
     surface_tone: Literal["editorial-light", "charcoal-dark"] = "editorial-light"
@@ -88,36 +88,37 @@ class Brand(StrictModel):
 
 class UnansweredReview(StrictModel):
     author: str
-    rating: int | None = Field(default=None, ge=1, le=5)
-    relative_date: str | None = None
+    rating: Optional[int] = Field(default=None, ge=1, le=5)
+    relative_date: Optional[str] = None
     excerpt: str = Field(max_length=280)
 
 
 class GBPLocaleCapture(StrictModel):
     locale: Literal["da", "en"]
     screenshot: RelAssetPath
-    hours_bbox: BBox | None = None
-    reviews_bbox: BBox | None = None
-    unanswered_screenshot: RelAssetPath | None = None
-    unanswered_bbox: BBox | None = None
-    hours_text: str | None = None
-    reviews_text: str | None = None
+    hours_bbox: Optional[BBox] = None
+    reviews_bbox: Optional[BBox] = None
+    unanswered_screenshot: Optional[RelAssetPath] = None
+    unanswered_bbox: Optional[BBox] = None
+    hours_text: Optional[str] = None
+    reviews_text: Optional[str] = None
     maps_limited_view: bool = False
 
 
 class GBPData(StrictModel):
-    url: str | None = None
-    rating: float | None = Field(default=None, ge=1.0, le=5.0)
-    review_count: int | None = Field(default=None, ge=0)
-    unanswered_count: int | None = Field(default=None, ge=0)
-    closing_time: str | None = None
+    url: Optional[str] = None
+    rating: Optional[float] = Field(default=None, ge=1.0, le=5.0)
+    review_count: Optional[int] = Field(default=None, ge=0)
+    unanswered_count: Optional[int] = Field(default=None, ge=0)
+    closing_time: Optional[str] = None
     hours_state: Literal["open", "closed", "24h", "missing"] = "missing"
-    verified_maps_rank: int | None = Field(default=None, ge=1)
+    verified_maps_rank: Optional[int] = Field(default=None, ge=1)
     captures: dict[Literal["da", "en"], GBPLocaleCapture] = Field(default_factory=dict)
     unanswered_samples: list[UnansweredReview] = Field(default_factory=list)
 
 
 class PhotoAsset(StrictModel):
+    source: Literal["website", "gbp"] = "website"
     file: RelAssetPath
     width: int = Field(gt=0)
     height: int = Field(gt=0)
@@ -128,8 +129,8 @@ class PhotoAsset(StrictModel):
 
 
 class Assets(StrictModel):
-    site_hero: RelAssetPath | None = None
-    site_contact: RelAssetPath | None = None
+    site_hero: Optional[RelAssetPath] = None
+    site_contact: Optional[RelAssetPath] = None
     sharpness_scores: dict[RelAssetPath, float] = Field(default_factory=dict)
     photos: list[PhotoAsset] = Field(default_factory=list)
 

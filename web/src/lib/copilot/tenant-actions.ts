@@ -1,3 +1,5 @@
+import { settingsAction } from './settings-action';
+import { scalixPricing } from './owner-turn';
 import { receptionistKnowledgeTitles } from '@/lib/receptionist-onboarding';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -8,7 +10,7 @@ import { signMediaUploadToken } from '@/lib/media/tokens';
 import { signReviewToken } from '@/lib/review/tokens';
 import { getCompletedServiceJobForReviewRecord } from '@/lib/db/trusted-records';
 import { dispatchWebhookEvent } from '@/lib/webhooks';
-import { inferenceJson, isLiveKitInferenceConfigured } from '@/lib/ai/inference';
+import { inferenceJson, isLiveKitInferenceConfigured, quoteInferenceOptions } from '@/lib/ai/inference';
 import { isLiveWebSearchConfigured, runLiveWebResearch } from '@/lib/ai/web-research';
 import {
   buildContractorQuoteExplanation,
@@ -29,6 +31,7 @@ export interface TenantCopilotAttachment {
 export interface TenantActionOutcome {
   handled: boolean;
   intent:
+    | 'pricing'
     | 'files'
     | 'pipeline_move'
     | 'pipeline_todo'
@@ -40,15 +43,18 @@ export interface TenantActionOutcome {
     | 'onboarding_guide'
     | 'onboarding_capture'
     | 'onboarding_status'
+    | 'settings_preview'
     | 'routine_confirm_request'
     | 'routine_confirmed'
     | 'web_research'
     | 'owner_quote_builder'
     | 'owner_rate_updated'
     | 'auto_review_toggled'
+    | 'review_link'
     | 'owner_preference_saved'
     | 'owner_book_list'
     | 'owner_book_forgot';
+  revision?: string;
   replyBody: string;
   attachments: TenantCopilotAttachment[];
 }
@@ -71,6 +77,98 @@ function detectTargetStage(text: string): { stage: PipelineStage; da: string; en
     if (pattern.test(text)) return { stage, da, en };
   }
   return null;
+}
+
+export type ReviewLinkCompletionState = 'ready' | 'can_complete_job' | 'needs_completed_job';
+
+/**
+ * Decides what the owner can do when they ask for a review link.
+ * A completed service_jobs row is always required before a link can be minted;
+ * a won lead or an accepted/completed contractor quote lets us offer to create one.
+ */
+export function reviewLinkCompletionState(input: {
+  hasCompletedJob: boolean;
+  pipelineStage: string | null;
+  hasCompletedQuote: boolean;
+}): ReviewLinkCompletionState {
+  if (input.hasCompletedJob) return 'ready';
+  if (input.pipelineStage === 'closed_won' || input.hasCompletedQuote) return 'can_complete_job';
+  return 'needs_completed_job';
+}
+
+export function reviewLinkPoliteMessage(isDanish: boolean): string {
+  return isDanish
+    ? 'Hej! Tak fordi vi måtte hjælpe dig. Var arbejdet og kommunikationen som forventet? Hvis du har 20 sekunder, må du meget gerne dele en ærlig anmeldelse her. Din tekst gemmes hos os, og hvis du også vil skrive den på Google, åbner vi Googles anmeldelsesside — teksten skal du selv indsætte der:'
+    : 'Hi! Thank you for choosing us. Was the work and communication on point? If you have 20 seconds, we would truly appreciate an honest review here. Your text is saved with us; if you also want to post it on Google we open Google’s review page, where you paste it yourself:';
+}
+
+/** Ask-first reply: never claims that anything has been sent. */
+export function reviewLinkAskReply(
+  isDanish: boolean,
+  state: Exclude<ReviewLinkCompletionState, 'needs_completed_job'>,
+): string {
+  if (state === 'can_complete_job') {
+    return isDanish
+      ? 'Skal jeg gøre anmeldelseslinket klar til at sende? Kunden er markeret som Vundet (eller har et accepteret tilbud), men der er ingen afsluttet opgave endnu - så markerer jeg opgaven som udført først. Svar "Bekræft". Intet sendes automatisk; du sender eller deler linket selv.'
+      : 'Should I prepare the review link to send? This customer is marked Won (or has an accepted quote) but has no completed job, so I will mark the job completed first. Reply "Confirm". Nothing is sent automatically - you send or share the link yourself.';
+  }
+  return isDanish
+    ? 'Skal jeg gøre anmeldelseslinket klar til at sende? Svar "Bekræft", så forbereder jeg beskeden og linket. Intet sendes automatisk - du sender eller deler det selv.'
+    : 'Should I prepare the review link to send? Reply "Confirm" and I will prepare the message and link. Nothing is sent automatically - you send or share it yourself.';
+}
+
+// A review-link ask is a verb ("send", "sende", "lav", "prepare"...) followed by
+// the review noun. It must match inside a longer sentence and after an @mention.
+const REVIEW_LINK_REQUEST_RE =
+  /\b(?:send(?:e|t)?|lav(?:e)?|opret(?:te)?|giv(?:e)?|del(?:e)?|forbered(?:e)?|prepare|create|make|share|get)\b[\s\S]{0,80}\b(?:review[\s-]*link|anmeldelseslink(?:et)?|google[\s-]*review|anmeldelse(?:n|r)?)\b/i;
+
+export function isReviewLinkRequest(message: string): boolean {
+  return REVIEW_LINK_REQUEST_RE.test(message);
+}
+
+// The tagged customer (@Name) stops before the next verb; a plain name is the
+// trailing "til <name>" phrase. Both are only hints - the DB decides the match.
+const REVIEW_CONTACT_TAG_RE =
+  /@([^\s@]+(?:\s+[^\s@]+)*?)(?=\s+(?:send|lav|opret|giv|del|forbered|prepare|create|make|share|get|kan|vil|please|can|could)\b|$)/i;
+const REVIEW_CONTACT_NAMED_RE = /\b(?:til|to|for)\s+([^.,!?;\n]+?)\s*[.!?]?\s*$/i;
+
+export function reviewLinkContactHint(message: string): string | null {
+  const tag = message.match(REVIEW_CONTACT_TAG_RE);
+  const named = tag ? null : message.match(REVIEW_CONTACT_NAMED_RE);
+  const raw = tag?.[1] ?? named?.[1] ?? null;
+  if (!raw) return null;
+  const cleaned = raw
+    .trim()
+    .replace(/^@+/, '')
+    .replace(/^(?:kunden|kunde|customer|caller|lead|kontakten|contact)\s+/i, '')
+    .replace(/[.,!?;:]+$/, '')
+    .trim();
+  return cleaned.length >= 2 ? cleaned : null;
+}
+
+export function reviewLinkNeedsCompletedJobReply(isDanish: boolean): string {
+  return isDanish
+    ? 'Der er ingen afsluttet opgave på kundens profil endnu. Markér opgaven som udført der, og bed mig derefter om anmeldelseslinket.'
+    : 'There is no completed job on this customer’s profile yet. Mark the job completed there, then ask me for the review link.';
+}
+
+export function reviewLinkPreparedReply(
+  isDanish: boolean,
+  jobWasCreated: boolean,
+  reviewPath: string,
+): string {
+  const lead = jobWasCreated
+    ? isDanish
+      ? 'Opgaven er nu markeret som udført, og her er den forberedte anmeldelsesbesked:'
+      : 'The job is now marked completed, and here is the prepared review message:'
+    : isDanish
+      ? 'Her er den forberedte anmeldelsesbesked:'
+      : 'Here is the prepared review message:';
+  return `${lead}\n\n"${reviewLinkPoliteMessage(isDanish)}"\n\n${reviewPath}\n\n${
+    isDanish
+      ? 'Intet er sendt - kopiér eller del beskeden og linket selv.'
+      : 'Nothing has been sent - copy or share the message and link yourself.'
+  }`;
 }
 
 export const ContractorToolRouteSchema = z.object({
@@ -191,6 +289,7 @@ async function routeMessyContractorIntentWithLlm(
       maxTokens: 350,
       temperature: 0.1,
       timeoutMs: 8000,
+      ...quoteInferenceOptions(message),
     });
     const parsed = ContractorToolRouteSchema.safeParse(raw);
     if (!parsed.success || parsed.data.tool === 'none') return null;
@@ -458,12 +557,245 @@ function buildMeasurementPromptForProjectType(
   ].join('\n');
 }
 
+interface PendingReviewLinkPayload {
+  kind?: string;
+  contactId?: string;
+  jobId?: string | null;
+  quoteId?: string | null;
+  customerName?: string | null;
+  createJob?: boolean;
+}
+
+async function loadReviewLinkCompletionContext(
+  userId: string,
+  tenantId: string,
+  contactId: string,
+): Promise<{ customerName: string | null; pipelineStage: string | null; quoteId: string | null }> {
+  try {
+    return await withUser(userId, async (tx) => {
+      const [contact] = await tx<Array<{ full_name: string | null; pipeline_stage: string | null }>>`
+        select full_name, pipeline_stage::text as pipeline_stage
+          from public.contacts
+         where id = ${contactId}::uuid
+           and tenant_id = ${tenantId}::uuid
+         limit 1
+      `;
+      const [quote] = await tx<Array<{ id: string }>>`
+        select id
+          from public.contractor_quotes
+         where tenant_id = ${tenantId}::uuid
+           and contact_id = ${contactId}::uuid
+           and (status = 'accepted' or completed_at is not null)
+         order by coalesce(completed_at, accepted_at, updated_at) desc nulls last
+         limit 1
+      `;
+      return {
+        customerName: contact?.full_name ?? null,
+        pipelineStage: contact?.pipeline_stage ?? null,
+        quoteId: quote?.id ?? null,
+      };
+    });
+  } catch {
+    return { customerName: null, pipelineStage: null, quoteId: null };
+  }
+}
+
+/**
+ * Resolves the contact a review-link ask refers to when the dock sent no
+ * contactId but the owner named/tagged someone in the message. Read-only and
+ * deliberately conservative: an ambiguous name resolves to nothing.
+ */
+async function resolveContactIdForReviewLink(
+  userId: string,
+  tenantId: string,
+  hint: string,
+): Promise<string | null> {
+  const needle = hint.trim().toLowerCase().replace(/\s+/g, ' ');
+  if (needle.length < 2) return null;
+  const firstWord = needle.split(' ')[0];
+  try {
+    const rows = await withUser(userId, (tx) => tx<Array<{ id: string; full_name: string | null }>>`
+      select id, full_name
+        from public.contacts
+       where tenant_id = ${tenantId}::uuid
+         and (
+           lower(coalesce(full_name, '')) like ${`%${needle}%`}
+           or lower(coalesce(full_name, '')) like ${`%${firstWord}%`}
+         )
+       order by
+         case
+           when lower(coalesce(full_name, '')) = ${needle} then 0
+           when lower(coalesce(full_name, '')) like ${`${needle}%`} then 1
+           else 2
+         end,
+         updated_at desc
+       limit 3
+    `);
+    if (rows.length === 1) return rows[0].id;
+    const exact = rows.filter((row) => (row.full_name ?? '').trim().toLowerCase() === needle);
+    return exact.length === 1 ? exact[0].id : null;
+  } catch {
+    return null;
+  }
+}
+
+async function stagePendingReviewLink(
+  userId: string,
+  tenantId: string,
+  payload: PendingReviewLinkPayload,
+): Promise<boolean> {
+  try {
+    await withUser(userId, async (tx) => {
+      await tx`
+        update public.knowledge_items
+           set is_active = false, updated_at = now()
+         where tenant_id = ${tenantId}::uuid
+           and category = 'pending_ai_confirmation'
+           and is_active = true
+      `;
+      await tx`
+        insert into public.knowledge_items (tenant_id, title, content, category, priority)
+        values (
+          ${tenantId}::uuid,
+          'Pending confirmation: review_link',
+          ${JSON.stringify(payload)},
+          'pending_ai_confirmation',
+          9
+        )
+      `;
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function confirmPendingReviewLink(args: {
+  userId: string;
+  tenantId: string;
+  pendingId: string;
+  payload: PendingReviewLinkPayload;
+  isDanish: boolean;
+}): Promise<TenantActionOutcome> {
+  const { userId, tenantId, pendingId, payload, isDanish } = args;
+  const contactId = payload.contactId;
+  const deactivate = async () => {
+    await withUser(userId, (tx) => tx`
+      update public.knowledge_items
+         set is_active = false, updated_at = now()
+       where id = ${pendingId}::uuid
+         and tenant_id = ${tenantId}::uuid
+    `).catch(() => undefined);
+  };
+
+  if (!contactId) {
+    await deactivate();
+    return {
+      handled: true,
+      intent: 'review_link',
+      replyBody: reviewLinkNeedsCompletedJobReply(isDanish),
+      attachments: [],
+    };
+  }
+
+  let check = await getCompletedServiceJobForReviewRecord(tenantId, contactId, payload.jobId ?? undefined);
+  if (!check.contactExists) {
+    await deactivate();
+    return {
+      handled: true,
+      intent: 'review_link',
+      replyBody: isDanish
+        ? 'Jeg kunne ikke finde denne kunde i arbejdsrummet.'
+        : 'I could not find that customer in this workspace.',
+      attachments: [],
+    };
+  }
+  if (check.optedOut) {
+    await deactivate();
+    return {
+      handled: true,
+      intent: 'review_link',
+      replyBody: isDanish
+        ? 'Kunden har frameldt anmeldelsesbeskeder, så jeg har ikke oprettet et link.'
+        : 'This customer has opted out of review invitations, so no link was created.',
+      attachments: [],
+    };
+  }
+
+  let jobWasCreated = false;
+  if (!check.job && payload.createJob) {
+    try {
+      await withUser(userId, async (tx) => {
+        await tx`
+          insert into public.service_jobs (tenant_id, contact_id, quote_id, title, status, completed_at, completed_by)
+          values (
+            ${tenantId}::uuid,
+            ${contactId}::uuid,
+            ${payload.quoteId ?? null}::uuid,
+            ${`Completed work for ${payload.customerName ?? 'customer'}`.slice(0, 200)},
+            'completed',
+            now(),
+            ${userId}::uuid
+          )
+        `;
+      });
+      jobWasCreated = true;
+      check = await getCompletedServiceJobForReviewRecord(tenantId, contactId);
+    } catch {
+      jobWasCreated = false;
+    }
+  }
+
+  await deactivate();
+
+  if (!check.job) {
+    return {
+      handled: true,
+      intent: 'review_link',
+      replyBody: reviewLinkNeedsCompletedJobReply(isDanish),
+      attachments: [
+        {
+          type: 'lead',
+          id: contactId,
+          name: isDanish ? 'Åbn kundekort' : 'Open customer profile',
+          description: isDanish ? 'Markér opgaven som udført' : 'Mark the job completed',
+          url: `/portal/leads/${contactId}`,
+        },
+      ],
+    };
+  }
+
+  const token = signReviewToken(tenantId, contactId, 30 * 24 * 3600, {
+    jobId: check.job.id,
+  });
+  const reviewPath = `/review/${token}`;
+  return {
+    handled: true,
+    intent: 'review_link',
+    replyBody: reviewLinkPreparedReply(isDanish, jobWasCreated, reviewPath),
+    attachments: [
+      {
+        type: 'lead',
+        id: contactId,
+        name: isDanish ? 'Åbn forberedt anmeldelseslink' : 'Open prepared review link',
+        description: isDanish
+          ? 'Klar til at sende selv (Google-link åbnes separat)'
+          : 'Ready for you to send (Google link opens separately)',
+        url: reviewPath,
+      },
+    ],
+  };
+}
+
 export async function tryHandleTenantCopilotAction(input: {
   userId: string;
   tenantId: string;
   contactId: string | null;
   message: string;
   isDanish: boolean;
+  leadQuestion?: boolean;
+  messageId?: string;
+  threadId?: string | null;
 }): Promise<TenantActionOutcome | null> {
   const text = input.message.trim();
   const lower = text.toLowerCase();
@@ -482,14 +814,27 @@ export async function tryHandleTenantCopilotAction(input: {
     };
   }
 
-  // 0a-0. Execute a pending 1-time outcome confirmation (Confirm / Yes / Bekræft / Ja)
-  if (/^(?:confirm|yes|ok|okay|do\s+it|go\s+ahead|bekræft|ja|gør\s+det)$/i.test(text)) {
+  const settings = await settingsAction(input);
+  if (settings) return settings;
+  // A lead question is answered from the lead context, but a review-link ask
+  // with a named/tagged customer is an explicit action even when the message
+  // starts with an @mention ("@Mette send anmeldelseslink").
+  const reviewLinkRequested = isReviewLinkRequest(text);
+  if (input.leadQuestion && !reviewLinkRequested) return null;
+  const offer = scalixPricing(text, input.isDanish);
+  if (offer) return { handled: true, intent: 'pricing', replyBody: offer, attachments: [] };
+
+  // 0a-0. Execute a pending 1-time outcome confirmation (Confirm / Bekræft).
+  // Only explicit confirmations count, and only a fresh pending action may run -
+  // a bare "ja" hours later must not trigger something the owner forgot about.
+  if (/^(?:confirm|bekræft|do\s+it|gør\s+det)$/i.test(text)) {
     const pendingRows = await withUser(input.userId, (tx) => tx<Array<{ id: string; title: string; content: string }>>`
       select id, title, content
         from public.knowledge_items
        where tenant_id = ${input.tenantId}::uuid
          and category = 'pending_ai_confirmation'
          and is_active = true
+         and updated_at > now() - interval '10 minutes'
        order by updated_at desc
        limit 1
     `).catch(() => []);
@@ -506,11 +851,26 @@ export async function tryHandleTenantCopilotAction(input: {
         index?: number;
         answer?: string;
         question?: string;
+        contactId?: string;
+        jobId?: string | null;
+        quoteId?: string | null;
+        customerName?: string | null;
+        createJob?: boolean;
       } = {};
       try {
         payload = JSON.parse(pending.content) as typeof payload;
       } catch {
         payload = { kind: 'routine_note', note: pending.content, outcome: pending.title };
+      }
+
+      if (payload.kind === 'review_link') {
+        return confirmPendingReviewLink({
+          userId: input.userId,
+          tenantId: input.tenantId,
+          pendingId: pending.id,
+          payload,
+          isDanish: input.isDanish,
+        });
       }
 
       let calendarBlocked = false;
@@ -860,7 +1220,7 @@ export async function tryHandleTenantCopilotAction(input: {
     });
   }
 
-  if (/(?:åbningstid|vi\s+har\s+åbent|opening\s+hours|we\s+are\s+open)/i.test(text)) {
+  if (!text.includes('?') && /(?:vi\s+har\s+åbent|we\s+are\s+open)/i.test(text)) {
     capturedFacts.push({
       title: 'Onboarding: Åbningstider',
       content: text.slice(0, 500),
@@ -1520,7 +1880,18 @@ export async function tryHandleTenantCopilotAction(input: {
     const nextSummary = target.shared_memory_summary
       ? `${target.shared_memory_summary}\n• ${noteText}`.slice(0, 12000)
       : noteText;
-    await updateContact(input.userId, target.id, { sharedMemorySummary: nextSummary });
+    const updated = await updateContact(input.userId, target.id, { sharedMemorySummary: nextSummary });
+    if (!updated) {
+      return {
+        handled: true,
+        intent: 'document_edit',
+        replyBody: t(
+          'Jeg kunne ikke opdatere noten lige nu. Prøv igen om lidt.',
+          'I could not update the note right now. Please try again.',
+        ),
+        attachments: [],
+      };
+    }
     return {
       handled: true,
       intent: 'document_edit',
@@ -1747,13 +2118,20 @@ export async function tryHandleTenantCopilotAction(input: {
         returning id
       `).catch(() => []);
 
+      const savedNote = inserted[0]
+        ? t(
+            `Gemt i din vidensbase som "${research.suggestedKnowledgeTitle}", så din tale-AI, chat og tilbudsagent bruger det fremover.`,
+            `Saved to your workspace knowledge base as "${research.suggestedKnowledgeTitle}" so your Voice AI, Website Chat, and Quote Engine use it going forward.`,
+          )
+        : t(
+            'Jeg kunne ikke gemme det i vidensbasen lige nu.',
+            'I could not save it to the knowledge base right now.',
+          );
+
       return {
         handled: true,
         intent: 'web_research',
-        replyBody: `${research.summary}${findingsBlock}${sourcesBlock}\n\n${t(
-          `Gemt i din vidensbase som "${research.suggestedKnowledgeTitle}", så din tale-AI, chat og tilbudsagent bruger det fremover.`,
-          `Saved to your workspace knowledge base as "${research.suggestedKnowledgeTitle}" so your Voice AI, Website Chat, and Quote Engine use it going forward.`,
-        )}`,
+        replyBody: `${research.summary}${findingsBlock}${sourcesBlock}\n\n${savedNote}`,
         attachments: [
           {
             type: 'document',
@@ -1822,23 +2200,29 @@ export async function tryHandleTenantCopilotAction(input: {
       intent: 'auto_review_toggled',
       replyBody: enable
         ? t(
-            'Klart — **Auto-Review Mode er nu slået TIL**. Når en opgave markeres som afsluttet, gøres den høflige anmeldelsesinvitation klar automatisk.',
-            'Done — **Auto-Review Mode is now ON**. Whenever a job is marked completed, the polite review invitation will be triggered automatically.',
+            'Klart — **Auto-Review Mode er nu slået TIL**. Når en opgave markeres som afsluttet, bliver den høflige anmeldelsesbesked gjort klar til dig. Der sendes intet automatisk - du sender eller deler den selv.',
+            'Done — **Auto-Review Mode is now ON**. When a job is marked completed, the polite review message is prepared for you. Nothing is sent automatically - you send or share it yourself.',
           )
         : t(
-            'Klart — **Auto-Review Mode er nu slået FRA**. Du bestemmer selv manuelt på kundekortet, hvornår du vil bede om en anmeldelse.',
-            'Done — **Auto-Review Mode is now OFF**. You can still send a review invitation manually from any customer page anytime.',
+            'Klart — **Auto-Review Mode er nu slået FRA**. Du kan stadig forberede og dele en anmeldelsesbesked manuelt fra kundekortet.',
+            'Done — **Auto-Review Mode is now OFF**. You can still prepare and share a review message manually from any customer page.',
           ),
       attachments: [],
     };
   }
 
-  // 3b-1b. Tagged customer polite review link ("send review link to @Name", "send anmeldelseslink")
-  if (
-    input.contactId &&
-    /\b(send|lav|opret|give|del)\b.*\b(review\s*link|anmeldelseslink|google\s*review|anmeldelse)\b/i.test(text)
-  ) {
-    const reviewCheck = await getCompletedServiceJobForReviewRecord(input.tenantId, input.contactId);
+  // 3b-1b. Named or tagged customer polite review link
+  // ("send review link to @Name", "send anmeldelseslink til Mette")
+  const reviewContactId = reviewLinkRequested
+    ? input.contactId ??
+      (await resolveContactIdForReviewLink(
+        input.userId,
+        input.tenantId,
+        reviewLinkContactHint(text) ?? '',
+      ))
+    : null;
+  if (reviewContactId) {
+    const reviewCheck = await getCompletedServiceJobForReviewRecord(input.tenantId, reviewContactId);
     if (!reviewCheck.contactExists) {
       return {
         handled: true,
@@ -1858,54 +2242,73 @@ export async function tryHandleTenantCopilotAction(input: {
         attachments: [
           {
             type: 'lead',
-            id: input.contactId,
+            id: reviewContactId,
             name: t('Åbn kundekort', 'Open customer profile'),
             description: t('Se kontaktindstillinger', 'View contact preferences'),
-            url: `/portal/leads/${input.contactId}`,
+            url: `/portal/leads/${reviewContactId}`,
           },
         ],
       };
     }
-    if (!reviewCheck.job) {
+    const completionContext = reviewCheck.job
+      ? null
+      : await loadReviewLinkCompletionContext(input.userId, input.tenantId, reviewContactId);
+    const completionState = reviewLinkCompletionState({
+      hasCompletedJob: Boolean(reviewCheck.job),
+      pipelineStage: completionContext?.pipelineStage ?? null,
+      hasCompletedQuote: Boolean(completionContext?.quoteId),
+    });
+
+    if (completionState === 'needs_completed_job') {
       return {
         handled: true,
-        intent: 'pipeline_move',
-        replyBody: t(
-          'Et anmeldelseslink kan sendes, så snart opgaven er markeret som afsluttet på kundekortet. Åbn kundekortet her for at markere opgaven som udført.',
-          'A review link is ready as soon as the job is marked completed on the customer profile. Open their profile below to mark the work done.',
-        ),
+        intent: 'review_link',
+        replyBody: reviewLinkNeedsCompletedJobReply(input.isDanish),
         attachments: [
           {
             type: 'lead',
-            id: input.contactId,
-            name: t('Markér opgave som udført', 'Mark work completed'),
-            description: t('Åbn kundekort', 'Open customer profile'),
-            url: `/portal/leads/${input.contactId}`,
+            id: reviewContactId,
+            name: t('Åbn kundekort', 'Open customer profile'),
+            description: t('Markér opgaven som udført', 'Mark the job completed'),
+            url: `/portal/leads/${reviewContactId}`,
           },
         ],
       };
     }
 
-    const token = signReviewToken(input.tenantId, input.contactId, 30 * 24 * 3600, {
-      jobId: reviewCheck.job.id,
+    const staged = await stagePendingReviewLink(input.userId, input.tenantId, {
+      kind: 'review_link',
+      contactId: reviewContactId,
+      jobId: reviewCheck.job?.id ?? null,
+      quoteId: completionContext?.quoteId ?? null,
+      customerName: completionContext?.customerName ?? null,
+      createJob: completionState === 'can_complete_job',
     });
-    const reviewPath = `/review/${token}`;
+    if (!staged) {
+      return {
+        handled: true,
+        intent: 'review_link',
+        replyBody: t(
+          'Jeg kunne ikke forberede anmeldelseslinket lige nu. Åbn kundekortet og prøv igen.',
+          'I could not prepare the review link right now. Open the customer profile and try again.',
+        ),
+        attachments: [
+          {
+            type: 'lead',
+            id: reviewContactId,
+            name: t('Åbn kundekort', 'Open customer profile'),
+            description: t('Prøv igen derfra', 'Try again from there'),
+            url: `/portal/leads/${reviewContactId}`,
+          },
+        ],
+      };
+    }
+
     return {
       handled: true,
-      intent: 'auto_review_toggled',
-      replyBody: t(
-        `Klart — her er det høflige anmeldelseslink klar til kunden:\n\n"Hej! Tak fordi vi måtte hjælpe dig. Var arbejdet og kommunikationen som forventet? Hvis du har 20 sekunder, må du meget gerne dele en ærlig anmeldelse her. Din tekst gemmes hos os, og hvis du også vil skrive den på Google, åbner vi Googles anmeldelsesside — teksten skal du selv indsætte der:"`,
-        `Done — here is the polite review link ready to share:\n\n"Hi! Thank you for choosing us. Was the work and communication on point? If you have 20 seconds, we'd truly appreciate an honest review here. Your text is saved with us; if you also want to post it on Google we open Google's review page, where you paste it yourself:"`,
-      ),
-      attachments: [
-        {
-          type: 'lead',
-          id: input.contactId,
-          name: t('Åbn høfligt anmeldelseslink', 'Open polite review popup'),
-          description: t('Klar til kunden (Google-link åbnes separat)', 'Ready for customer (Google link opens separately)'),
-          url: reviewPath,
-        },
-      ],
+      intent: 'review_link',
+      replyBody: reviewLinkAskReply(input.isDanish, completionState),
+      attachments: [],
     };
   }
 
@@ -1962,82 +2365,6 @@ export async function tryHandleTenantCopilotAction(input: {
     };
   }
 
-  // 3b-2. Direct rate & price catalog updates (e.g. "change hourly rate to 750 kr", "set roof cleaning to 160 kr/m2")
-  const rateChangeMatch = text.match(
-    /^(?:change|update|set|adjust|skift|opdater|ændr|sæt)\s+(?:my\s+|our\s+|min\s+|vores\s+)?(.+?)\s+(?:rate|price|pricing|fee|pris|timepris|takst)\s+(?:to|at|til)\s+(\d+(?:[.,]\d+)?)\s*(?:kr\.?|dkk)?(?:\s*(?:\/|\s*pr\.?\s*|\s*per\s*)(m2|m²|kvm|hour|hr|time|stk|unit))?/i,
-  );
-  if (rateChangeMatch) {
-    const targetServiceRaw = rateChangeMatch[1].trim();
-    const newPrice = Math.round(Number(rateChangeMatch[2].replace(',', '.')));
-    const unitHint = rateChangeMatch[3]?.toLowerCase() ?? '';
-    if (Number.isFinite(newPrice) && newPrice > 0) {
-      const updated = await withUser(input.userId, async (tx) => {
-        const [tenantRow] = await tx<
-          Array<{ pricing_catalog: Array<{ id: string; service: string; price_dkk: number; unit: string }> | null }>
-        >`
-          select pricing_catalog from public.tenants where id = ${input.tenantId}::uuid limit 1
-        `;
-        const catalog = Array.isArray(tenantRow?.pricing_catalog) ? [...tenantRow.pricing_catalog] : [];
-        const needle = targetServiceRaw.toLowerCase();
-        const isHourly = /\b(hourly|hour|time|timer|labor|arbejdstid)\b/i.test(needle);
-        let matchedNames: string[] = [];
-
-        const nextCatalog = catalog.map((item) => {
-          const svc = (item.service || '').toLowerCase();
-          const unit = (item.unit || '').toLowerCase();
-          const matchesService = svc.includes(needle) || needle.split(/\s+/).every((w) => w.length > 2 && svc.includes(w));
-          const matchesHourly = isHourly && (unit.includes('time') || unit.includes('hour') || svc.includes('time') || svc.includes('hour'));
-          if (matchesService || matchesHourly) {
-            matchedNames.push(item.service);
-            return { ...item, price_dkk: newPrice };
-          }
-          return item;
-        });
-
-        if (matchedNames.length === 0) {
-          const newUnit = unitHint
-            ? unitHint.includes('m') ? 'pr. m²' : unitHint.includes('h') || unitHint.includes('t') ? 'pr. time' : 'fast pris'
-            : isHourly ? 'pr. time' : 'fast pris';
-          nextCatalog.push({
-            id: `custom_${randomUUID().slice(0, 8)}`,
-            service: targetServiceRaw,
-            price_dkk: newPrice,
-            unit: newUnit,
-          });
-          matchedNames = [targetServiceRaw];
-        }
-
-        await tx`
-          update public.tenants
-             set pricing_catalog = ${tx.json(nextCatalog)},
-                 updated_at = now()
-           where id = ${input.tenantId}::uuid
-        `;
-        await tx`
-          insert into public.knowledge_items (tenant_id, title, content, category, priority)
-          values (
-            ${input.tenantId}::uuid,
-            ${`Opdateret pris: ${matchedNames.join(', ')}`},
-            ${`${matchedNames.join(', ')}: ${newPrice} DKK (${text.slice(0, 200)})`},
-            'pricing',
-            9
-          )
-        `;
-        return matchedNames;
-      });
-
-      return {
-        handled: true,
-        intent: 'owner_rate_updated',
-        replyBody: t(
-          `Klart — jeg har opdateret prisen for **${updated.join(', ')}** til **${newPrice.toLocaleString('da-DK')} DKK** i både dit priskatalog og din AI-receptionist.`,
-          `Done — I updated **${updated.join(', ')}** to **${newPrice.toLocaleString('da-DK')} DKK** across both your pricing catalog and your AI receptionist.`,
-        ),
-        attachments: [],
-      };
-    }
-  }
-
   // 3c. Owner-Only Post-Site-Visit Quote Builder (exclusively inside the contractor's private portal)
   // e.g. "Build a quote for Mikkel: 8 m2 bathroom renovation, standard" or direct measurements when contactId is open
   const ownerQuoteMatch = text.match(
@@ -2064,18 +2391,18 @@ export async function tryHandleTenantCopilotAction(input: {
                 from public.contacts
                where tenant_id = ${input.tenantId}::uuid
                  and id = ${input.contactId}::uuid
-               limit 1
+               limit 2
             `.catch(() => [])
           : tx<Array<{ id: string; full_name: string | null; phone_number: string | null; shared_memory_summary: string | null }>>`
               select id, full_name, phone_number, shared_memory_summary
                 from public.contacts
                where tenant_id = ${input.tenantId}::uuid
-                 and lower(coalesce(full_name, '')) like ${`%${rawTarget.toLowerCase()}%`}
+                 and strpos(lower(coalesce(full_name, '')), ${rawTarget.toLowerCase()}) > 0
                order by updated_at desc
-               limit 1
+               limit 2
             `.catch(() => []),
-        tx<Array<{ catalog_item_id: string; name: string; trade_type: string; min_charge_ex_vat_dkk: number | null }>>`
-          select catalog_item_id, name, trade_type, min_charge_ex_vat_dkk::float8 as min_charge_ex_vat_dkk
+        tx<Array<{ catalog_item_id: string; name: string; trade_type: string; pricing_unit: string; min_charge_ex_vat_dkk: number | null }>>`
+          select catalog_item_id, name, trade_type, pricing_unit, min_charge_ex_vat_dkk::float8 as min_charge_ex_vat_dkk
             from public.trade_job_templates
            where tenant_id = ${input.tenantId}::uuid
              and is_active = true
@@ -2092,6 +2419,10 @@ export async function tryHandleTenantCopilotAction(input: {
         `.catch(() => []),
       ]),
     );
+    if (rawTarget && (contactMatches.length !== 1 || (input.contactId && input.contactId !== contactMatches[0]?.id))) {
+      return { handled: true, intent: 'owner_quote_builder', attachments: [], replyBody:
+        t('Åbn den rigtige kunde, så tilbuddet ikke ender hos en anden.', 'Open the intended customer to avoid attaching this quote to the wrong person.') };
+    }
     const customPrefs = customPrefRows.map((r) => parseCustomQuotePrefContent(r.content, r.title));
 
     const lead =
@@ -2109,10 +2440,14 @@ export async function tryHandleTenantCopilotAction(input: {
         : null);
     const contextText = `${siteNotes} ${lead?.shared_memory_summary ?? ''}`;
     const matchedTemplate = matchTradeTemplateForContext(templates, contextText);
-    const m2Match = contextText.match(/(\d+(?:[.,]\d+)?)\s*(?:m2|m²|kvm|kvadratmeter|hours?|timer|stk|meter)/i);
-    const scopeValue = m2Match ? Number(m2Match[1].replace(',', '.')) : null;
+    const unit = matchedTemplate?.pricing_unit;
+    const dimensions = unit === 'hour' ? 'hours?|timer?' : unit === 'point' ? 'stk|points?|units?' :
+      unit === 'lm' ? 'meter|lm' : 'm2|m²|kvm|kvadratmeter';
+    const measures = [...siteNotes.matchAll(new RegExp(String.raw`(\d+(?:[.,]\d+)?)\s*(?:${dimensions})(?![\p{L}\d])`, 'giu'))];
+    const scopeValue = unit === 'fixed' || unit === 'callout' ? 1 :
+      measures.length === 1 ? Number(measures[0][1].replace(',', '.')) : null;
 
-    if (scopeValue === null || !Number.isFinite(scopeValue)) {
+    if (scopeValue === null || !Number.isFinite(scopeValue) || scopeValue <= 0) {
       const promptReply = buildMeasurementPromptForProjectType(
         contextText,
         matchedTemplate?.name ?? null,
@@ -2151,6 +2486,7 @@ export async function tryHandleTenantCopilotAction(input: {
     let autoResearchNote = '';
     if (!matchedTemplate && isLiveWebSearchConfigured()) {
       const research = await runLiveWebResearch({
+        quoteTask: true,
         query: `Danish trade contractor material specs, labor benchmark, and BR18 rules for: ${siteNotes}`,
         isDanish: input.isDanish,
       }).catch(() => null);
@@ -2368,7 +2704,7 @@ export async function tryHandleTenantCopilotAction(input: {
         from public.knowledge_items
        where tenant_id = ${input.tenantId}::uuid
          and is_active = true
-         and category in ('owner_preference', 'researched_resource', 'workspace_doc')
+         and category in ('owner_memory', 'owner_preference', 'researched_resource', 'workspace_doc')
        order by priority desc, updated_at desc
        limit 20
     `).catch(() => []);

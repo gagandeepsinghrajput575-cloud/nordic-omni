@@ -400,7 +400,7 @@ export function AgencyCommandCenter({ mode, defaultSlug }: AgencyCommandCenterPr
             if (e.target === e.currentTarget) setOpen(false);
           }}
         >
-          <div className="w-full max-w-2xl">{panel}</div>
+          <div className="w-full max-w-2xl max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain">{panel}</div>
         </div>
       ) : null}
     </>

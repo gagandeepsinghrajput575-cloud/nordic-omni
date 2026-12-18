@@ -262,6 +262,7 @@ export interface MunicipalAccessInput {
 }
 
 export interface UnitEconomicsCalcInput {
+  explicitHours?: number | null;
   catalogItemId: string;
   scopeValue?: number | null;
   roundtripKm?: number | null;
@@ -1755,7 +1756,12 @@ export function computeUnitEconomicsQuote(
   const profile = ledger.profile;
   const video = input.videoInspection ?? null;
 
-  const rawScope =
+  const hours = input.explicitHours === undefined ? input.scopeValue : input.explicitHours;
+  if (template.pricing_unit === 'hour' && (hours == null || !Number.isFinite(hours) || hours <= 0 ||
+      hours < template.min_scope_value || hours > template.max_scope_value)) {
+    throw new Error('Explicit hours within the configured range are required.');
+  }
+  const rawScope = template.pricing_unit === 'hour' ? hours :
     input.scopeValue ?? resolveTrustedVisualScopeValue(video) ?? template.default_scope_value;
   const scope =
     template.pricing_unit === 'fixed' || template.pricing_unit === 'callout'

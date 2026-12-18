@@ -1,8 +1,15 @@
+import { legacyQuantity, explicitHours } from '../estimation';
+import { emergencyFee } from '../showcase/receptionist-guard';
+import { receptionistFacts } from '../showcase/receptionist-facts';
 import {
   appendChatMessage,
+  ensureChatEstimateCalculation,
+  estimateAskFingerprint,
+  findReusableChatEstimate,
   type ChatContactContext,
   loadChatMessages,
   mergeContactMemory,
+  tagChatEstimateAsk,
   updateChatContactState,
 } from '@/lib/db/chat';
 import {
@@ -155,6 +162,12 @@ export async function handleReceptionistTextTurn({
         fallbackUsed = outcome.fallbackUsed;
         return outcome.result;
       })();
+  if (emergency) {
+    result.reply += emergencyFee(receptionistFacts({
+      pricing_catalog: context.tenant.pricing_catalog,
+      emergency_fee_dkk: context.agent.escalation_policy.emergency_fee_dkk,
+    }), isDanish);
+  }
   // Any escalation (deterministic or LLM-detected) must clear pricing and
   // inspection payloads, exactly like the forced path.
   if (forced || result.escalation?.needed) {
@@ -245,8 +258,20 @@ export async function handleReceptionistTextTurn({
         mediaSquareMeters: trustedVisualScope,
         mediaInspection: latestInspection,
       });
+      // One session may ask the same pricing question repeatedly. Reuse the
+      // first estimate for an identical normalized ask + scope inside the
+      // window instead of inserting another row and inflating pipeline value.
+      const askFingerprint = estimateAskFingerprint(text, {
+        squareMeters: effectiveSquareMeters,
+      });
+      const reusableEstimate = await findReusableChatEstimate({
+        tenantId: context.tenant.id,
+        contactId,
+        fingerprint: askFingerprint,
+      }).catch(() => null);
       const unitEconomics = await tryCalculateTenantUnitEconomics(context.tenant.id, {
         catalogItemId: result.estimate.catalog_item_id,
+        explicitHours: explicitHours(text),
         scopeValue: effectiveSquareMeters,
         isEmergency: Boolean(latestInspection?.active_emergency_detected),
         propertyAgeYear: result.estimate.property_age_year ?? null,
@@ -284,10 +309,9 @@ export async function handleReceptionistTextTurn({
             const legacy = calculateEstimate(
               context.tenant.pricing_catalog,
               result.estimate!.catalog_item_id,
-              effectiveSquareMeters,
+              legacyQuantity(context.tenant.pricing_catalog.find(i => i.id === result.estimate!.catalog_item_id), effectiveSquareMeters, text),
             );
-            // The legacy calculator also returns hours in `squareMeters` for
-            // hourly catalog items, so only area-priced items may persist it.
+            // Only area-priced items may persist a measurement.
             const legacyAreaPriced = isCatalogItemAreaPriced(
               context.tenant.pricing_catalog.find(
                 (entry) => entry.id === result.estimate!.catalog_item_id,
@@ -307,44 +331,83 @@ export async function handleReceptionistTextTurn({
             };
           })();
 
-      estimateId = await recordChatEstimate({
-        tenantId: context.tenant.id,
-        contactId,
-        projectId: activeProjectId,
-        catalogItemId: result.estimate.catalog_item_id,
-        projectType: result.estimate.project_type,
-        scopeDetails: result.estimate.scope_details,
-        squareMeters: estimate.squareMeters,
-        minimum: estimate.minimum,
-        maximum: estimate.maximum,
-        midpoint: estimate.midpoint,
-        followupNotes: result.estimate.followup_notes,
-        unitEconomics,
-      });
-
-      await upsertCustomerProjectRecord({
-        tenantId: context.tenant.id,
-        contactId,
-        projectId: activeProjectId,
-        projectType: result.estimate.project_type,
-        scopePatch: {
+      if (reusableEstimate) {
+        // Identical re-ask: same estimate id, no new project_estimates row.
+        estimateId = reusableEstimate.id;
+        estimateView = sanitizePublicEstimatePayload({
+          service: reusableEstimate.projectType || estimate.service,
+          squareMeters: reusableEstimate.squareMeters,
+          estimatedHoursMin: reusableEstimate.estimatedHoursMin ?? undefined,
+          estimatedHoursMax: reusableEstimate.estimatedHoursMax ?? undefined,
+          minimumIncVatDkk: reusableEstimate.minimum,
+          maximumIncVatDkk: reusableEstimate.maximum,
+          midpointIncVatDkk: reusableEstimate.midpoint,
+          language: isDanish ? 'da' : 'en',
+          basis: reusableEstimate.projectType || estimate.service,
+        });
+      } else {
+        estimateId = await recordChatEstimate({
+          tenantId: context.tenant.id,
+          contactId,
+          projectId: activeProjectId,
+          catalogItemId: result.estimate.catalog_item_id,
           projectType: result.estimate.project_type,
-          squareMeters: estimate.squareMeters,
           scopeDetails: result.estimate.scope_details,
-        },
-      }).catch(() => null);
+          squareMeters: estimate.squareMeters,
+          minimum: estimate.minimum,
+          maximum: estimate.maximum,
+          midpoint: estimate.midpoint,
+          followupNotes: result.estimate.followup_notes,
+          unitEconomics,
+        });
 
-      estimateView = sanitizePublicEstimatePayload({
-        service: estimate.service,
-        squareMeters: estimate.squareMeters,
-        estimatedHoursMin: estimate.estimatedHoursMin,
-        estimatedHoursMax: estimate.estimatedHoursMax,
-        minimumIncVatDkk: estimate.minimum,
-        maximumIncVatDkk: estimate.maximum,
-        midpointIncVatDkk: estimate.midpoint,
-        language: isDanish ? 'da' : 'en',
-        basis: estimate.service,
-      });
+        await upsertCustomerProjectRecord({
+          tenantId: context.tenant.id,
+          contactId,
+          projectId: activeProjectId,
+          projectType: result.estimate.project_type,
+          scopePatch: {
+            projectType: result.estimate.project_type,
+            squareMeters: estimate.squareMeters,
+            scopeDetails: result.estimate.scope_details,
+          },
+        }).catch(() => null);
+
+        if (estimateId) {
+          await tagChatEstimateAsk({
+            tenantId: context.tenant.id,
+            contactId,
+            estimateId,
+            fingerprint: askFingerprint,
+          }).catch(() => undefined);
+          // A shown range must always have a calculation snapshot behind it.
+          await ensureChatEstimateCalculation({
+            tenantId: context.tenant.id,
+            contactId,
+            estimateId,
+            projectType: result.estimate.project_type,
+            scopeDetails: result.estimate.scope_details,
+            squareMeters: estimate.squareMeters,
+            minimumIncVatDkk: estimate.minimum,
+            maximumIncVatDkk: estimate.maximum,
+            midpointIncVatDkk: estimate.midpoint,
+            estimatedHoursMin: estimate.estimatedHoursMin,
+            estimatedHoursMax: estimate.estimatedHoursMax,
+          }).catch(() => null);
+        }
+
+        estimateView = sanitizePublicEstimatePayload({
+          service: estimate.service,
+          squareMeters: estimate.squareMeters,
+          estimatedHoursMin: estimate.estimatedHoursMin,
+          estimatedHoursMax: estimate.estimatedHoursMax,
+          minimumIncVatDkk: estimate.minimum,
+          maximumIncVatDkk: estimate.maximum,
+          midpointIncVatDkk: estimate.midpoint,
+          language: isDanish ? 'da' : 'en',
+          basis: estimate.service,
+        });
+      }
       }
     } catch {
       result.reply = isDanish

@@ -1,5 +1,6 @@
 'use client';
 
+import { formatTime } from '@/lib/i18n/format';
 import { useActionState, useState } from 'react';
 import {
   Bot,
@@ -62,6 +63,9 @@ export function CallTransferControlPanel({
   const [transfers, setTransfers] = useState<CallTransferRow[]>(recentTransfers);
 
   const matchedNumber = availableNumbers.find((n) => n.e164 === selectedDid);
+  const effectiveHandoffPhone = transferTargetPhone.trim() || config.ownerPhone.trim();
+  const handoffArmed = receptionMode === 'human_forward' || (receptionMode === 'hybrid' && transferEnabled);
+  const handoffNeedsPhone = handoffArmed && !effectiveHandoffPhone;
 
   async function handleProvisionSip() {
     if (!selectedDid.trim()) {
@@ -166,13 +170,17 @@ export function CallTransferControlPanel({
               </Select>
             </Field>
 
-            <Field htmlFor="call-reception-mode" label="Reception & handoff mode">
+            <Field htmlFor="call-reception-mode" label="Reception & handoff mode" hint="Applies to the next inbound call; a call already in progress is not moved.">
               <Select
                 id="call-reception-mode"
                 name="receptionMode"
                 value={receptionMode}
                 disabled={pending}
-                onChange={(e) => setReceptionMode(e.target.value as 'voice_ai' | 'human_forward' | 'hybrid')}
+                onChange={(e) => {
+                  const next = e.target.value as 'voice_ai' | 'human_forward' | 'hybrid';
+                  setReceptionMode(next);
+                  if (next === 'voice_ai') setTransferEnabled(false);
+                }}
               >
                 <option value="hybrid">Hybrid — AI answers, live SIP transfer to owner when needed</option>
                 <option value="voice_ai">Voice AI only — qualify & log callbacks (no live transfer)</option>
@@ -249,7 +257,8 @@ export function CallTransferControlPanel({
                 <input
                   type="checkbox"
                   name="transferEnabled"
-                  checked={transferEnabled}
+                  checked={transferEnabled && receptionMode !== 'voice_ai'}
+                  disabled={receptionMode === 'voice_ai'}
                   onChange={(e) => setTransferEnabled(e.target.checked)}
                   className="h-4 w-4 accent-[var(--text)]"
                 />
@@ -327,11 +336,17 @@ export function CallTransferControlPanel({
               <PhoneForwarded size={15} className="mb-1.5 text-[var(--accent-primary)]" />
               <strong className="text-[var(--text)]">Direct Human Forward</strong>
               <br />
-              Immediately transfers inbound PSTN calls to the owner phone via LiveKit SIP without AI screening.
+              Immediately transfers inbound PSTN calls to the owner phone via LiveKit SIP without AI screening. If the transfer cannot be placed, the caller continues with the AI.
             </p>
           </div>
 
           <div className="space-y-2 px-5 pb-4">
+            {handoffNeedsPhone ? (
+              <FormAlert tone="error">
+                Add an owner transfer phone before saving. Human handoff cannot dial an empty number, so
+                calls would fall back to the AI or to a callback.
+              </FormAlert>
+            ) : null}
             {state.error || state.message ? (
               <FormAlert tone={state.error ? 'error' : 'success'}>
                 {state.error || state.message}
@@ -445,7 +460,7 @@ export function CallTransferControlPanel({
                       </Badge>
                     </div>
                     <span className="font-mono text-[11px] text-[var(--muted)]">
-                      {tr.initiated_by} · {new Date(tr.created_at).toLocaleTimeString('da-DK', { hour: '2-digit', minute: '2-digit' })}
+                      {tr.initiated_by} · {formatTime(tr.created_at, 'da', { hour: '2-digit', minute: '2-digit' })}
                     </span>
                   </div>
                   <p className="mt-1 text-[12px] text-[var(--text-secondary)]">

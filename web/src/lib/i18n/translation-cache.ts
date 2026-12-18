@@ -1,3 +1,4 @@
+import { detectActiveChatLanguage } from '../ai/chat-language';
 import type { AppLocale } from './locale';
 
 const MAX_CACHE_ENTRIES = 200;
@@ -35,6 +36,19 @@ export function setCachedTranslation(locale: AppLocale, text: string, translated
     if (oldestKey === undefined) break;
     memoryCache.delete(oldestKey);
   }
+}
+
+/**
+ * Whether `text` is plausibly not already in `locale`, using the same
+ * two-sided language heuristic as the chat turn handler. Ambiguous text is
+ * treated as translatable so Danish never silently survives in the EN UI.
+ */
+export function shouldTranslateText(text: string, locale: AppLocale): boolean {
+  const trimmed = text.trim();
+  if (!trimmed) return false;
+  const danishGuess = detectActiveChatLanguage(trimmed, 'da');
+  const englishGuess = detectActiveChatLanguage(trimmed, 'en');
+  return !(danishGuess === locale && englishGuess === locale);
 }
 
 export type TranslationFetcher = (locale: AppLocale, text: string) => Promise<string>;

@@ -10,7 +10,7 @@
 **NORDIC-OMNI** is the product platform operated by **Scalix Elite** (led by Gagan). It sells a done-for-you **24/7 AI Receptionist, Lead-Intake, Quoting, and Operations System** to **Danish SMB trades & contractors** (builders, roofers, plumbers, electricians, renovation firms).
 
 ### The Core Problem Being Solved
-A Danish contractor misses calls while on-site or after hours (e.g., 8:30 PM on a Tuesday). Homeowners who hit voicemail call the next contractor on Google. NORDIC-OMNI answers in under a second in natural Danish (`da-DK`) or English (`en`), qualifies the job using the contractor's real services and business hours, captures measurements/photos, and hands the structured lead to the owner.
+A Danish contractor misses calls while on-site or after hours (e.g., 8:30 PM on a Tuesday). Homeowners who hit voicemail call the next contractor on Google. NORDIC-OMNI answers in natural Danish (`da-DK`) or English (`en`), qualifies the job using the contractor's real services and business hours, captures measurements/photos, and hands the structured lead to the owner.
 
 ### Gagan's Core Philosophy (Zero Bloat)
 - **Connective narrative over extra dashboards:** Every UI surface must serve either:
@@ -43,7 +43,7 @@ On a **demo** workspace (`workspace.kind === "demo"`), the experience is strictl
 4. **Step 4 — Try Agent 1 (Customer Receptionist) (`ShowcaseExperience.tsx`)**
    - Lets the prospect test their own company's AI receptionist as if they were a customer calling after hours.
    - Dynamic prompt chips and playground presets are derived strictly from the tenant's real configured `services` (never hardcoded roof/bathroom fallbacks).
-   - Includes **Instant lead-to-call** (browser test call or automated qualification callback) and a clearly labeled simulated voice script preview.
+   - Includes **Instant lead-to-call** (browser test call works today; an automated qualification callback needs telephony/SMS) and a clearly labeled simulated voice script preview.
    - Agent 1 must stay strictly in its customer-facing receptionist role—never breaking into sales mode.
 5. **Step 5 — Talk to Agent 2 (Owner Setup Assistant) (`OwnerSetupAssistant.tsx`)**
    - Mounted only when `workspace.kind === "demo"`.
@@ -148,3 +148,16 @@ You can read and follow any `SKILL.md` in these local directories:
 1. **Personalized Video Assets (R2 / `web/.env.local`):** Set `NEXT_PUBLIC_SHOWCASE_VIDEO_URL` (and optional poster/VTT URLs) once the MP4s are uploaded. Until then, `ShowcaseIntroVideo` intentionally shows the playback-unavailable fallback modal and docks cleanly to `Click here → Guide`.
 2. **Real-phone voice test:** End-to-end PSTN/DID call check with the LiveKit `agent-worker`.
 3. **Git commit & push:** Review uncommitted changes on `feature/check-2` and commit/push only when Gagan explicitly instructs.
+
+---
+
+## 8. Recent Updates (Dec 15–16, 2026)
+
+- **Sales Closer & Knowledge Base:**
+  - Updated `web/src/lib/showcase/kb/scalix-sales-kb.md`, `owner-assistant-playbook.md`, and `web/docs/sms.md` (with `DownsellFeatureCards`, `DanishCostComparisonCards`, `GlobalPortalAiDock`, `TypingDots`, `QuoteInlineEditor`, and `@human` smart routing).
+  - **55+ customers hate robots:** Updated to acknowledge they hate robotic "press 1 for X" menus, while realistic-sounding AI speaking calm Danish lets them get their job handled fast instead of hitting voicemail—with direct transfer to the owner whenever anyone asks.
+  - **Office/wife already answers:** Updated to position the AI Toggle as after-hours (post-16:00), holiday, and overflow backup during prime homeowner research hours (17:00–21:00 and weekends), avoiding voicemail drop-offs and asking what happens today at 17:30, on weekends, or when 2–3 people call at once.
+- **Voice, SMS & Contact Integration:**
+  - Configured Telnyx SMS dispatch, 35-minute LiveKit demo receptionist call cap, and clickable FlyNumber/email contact links.
+- **Local Server:**
+  - Production server running on `http://localhost:3111`.

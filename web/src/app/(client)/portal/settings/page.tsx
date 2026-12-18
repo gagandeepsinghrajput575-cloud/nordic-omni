@@ -10,6 +10,7 @@ import { requireUser } from '@/lib/auth/guard';
 import { resolvePortalTenant } from '@/lib/auth/portal-context';
 import { getAgentConfig, getTenantFacts, listKnowledge } from '@/lib/db/queries';
 import { Badge, Card, CardHeader } from '@/components/ui/core';
+import { Term } from '@/components/ui/Term';
 import { PageHeader } from '@/components/ui/feedback';
 import { SettingsPanels } from '@/components/portal/SettingsPanels';
 import { CostLedgerPanel } from '@/components/portal/CostLedgerPanel';
@@ -60,7 +61,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const knowledgePanel = (
     <Card>
       <CardHeader
-        title={t('Vidensbase', 'Knowledge Base')}
+        title={<Term k="knowledgeBase">{t('Vidensbase', 'Knowledge Base')}</Term>}
         hint={t('Her kan du se de oplysninger, der er gemt til din AI.', 'See the information saved for your AI.')}
         action={<Badge tone="accent">{knowledge.length}</Badge>}
       />

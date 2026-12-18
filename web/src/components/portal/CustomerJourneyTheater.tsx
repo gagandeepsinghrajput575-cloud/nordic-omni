@@ -1,28 +1,25 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { usePhoneLayout } from './usePhoneLayout';
+import { Component, Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { useFocusTrap } from '@/components/ui/overlay';
 import {
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
-  Compass,
+  ChevronDown,
   ExternalLink,
   Pause,
   Play,
   X,
 } from 'lucide-react';
 import {
-  SPRING,
   SPRING_SOFT,
   springFor,
-  staggerFor,
 } from '@/lib/motion/springs';
 import { buttonClass } from '@/components/ui/form';
 import {
-  GLASS_SUBTLE_STYLE,
-  GLASS_SURFACE_STYLE,
   KineticHeadline,
   MagnifyingText,
 } from '@/components/portal/TheaterPrimitives';
@@ -30,6 +27,92 @@ import {
   CustomerJourneyVideoStage,
   type JourneySceneId,
 } from '@/components/portal/CustomerJourneyVideoStage';
+
+// Keep navigation and the current explanation available if a visual fails.
+export class SceneBoundary extends Component<{
+  position: number;
+  children: ReactNode;
+  description: string;
+  retry: string;
+  pause: () => void;
+}> {
+  state = { failed: false, position: this.props.position };
+  static getDerivedStateFromError() { return { failed: true }; }
+  static getDerivedStateFromProps(props: { position: number }, state: { position: number }) {
+    return props.position === state.position ? null : { position: props.position, failed: false };
+  }
+  componentDidCatch(error: Error) {
+    this.props.pause();
+    console.error('Customer guide visual failed at step', this.props.position + 1, error);
+  }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return <div role="status" className="rounded-xl bg-[var(--panel)] p-5">
+      <p>{this.props.description}</p>
+      <button type="button" className="mt-3 min-h-11 underline" onClick={() => this.setState({ failed: false })}>
+        {this.props.retry}
+      </button>
+    </div>;
+  }
+}
+
+export interface TheaterBoundaryLabels {
+  title: string;
+  description: string;
+  retry: string;
+  next: string;
+  close: string;
+}
+
+// The last line of defence for the whole theater body: a failed animation or
+// stage render must never reach the page-level error boundary.
+export class TheaterBoundary extends Component<{
+  position: number;
+  children: ReactNode;
+  labels: TheaterBoundaryLabels;
+  onClose: () => void;
+  onNext: () => void;
+}> {
+  state = { failed: false, position: this.props.position, generation: 0 };
+  static getDerivedStateFromError() { return { failed: true }; }
+  static getDerivedStateFromProps(props: { position: number }, state: { position: number }) {
+    return props.position === state.position ? null : { position: props.position, failed: false };
+  }
+  componentDidCatch(error: Error) {
+    console.error('Customer guide failed at step', this.props.position + 1, error);
+  }
+  private retry = () => this.setState((state: { generation: number }) => ({ failed: false, generation: state.generation + 1 }));
+  render() {
+    if (this.state.failed) {
+      const { labels } = this.props;
+      return <div role="alert" className="m-4 w-full max-w-md self-center justify-self-center rounded-2xl border border-[var(--line)] bg-[var(--panel)] p-5 text-[var(--text)]">
+        <h2 className="text-lg font-semibold">{labels.title}</h2>
+        <p className="mt-1 text-sm text-[var(--text-secondary)]">{labels.description}</p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <button type="button" onClick={this.retry} className={buttonClass('primary', 'sm', '!min-h-11')}>{labels.retry}</button>
+          <button type="button" onClick={this.props.onNext} className={buttonClass('secondary', 'sm', '!min-h-11')}>{labels.next}</button>
+          <button type="button" onClick={this.props.onClose} className={buttonClass('secondary', 'sm', '!min-h-11')}>{labels.close}</button>
+        </div>
+      </div>;
+    }
+    return <div className="contents" data-theater-boundary="">
+      <Fragment key={this.state.generation}>{this.props.children}</Fragment>
+    </div>;
+  }
+}
+
+export function sceneAt(scenes: JourneyScene[], index: number) {
+  return scenes[index] ?? scenes[0];
+}
+
+export function beatAt(scene: JourneyScene, beat: number) {
+  return scene?.beats?.[beat] ?? scene?.beats?.[0] ?? { step: '01', label: '' };
+}
+
+export function phoneRowAt(rows: string[][] | undefined, chapter: number, row: number, fallback: string) {
+  return rows?.[chapter]?.[row] ?? rows?.[0]?.[row] ?? fallback;
+}
+
 
 interface SceneBeat {
   step: string;
@@ -39,12 +122,9 @@ interface SceneBeat {
 interface JourneyScene {
   id: JourneySceneId;
   shortLabel: string;
-  act: string;
   headline: string;
-  story: string;
   beats: SceneBeat[];
   benefits: string[];
-  highlight: string;
   beatDurationMs: number;
 }
 
@@ -53,7 +133,7 @@ export interface CustomerJourneyTheaterProps {
   tenantSlug: string;
   isDanish: boolean;
   onClose: () => void;
-  onTryLiveDemo: () => void;
+  onTryLiveDemo?: () => void;
   demoActionLabel?: string;
   onSwitchToOwner: () => void;
 }
@@ -74,16 +154,8 @@ export function CustomerJourneyTheater({
     () => [
       {
         id: 'discovery',
-        shortLabel: t('1. Google 24/7', '1. Google 24/7'),
-        act: t('Akt 1 · Google & Hjemmeside', 'Act 1 · Google & Website'),
-        headline: t(
-          'Kunden ser at du har **åbent dag og nat**',
-          'They see you are **open day and night**',
-        ),
-        story: t(
-          `En person har brug for hjælp lige nu. De finder ${tenantName} på Google eller din hjemmeside, ser at I har åbent 24/7, og kan skrive eller ringe med ét tryk.`,
-          `Someone needs help right now. They find ${tenantName} on Google or your website, see you are open 24/7, and can text or call you in one tap.`,
-        ),
+        shortLabel: t('Find virksomheden', 'Find the business'),
+        headline: t('En kunde finder dig **efter lukketid**', 'A customer finds you **after hours**'),
         beats: [
           {
             step: '01',
@@ -111,37 +183,25 @@ export function CustomerJourneyTheater({
           t('De møder aldrig en lukket dør — heller ikke kl. 21 om aftenen.', 'They never hit a "Sorry, we are closed" wall — even at 9 PM.'),
           t('De føler sig hjulpet med det samme i stedet for at ringe til naboen.', 'They feel helped right away instead of calling your competitor.'),
         ],
-        highlight: t(
-          'Fra Google-søgning til **direkte kontakt** på 2 sekunder.',
-          'From Google search to **talking to you** in 2 seconds.',
-        ),
         beatDurationMs: 9000,
       },
       {
         id: 'pickup',
-        shortLabel: t('2. 0,8s Svar', '2. 0.8s Call'),
-        act: t('Akt 2 · Mobilopkald & Svar', 'Act 2 · Mobile Call Pickup'),
-        headline: t(
-          'Telefonen tages på **første ring — nul ventetid**',
-          'Picked up on the **first ring — zero waiting**',
-        ),
-        story: t(
-          'De trykker "Ring nu" på mobilen. Din venlige AI-hjælper svarer på under ét sekund og snakker præcis som et rigtigt menneske.',
-          'They tap Call Now on their phone. Your friendly helper picks up in under a second and talks just like a real person.',
-        ),
+        shortLabel: t('Telefonopkald', 'Phone call'),
+        headline: t('**Receptionisten** tager opkaldet', 'The **receptionist** picks up'),
         beats: [
           {
             step: '01',
             label: t(
-              'Svarer på **0,8 sekunder** — ingen kedelig ventemusik.',
-              'Answers in **0.8 seconds** — no boring hold music.',
+              'Kunden trykker på **Ring nu**.',
+              'The customer taps **Call now**.',
             ),
           },
           {
             step: '02',
             label: t(
-              'Forklarer **priser, tider og område** i et helt roligt sprog.',
-              'Explains **prices, hours, and area** in plain, friendly words.',
+              '**AI-receptionisten** svarer og præsenterer sig.',
+              'The **AI receptionist** answers and introduces itself.',
             ),
           },
           {
@@ -156,24 +216,12 @@ export function CustomerJourneyTheater({
           t('Ingen ventetid og ingen telefonsvarer, som folk bare lægger på.', 'Zero hold time and no voicemail box that people hang up on.'),
           t('Det føles varmt og menneskeligt — som at tale med din bedste medarbejder.', 'Feels warm and human — like talking to your best office helper.'),
         ],
-        highlight: t(
-          'Hvert eneste opkald bliver **taget pænt og hurtigt**.',
-          'Every single caller gets **warm, instant help**.',
-        ),
         beatDurationMs: 9000,
       },
       {
         id: 'sms_projects',
-        shortLabel: t('3. SMS Projekter', '3. SMS Proof'),
-        act: t('Akt 3 · SMS med tidligere projekter', 'Act 3 · Permission + Past Projects'),
-        headline: t(
-          'Spørger pænt om lov og **sender ægte billeder på SMS**',
-          'Asks nicely, then **texts real photos of your work**',
-        ),
-        story: t(
-          'Midt i snakken spørger AI’en høfligt: "Må jeg sende billeder af vores tidligere arbejde til din mobil?" Kunden siger ja og ser beviset med det samme.',
-          'Mid-call, your helper politely asks: "Can I text you photos of our past work?" The customer says yes and sees real proof right on their phone.',
-        ),
+        shortLabel: t('Projektbilleder', 'Project photos'),
+        headline: t('Kunden får **billeder på SMS**', 'The customer gets **photos by text**'),
         beats: [
           {
             step: '01',
@@ -185,15 +233,15 @@ export function CustomerJourneyTheater({
           {
             step: '02',
             label: t(
-              'Sender **ægte billeder** af færdige opgaver direkte på SMS.',
-              'Texts **real photos** of finished jobs straight to their phone.',
+              'Kunden siger **ja tak** til at modtage billeder.',
+              'The customer **agrees** to receive photos by text.',
             ),
           },
           {
             step: '03',
             label: t(
-              'Lægger **garanti og anmeldelser** med i samme besked.',
-              'Includes **warranty and 5-star proof** in the same thread.',
+              'Kunden får **projektbilleder** på SMS.',
+              'The customer receives **project photos** by text.',
             ),
           },
         ],
@@ -201,24 +249,12 @@ export function CustomerJourneyTheater({
           t('Kunden ser med egne øjne, at I laver flot arbejde.', 'Customers see with their own eyes that you do great work.'),
           t('De stoler på dit firma, allerede inden I mødes.', 'They trust your brand before you even shake hands.'),
         ],
-        highlight: t(
-          'Bygger **ægte tillid** på få sekunder direkte på deres mobil.',
-          'Builds **instant trust** right inside their text messages.',
-        ),
         beatDurationMs: 9000,
       },
       {
         id: 'quote_priority',
-        shortLabel: t('4. VIP Tilbud', '4. VIP Quote'),
-        act: t('Akt 4 · Hurtigt tilbud & VIP-prioritet', 'Act 4 · Fast Quote & Priority'),
-        headline: t(
-          'Hurtigt klart tilbud + **ejeren sætter dem forrest i køen**',
-          'Clear fast quote + **owner puts them on priority**',
-        ),
-        story: t(
-          'Efter et par enkle spørgsmål får kunden en helt klar pris — og en personlig besked om, at ejeren har sat dem som prioritet.',
-          'After a couple of easy questions, they get a clear price breakdown — plus a personal note that the owner put them on priority.',
-        ),
+        shortLabel: t('Tilbud', 'Quote'),
+        headline: t('Kunden ser **hvad prisen dækker**', 'The customer sees **what’s included**'),
         beats: [
           {
             step: '01',
@@ -246,24 +282,12 @@ export function CustomerJourneyTheater({
           t('De slipper for at vente i dagevis bare for at få en pris.', 'No waiting days just to find out what the job will cost.'),
           t('De føler sig som en VIP-kunde — ikke bare et nummer i rækken.', 'They feel like a VIP — never just another number in line.'),
         ],
-        highlight: t(
-          'Fuld **gennemsigtighed i prisen** + en varm VIP-følelse.',
-          'Crystal-clear **honest pricing** + VIP personal care.',
-        ),
         beatDurationMs: 9000,
       },
       {
         id: 'lead_to_booked',
-        shortLabel: t('5. Booket', '5. Booked'),
-        act: t('Akt 5 · Fra henvendelse til kalender', 'Act 5 · Lead Closed to Booked'),
-        headline: t(
-          'Fra første besked til **booket tid & færdigt arbejde**',
-          'From first message to **booked visit to job done**',
-        ),
-        story: t(
-          'Kunden vælger en tid der passer dem, aftalen låses i din kalender, og dit hold møder op og klarer opgaven til tiden.',
-          'The customer picks a time that works, it locks straight onto your calendar, and your team shows up and gets the job done.',
-        ),
+        shortLabel: t('Booking', 'Booking'),
+        headline: t('Fra aftale til **udført arbejde**', 'From booking to **job done**'),
         beats: [
           {
             step: '01',
@@ -275,8 +299,8 @@ export function CustomerJourneyTheater({
           {
             step: '02',
             label: t(
-              '**Tid booket** i kalenderen — ingen frem-og-tilbage opkald.',
-              '**Visit booked** on your calendar — no back-and-forth phone tag.',
+              '**Besøgsønske** sendt til ejeren — du bekræfter tiden.',
+              '**Visit request** sent to the owner — you confirm the time.',
             ),
           },
           {
@@ -291,24 +315,12 @@ export function CustomerJourneyTheater({
           t('Det tager sekunder at booke en tid i stedet for fem opkald.', 'Booking takes seconds instead of five missed phone calls.'),
           t('Ingen glemte aftaler eller beskeder der bliver væk.', 'Zero forgotten promises or lost customer notes.'),
         ],
-        highlight: t(
-          'En **tryg og nem oplevelse** fra første klik til færdig opgave.',
-          'A **smooth, stress-free ride** from hello to finished work.',
-        ),
         beatDurationMs: 9000,
       },
       {
         id: 'review_popup',
-        shortLabel: t('6. 5★ Anmeldelse', '6. 5★ Review'),
-        act: t('Akt 6 · Øjeblikkelig Google-anmeldelse', 'Act 6 · Instant Polite Review'),
-        headline: t(
-          'Venlig popup der **kopierer teksten & åbner Google**',
-          'Polite popup that **copies their words & opens Google**',
-        ),
-        story: t(
-          'Lige når opgaven er færdig, får kunden en sød besked. De vælger stjerner, skriver én linje, og så kopieres den automatisk over i Google.',
-          'Right when the job finishes, your app sends a polite message. They pick their stars, write one short line, and it copies automatically into Google.',
-        ),
+        shortLabel: t('Anmeldelse', 'Review'),
+        headline: t('Kunden deler **sin oplevelse**', 'The customer **leaves a review**'),
         beats: [
           {
             step: '01',
@@ -333,13 +345,9 @@ export function CustomerJourneyTheater({
           },
         ],
         benefits: [
-          t('Det tager kun 10 sekunder for kunden — intet besvær.', 'Takes the customer only 10 seconds — zero hassle.'),
+          t('Kunden kan læse teksten igennem, før den deles.', 'The customer can review the text before posting.'),
           t('Dit firma får mange flere ægte 5-stjernede Google-anmeldelser.', 'Your brand collects more real 5-star Google reviews effortlessly.'),
         ],
-        highlight: t(
-          'Flere **5-stjernede anmeldelser** lige mens kunden er gladest.',
-          'More **5-star Google reviews** right while they are happiest.',
-        ),
         beatDurationMs: 9000,
       },
     ],
@@ -349,369 +357,175 @@ export function CustomerJourneyTheater({
   const [index, setIndex] = useState(0);
   const [activeBeat, setActiveBeat] = useState<0 | 1 | 2>(0);
   const [direction, setDirection] = useState<-1 | 1>(1);
-  const [playing, setPlaying] = useState(true);
-  const [pausedByClick, setPausedByClick] = useState(false);
-  const activeScene = scenes[index] ?? scenes[0];
-
-  const jumpToScene = useCallback(
-    (targetIdx: number, targetBeat: 0 | 1 | 2 = 0, pauseAutoPlay = true) => {
-      const clamped = Math.max(0, Math.min(scenes.length - 1, targetIdx));
-      if (clamped !== index) {
-        setDirection(clamped < index ? -1 : 1);
-        setIndex(clamped);
-      } else if (targetBeat !== activeBeat) {
-        setDirection(targetBeat < activeBeat ? -1 : 1);
-      }
-      setActiveBeat(targetBeat);
-      if (pauseAutoPlay) {
-        setPlaying(false);
-        setPausedByClick(true);
-      }
-    },
-    [index, activeBeat, scenes.length],
-  );
-
-  // Auto-resume playing after 20 seconds when the user clicked a specific step/tab
-  useEffect(() => {
-    if (playing || !pausedByClick || reduceMotion) return;
-    const resumeTimer = window.setTimeout(() => {
-      setPlaying(true);
-      setPausedByClick(false);
-    }, 20000);
-    return () => window.clearTimeout(resumeTimer);
-  }, [playing, pausedByClick, index, activeBeat, reduceMotion]);
-
-  // Comfortable reading pace: advance beat 0 -> 1 -> 2, then move to next act
-  useEffect(() => {
-    if (!playing || reduceMotion) return;
-    const timer = window.setTimeout(() => {
-      if (activeBeat < 2) {
-        setDirection(1);
-        setActiveBeat((b) => (b + 1) as 0 | 1 | 2);
-      } else {
-        setDirection(1);
-        setActiveBeat(0);
-        setIndex((curr) => (curr + 1 < scenes.length ? curr + 1 : 0));
-      }
-    }, activeScene.beatDurationMs);
-    return () => {
-      window.clearTimeout(timer);
-    };
-  }, [index, activeBeat, playing, reduceMotion, scenes.length, activeScene.beatDurationMs]);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-      if (e.key === ' ') {
-        e.preventDefault();
-        setPlaying((p) => !p);
-      }
-      if (e.key === 'ArrowRight') {
-        if (activeBeat < 2) {
-          jumpToScene(index, (activeBeat + 1) as 0 | 1 | 2, true);
-        } else {
-          jumpToScene(Math.min(scenes.length - 1, index + 1), 0, true);
-        }
-      }
-      if (e.key === 'ArrowLeft') {
-        if (activeBeat > 0) {
-          jumpToScene(index, (activeBeat - 1) as 0 | 1 | 2, true);
-        } else {
-          jumpToScene(Math.max(0, index - 1), 2, true);
-        }
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose, scenes.length, index, activeBeat, jumpToScene]);
-
-  const progressPct = ((index + 1) / scenes.length) * 100;
-  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const phone = usePhoneLayout();
+  const safeIndex = Math.min(Math.max(index, 0), Math.max(scenes.length - 1, 0));
+  const activeScene = sceneAt(scenes, safeIndex);
+  const activeBeats = activeScene?.beats?.length ? activeScene.beats : [{ step: '01', label: '' }];
+  const activeBeatRow = beatAt(activeScene, activeBeat);
+  const activeBenefit = activeScene?.benefits?.[0];
+  const phoneScenes = [
+    [t('Efter lukketid','After hours'), t('Kunden finder dig på Google.', 'A customer finds you on Google.'), t('Kunden ser, at receptionisten kan svare nu.', 'They see the receptionist can answer now.'), t('Kunden vælger at ringe.', 'They choose to call.')],
+    [t('Det første opkald','The first call'), t('Kunden ringer fra profilen.', 'The customer calls from your profile.'), t('Receptionisten præsenterer sig.', 'The receptionist introduces itself.'), t('Kunden spørger ind til weekenden.', 'The caller asks about weekends.')],
+    [t('Opfølgning på SMS','Follow-up by text'), t('Receptionisten spørger om lov først.', 'The receptionist asks permission first.'), t('Kunden siger ja til en SMS.', 'The customer agrees to a text.'), t('Kunden får et projekteksempel.', 'The customer receives a project example.')],
+    [t('Prisoverslag','Cost estimate'), t('Skift opgave for at se et andet overslag.', 'Choose a project to compare estimates.'), t('Kunden ser den samlede pris inkl. moms.', 'The customer sees the total including VAT.'), t('Du gennemgår udkastet før afsendelse.', 'You review the draft before sending.')],
+    [t('Fra kontakt til besøg','From enquiry to visit'), t('Henvendelsen lander i din indbakke.', 'The enquiry reaches your inbox.'), t('Du aftaler en tid med kunden.', 'You agree on a time with the customer.'), t('Du markerer opgaven som udført.', 'You mark the job complete.')],
+    [t('Kundens anmeldelse','Customer review'), t('Kunden bliver bedt om feedback.', 'The customer is invited to leave feedback.'), t('Kunden vælger selv stjerner og tekst.', 'They choose a rating and write a review.'), t('Kunden gennemgår teksten før deling.', 'They review the text before posting.')],
+  ];
+  const phoneTitle = phoneRowAt(phoneScenes, safeIndex, 0, activeScene?.shortLabel ?? '');
+  const phoneCaption = (row: number, fallback: string) => phoneRowAt(phoneScenes, safeIndex, row, fallback);
+  const position = safeIndex * 3 + activeBeat;
+  const count = Math.max(scenes.length * 3, 1);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
   useFocusTrap(dialogRef, true, onClose);
 
+  const move = useCallback((target: number, auto = false) => {
+    if (!Number.isFinite(target)) return;
+    const next = ((Math.trunc(target) % count) + count) % count;
+    const nextIndex = Math.min(Math.floor(next / 3), Math.max(scenes.length - 1, 0));
+    if (!auto) setPlaying(false);
+    setDirection(next < position ? -1 : 1);
+    setIndex(nextIndex);
+    setActiveBeat((next % 3) as 0 | 1 | 2);
+    if (nextIndex !== index) {
+      scrollRef.current?.scrollTo(0, 0);
+    } else if (scrollRef.current && stageRef.current) {
+      const scroller = scrollRef.current;
+      const offset = stageRef.current.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+      if (window.matchMedia?.('(max-width: 639px)')?.matches) scroller.scrollTo(0, 0);
+      else if (offset < 0) scroller.scrollBy(0, offset);
+    }
+  }, [count, index, position, scenes.length]);
+
+  useEffect(() => {
+    if (!playing) return;
+    const pause = () => setPlaying(false);
+    const observer = typeof IntersectionObserver === 'function'
+      ? new IntersectionObserver(entries => {
+          const entry = entries[0];
+          if (entry && !entry.isIntersecting) pause();
+        })
+      : null;
+    if (observer && stageRef.current) observer.observe(stageRef.current);
+    document.addEventListener('visibilitychange', pause);
+    const beatDuration = Number.isFinite(activeScene?.beatDurationMs) ? activeScene.beatDurationMs : 9000;
+    const timer = window.setTimeout(() => {
+      if (position === count - 1) pause();
+      else move(position + 1, true);
+    }, beatDuration);
+    return () => {
+      observer?.disconnect();
+      document.removeEventListener('visibilitychange', pause);
+      window.clearTimeout(timer);
+    };
+  }, [playing, position, count, move, activeScene?.beatDurationMs]);
+
   return (
-    <motion.div
-      ref={dialogRef}
-      tabIndex={-1}
-      initial={reduceMotion ? false : { opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={reduceMotion ? undefined : { opacity: 0 }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-2 backdrop-blur-md sm:p-6"
-      role="dialog"
-      aria-modal="true"
+    <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true"
       aria-label={t('Kundeoplevelse', 'Customer Journey')}
-    >
-      <motion.div
-        initial={reduceMotion ? false : { opacity: 0, y: 22, scale: 0.97 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        exit={reduceMotion ? undefined : { opacity: 0, y: 14, scale: 0.97 }}
+      onKeyDown={event => {
+        if (event.target instanceof HTMLSelectElement) return;
+        if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+          event.preventDefault();
+          move(position + (event.key === 'ArrowRight' ? 1 : -1));
+        } else if (event.key === ' ' && event.target === event.currentTarget) {
+          event.preventDefault();
+          setPlaying(value => !value);
+        }
+      }}
+      className="fixed inset-0 z-[80] grid place-items-center bg-black/60 sm:p-5">
+      <TheaterBoundary position={position} onClose={onClose} onNext={() => move(position + 1)}
+        labels={{
+          title: t('Guiden kunne ikke vises', 'The guide could not be shown'),
+          description: t('Du kan prøve igen, gå videre eller lukke guiden. Resten af siden virker stadig.', 'You can retry, go to the next step, or close the guide. The rest of the page still works.'),
+          retry: t('Prøv igen', 'Retry'),
+          next: t('Næste', 'Next'),
+          close: t('Luk', 'Close'),
+        }}>
+      <motion.div initial={reduceMotion ? false : {opacity: 0, y: 12}} animate={{opacity: 1, y: 0}}
         transition={springFor(reduceMotion, SPRING_SOFT)}
-        style={GLASS_SURFACE_STYLE}
-        className="relative flex max-h-[94dvh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-[var(--line)] sm:max-h-[92vh] sm:rounded-3xl"
-      >
-        {/* Top timeline bar */}
-        <div className="h-1.5 w-full bg-[var(--surface-raised)]/70">
-          <motion.div
-            className="h-full bg-[var(--accent-primary)]"
-            animate={{ width: `${progressPct}%` }}
-            transition={springFor(reduceMotion, SPRING_SOFT)}
-          />
-        </div>
-
-        {/* Header */}
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-3">
-          <div className="flex items-center gap-2.5">
-            <span className="inline-flex items-center rounded-md border border-[var(--accent-line)] bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--accent-primary)]">
-              {t('Kundens rejse', 'Customer Journey')}
-            </span>
-            <span className="text-[12.5px] font-medium text-[var(--text-muted)]">{tenantName}</span>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onSwitchToOwner}
-              className="hidden min-h-[44px] items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-raised)] px-3 text-[12px] font-medium text-[var(--text-muted)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--text)] sm:inline-flex"
-            >
-              {t('Se ejer-guide', 'Switch to owner guide')}
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label={t('Luk', 'Close')}
-              className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-raised)] hover:text-[var(--text)]"
-            >
-              <X size={16} />
-            </button>
-          </div>
+        className="theater-surface flex h-dvh min-h-0 w-full max-w-5xl flex-col overflow-hidden bg-[var(--panel)] pt-[env(safe-area-inset-top)] text-[var(--text)] sm:h-auto sm:max-h-[92dvh] sm:rounded-3xl">
+        <header className="flex shrink-0 items-center gap-3 px-4 py-2 sm:px-6">
+          <label className="relative flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg focus-within:ring-2">
+            <span className="text-sm font-semibold tabular-nums text-[var(--accent-primary)]">{safeIndex+1} / {scenes.length}</span>
+            <span className="truncate text-sm font-semibold">{activeScene?.shortLabel ?? ''}</span>
+            <ChevronDown size={16} className="shrink-0"/>
+            <select className="absolute inset-0 h-full w-full cursor-pointer text-base opacity-0"
+              aria-label={t('Vælg kapitel', 'Choose chapter')} value={safeIndex}
+              onClick={() => setPlaying(false)} onChange={e => move((Number(e.target.value) || 0)*3)}>
+              {scenes.map((scene,i) => <option key={scene.id} value={i}>{i+1}. {scene.shortLabel}</option>)}
+            </select>
+          </label>
+          <button type="button" onClick={onClose} aria-label={t('Luk','Close')} className="grid size-11 shrink-0 place-items-center rounded-full bg-[var(--surface-raised)]"><X size={18}/></button>
         </header>
-
-        {/* Step-by-Step Feature Jump Bar + High-Visibility Viewing Guide */}
-        <div className="flex flex-col gap-2.5 border-b border-[var(--border-subtle)] bg-[var(--surface-raised)]/45 px-4 py-3 sm:px-5">
-          <div className="flex snap-x snap-mandatory items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            {scenes.map((scene, idx) => {
-              const isCurrent = idx === index;
-              return (
-                <button
-                  key={scene.id}
-                  type="button"
-                  onClick={() => jumpToScene(idx, 0, true)}
-                  className={`min-h-[40px] shrink-0 snap-start rounded-full border px-3.5 py-1.5 text-[12px] font-medium transition-colors ${
-                    isCurrent
-                      ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)] text-[var(--accent-primary)]'
-                      : 'border-[var(--border-subtle)] bg-[var(--panel)]/70 text-[var(--text-muted)] hover:border-[var(--accent-line)] hover:text-[var(--text)]'
-                  }`}
-                >
-                  {scene.shortLabel}
-                </button>
-              );
-            })}
-          </div>
-          <div className="flex items-center gap-2 text-[12px] text-[var(--text)]">
-            <Compass size={14} className="shrink-0 text-[var(--accent-primary)]" aria-hidden />
-            <p className="leading-snug">
-              <span className="font-semibold text-[var(--accent-primary)]">
-                {t('Nem visning:', 'Easy viewing:')}{' '}
-              </span>
-              {t(
-                'Klik på en fane eller et trin (01–03) for at hoppe frem eller tilbage.',
-                'Click any tab above or step (01–03) to jump forward or back.',
-              )}
-            </p>
-          </div>
+        <div aria-hidden className="flex shrink-0 gap-1 px-4 sm:px-6">
+          {scenes.map((scene,i) => <div key={scene.id} className="h-1 flex-1 overflow-hidden rounded-full bg-[var(--line)]">
+            <div className="h-full bg-[var(--accent-primary)] motion-safe:transition-[width]" style={{width: i < safeIndex ? '100%' : i === safeIndex ? (Math.min(activeBeat+1, activeBeats.length)*100/activeBeats.length)+'%' : '0%'}}/>
+          </div>)}
         </div>
-
-        {/* Main 2-column cinematic body (video first on mobile, side-by-side on desktop) */}
-        <div className="grid flex-1 grid-cols-1 overflow-y-auto overscroll-contain lg:grid-cols-[1fr_1.15fr]">
-          {/* Left: Clean Headline, 3 Clickable Steps & 1 Clear Customer Benefit */}
-          <div className="order-2 flex flex-col justify-between border-t border-[var(--border-subtle)] p-4 sm:p-6 lg:order-1 lg:border-r lg:border-t-0 lg:p-8">
-              <motion.div
-                key={activeScene.id}
-                initial={reduceMotion ? false : { opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={springFor(reduceMotion, SPRING_SOFT)}
-                className="space-y-4"
-              >
-                <span className="inline-block font-mono text-[11.5px] font-semibold uppercase tracking-[0.08em] text-[var(--accent-primary)]">
-                  {activeScene.act} · {index + 1}/{scenes.length}
-                </span>
-
-                <KineticHeadline
-                  text={activeScene.headline}
-                  as="h2"
-                  disableMagnify
-                  className="display text-[23px] font-semibold leading-[1.16] tracking-[-0.025em] text-[var(--text)] sm:text-[27px]"
-                />
-
-                {/* Clickable numbered step-by-step micro-beats */}
-                <motion.ol
-                  initial={reduceMotion ? false : 'hidden'}
-                  animate="show"
-                  variants={{
-                    hidden: {},
-                    show: { transition: staggerFor(reduceMotion, 0.09, 0.08) },
-                  }}
-                  className="space-y-2.5 pt-1"
-                >
-                  {activeScene.beats.map((beatItem, beatIdx) => {
-                    const isBeatActive = beatIdx === activeBeat;
-                    return (
-                      <motion.li
-                        key={`${activeScene.id}-${beatItem.step}`}
-                        variants={{
-                          hidden: reduceMotion ? { opacity: 1 } : { opacity: 0, x: -10 },
-                          show: {
-                            opacity: 1,
-                            x: 0,
-                            transition: springFor(reduceMotion, SPRING),
-                          },
-                        }}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => jumpToScene(index, beatIdx as 0 | 1 | 2, true)}
-                          className="w-full text-left"
-                        >
-                          <div
-                            style={GLASS_SUBTLE_STYLE}
-                            className={`rounded-xl border px-3.5 py-2.5 transition-colors ${
-                              isBeatActive
-                                ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)]'
-                                : 'border-[var(--border-subtle)] hover:border-[var(--accent-line)]'
-                            }`}
-                          >
-                            <div className="flex items-start gap-3">
-                              <span
-                                className={`mt-0.5 inline-flex h-5 min-w-[24px] items-center justify-center rounded-md border px-1 font-mono text-[10.5px] font-bold ${
-                                  isBeatActive
-                                    ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--accent-contrast)]'
-                                    : 'border-[var(--accent-line)] bg-[var(--accent-soft)] text-[var(--accent-primary)]'
-                                }`}
-                              >
-                                {beatItem.step}
-                              </span>
-                              <span className="text-[12.5px] leading-snug text-[var(--text-secondary)]">
-                                <MagnifyingText text={beatItem.label} disableMagnify />
-                              </span>
-                            </div>
-                          </div>
-                        </button>
-                      </motion.li>
-                    );
-                  })}
-                </motion.ol>
-
-                <div
-                  style={GLASS_SUBTLE_STYLE}
-                  className="rounded-2xl border border-[var(--accent-line)] bg-[var(--accent-soft)] px-4 py-3"
-                >
-                  <div className="flex items-start gap-2.5 text-[12.5px] leading-snug text-[var(--text)]">
-                    <CheckCircle2 size={15} className="mt-0.5 shrink-0 text-[var(--accent-primary)]" aria-hidden />
-                    <div>
-                      <span className="font-semibold text-[var(--accent-primary)]">
-                        {t('Derfor elsker kunderne det:', 'Why customers love it:')}{' '}
-                      </span>
-                      <span>{activeScene.benefits[0]}</span>
-                    </div>
-                  </div>
-                </div>
-              </motion.div>
-
-            {/* Scene Navigation & Actions */}
-            <div className="mt-6 space-y-4 pt-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-1.5">
-                  {scenes.map((scene, idx) => (
-                    <button
-                      key={scene.id}
-                      type="button"
-                      onClick={() => jumpToScene(idx, 0, true)}
-                      aria-label={scene.act}
-                      className={`h-2 rounded-full transition-[width,background-color] ${
-                        idx === index
-                          ? 'w-7 bg-[var(--accent-primary)]'
-                          : 'w-2 bg-[var(--border-control)] hover:bg-[var(--text-muted)]'
-                      }`}
-                    />
-                  ))}
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPausedByClick(false);
-                      setPlaying((p) => !p);
-                    }}
-                    aria-label={playing ? t('Pause', 'Pause') : t('Fortsæt afspilning', 'Resume auto-play')}
-                    title={playing ? t('Pause', 'Pause') : t('Fortsæt afspilning', 'Resume auto-play')}
-                    className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)] text-[var(--text)] transition-colors hover:border-[var(--accent-primary)]"
-                  >
-                    {playing ? <Pause size={15} /> : <Play size={15} />}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={index === 0 && activeBeat === 0}
-                    onClick={() => {
-                      if (activeBeat > 0) {
-                        jumpToScene(index, (activeBeat - 1) as 0 | 1 | 2, true);
-                      } else {
-                        jumpToScene(Math.max(0, index - 1), 2, true);
-                      }
-                    }}
-                    className={`${buttonClass('secondary', 'sm')} !min-h-[44px]`}
-                  >
-                    <ArrowLeft size={13} aria-hidden />
-                    {t('Tilbage', 'Back')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (activeBeat < 2) {
-                        jumpToScene(index, (activeBeat + 1) as 0 | 1 | 2, true);
-                      } else {
-                        jumpToScene(index + 1 < scenes.length ? index + 1 : 0, 0, true);
-                      }
-                    }}
-                    className={`${buttonClass('primary', 'sm')} !min-h-[44px]`}
-                  >
-                    {index === scenes.length - 1 && activeBeat === 2
-                      ? t('Start forfra', 'Replay')
-                      : t('Næste', 'Next')}
-                    <ArrowRight size={13} aria-hidden />
-                  </button>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2 border-t border-[var(--border-subtle)] pt-4">
-                <button
-                  type="button"
-                  onClick={onTryLiveDemo}
-                  className={`${buttonClass('secondary', 'sm')} !min-h-[44px]`}
-                >
-                  <ExternalLink size={13} className="text-[var(--accent-primary)]" />
-                  {demoActionLabel ?? t(`Prøv rigtig AI-demo for ${tenantSlug}`, 'Try real live AI voice room')}
-                </button>
-              </div>
+        <div ref={scrollRef} onPointerDown={() => setPlaying(false)} onWheel={() => setPlaying(false)}
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain sm:flex-auto">
+          <div className={phone ? 'phone-story' : 'grid grid-cols-1 gap-4 p-6 lg:grid-cols-[0.9fr_1.1fr] lg:gap-8'}>
+            <div aria-live={playing ? 'off' : 'polite'} className="min-w-0 lg:self-end">
+              <p className="mb-1 truncate text-sm text-[var(--text-secondary)]">Demo · {tenantName}</p>
+              {phone ? <h2 className="display text-2xl font-semibold leading-tight tracking-tight">{phoneTitle}</h2> : <KineticHeadline text={activeScene?.headline ?? ''} as="h2" disableMagnify className="display text-2xl font-semibold leading-tight tracking-tight sm:text-3xl"/>}
+            </div>
+            <p aria-live={playing ? 'off' : 'polite'} className="-mt-2 text-sm leading-5 text-[var(--text-secondary)] sm:hidden">
+              {phoneCaption(activeBeat + 1, activeBeatRow.label.replaceAll('**', ''))}
+            </p>
+            <div data-story-stage="" ref={stageRef} className="min-w-0 overflow-hidden rounded-2xl lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-center">
+              <SceneBoundary position={position} pause={() => setPlaying(false)}
+                description={activeBeatRow.label.replaceAll('**', '')}
+                retry={t('Prøv at vise scenen igen', 'Retry scene')}>
+              <CustomerJourneyVideoStage sceneId={activeScene?.id ?? 'discovery'}
+                beat={activeBeat} direction={direction} playing={playing} tenantName={tenantName} tenantSlug={tenantSlug} isDanish={isDanish}/>
+              </SceneBoundary>
+            </div>
+            <div>
+              <ol className="sm:space-y-1 max-sm:flex max-sm:justify-center max-sm:gap-2">
+                {activeBeats.map((item,i) => (
+                  <li key={`${item.step}-${i}`}>
+                    <button type="button" aria-label={phone ? phoneCaption(i+1, item.label.replaceAll('**', '')) : item.label.replaceAll('**', '')} onClick={() => move(safeIndex*3+i)} aria-current={activeBeat===i ? 'step' : undefined}
+                      className="flex min-h-11 min-w-11 w-full items-center max-sm:justify-center gap-3 rounded-xl px-3 py-2 text-left text-sm leading-5 text-[var(--text-secondary)] aria-[current=step]:bg-[var(--accent-soft)] aria-[current=step]:text-[var(--text)]">
+                      <span className="font-mono text-xs font-semibold text-[var(--accent-primary)]">{item.step}</span>
+                      <span className="max-sm:hidden"><MagnifyingText text={item.label} disableMagnify/></span>
+                    </button>
+                  </li>
+                ))}
+              </ol>
+              {activeBenefit ? <p className="mt-4 hidden sm:flex gap-2 border-t border-[var(--line)] pt-4 text-sm"><CheckCircle2 size={16} className="mt-0.5 shrink-0 text-[var(--accent-primary)]"/>{activeBenefit}</p> : null}
+              <div className="flex flex-wrap items-center justify-between gap-1">
+              {phone && onTryLiveDemo && <button type="button" className="min-h-11 text-sm font-semibold text-[var(--accent-primary)]" onClick={onTryLiveDemo}>{t('Prøv selv','Try it live')}</button>}
+              <button type="button" className="min-h-11 text-sm underline underline-offset-4" onClick={onSwitchToOwner}>{t('Se ejer-guiden','Switch to owner guide')}</button></div>
             </div>
           </div>
-
-          {/* Right: Multi-Beat Glassy Animated Video Stage */}
-          <div className="order-1 min-w-0 overflow-hidden lg:order-2">
-            <CustomerJourneyVideoStage
-              sceneId={activeScene.id}
-              sceneIndex={index}
-              totalScenes={scenes.length}
-              beat={activeBeat}
-              direction={direction}
-              playing={playing}
-              tenantName={tenantName}
-              tenantSlug={tenantSlug}
-              isDanish={isDanish}
-            />
-          </div>
         </div>
+        <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] px-4 pt-3 pb-[calc(12px+env(safe-area-inset-bottom))] sm:px-6">
+          {!phone && onTryLiveDemo && <button type="button" onClick={onTryLiveDemo} className="flex min-h-11 items-center gap-2 text-sm font-medium">
+            {demoActionLabel ?? t('Prøv receptionisten','Try the receptionist')}<ExternalLink size={15}/>
+          </button>}
+          <div className="ml-auto flex items-center gap-2 max-sm:w-full">
+            <button type="button" className="grid size-11 place-items-center rounded-xl bg-[var(--surface-raised)]" onClick={() => {
+                if (!playing) {
+                  scrollRef.current?.scrollTo(0, 0);
+                  if (position === count - 1) move(0);
+                }
+                setPlaying(!playing);
+              }}
+              aria-label={playing ? t('Pause','Pause') : t('Afspil automatisk','Play automatically')}>
+              {playing ? <Pause size={18}/> : <Play size={18}/>}
+            </button>
+            <button type="button" disabled={position===0} onClick={() => move(position-1)}
+              className={buttonClass('secondary','sm','!min-h-11 max-sm:flex-1')}><ArrowLeft size={15}/>{t('Tilbage','Back')}</button>
+            <button type="button" onClick={() => move(position+1)} className={buttonClass('primary','sm','guide-next !min-h-12 px-5 text-sm font-semibold max-sm:flex-[1.6]')}>
+              {position===count-1 ? t('Start forfra','Replay') : t('Næste','Next')}<ArrowRight size={15}/>
+            </button>
+          </div>
+        </footer>
       </motion.div>
-    </motion.div>
+      </TheaterBoundary>
+    </div>
   );
 }

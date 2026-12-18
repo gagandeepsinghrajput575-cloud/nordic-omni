@@ -1,5 +1,6 @@
 'use client';
 
+import { formatDateTime } from '@/lib/i18n/format';
 import React, { use, useCallback, useEffect, useState } from 'react';
 import {
   AlertCircle,
@@ -59,6 +60,7 @@ interface PublicOfferData {
   withdrawn_at: string | null;
   completed_at: string | null;
   accepted_artifact_sha256: string | null;
+  receipt_acknowledged_at: string | null;
   contact_name: string | null;
 }
 
@@ -80,7 +82,7 @@ interface OfferResponse {
 }
 
 const dkk = (value: number) =>
-  Math.round(value).toLocaleString('da-DK', { maximumFractionDigits: 0 });
+  value.toLocaleString('da-DK', { maximumFractionDigits: 2 });
 
 export default function PublicFormalOfferPage({
   params,
@@ -119,6 +121,22 @@ export default function PublicFormalOfferPage({
     void loadOffer();
   }, [loadOffer]);
 
+  async function acknowledgeReceipt(sha256: string) {
+    setSubmitting(true);
+    try {
+      const response = await fetch(`/api/quotes/offers/${token}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'acknowledge_receipt', sha256 }),
+      });
+      if (!response.ok) throw new Error();
+      await loadOffer();
+    } catch {
+      setActionMsg({ tone: 'error', text: 'Modtagelsen kunne ikke registreres. Prøv igen.' });
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   const handleAccept = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!data) return;
@@ -153,6 +171,10 @@ export default function PublicFormalOfferPage({
         tone: 'success',
         text: 'Tilbuddet er nu godkendt. Din varige aftalebekræftelse er klar til download nedenfor.',
       });
+      if (typeof json.receiptUrl === 'string' && json.receiptUrl.startsWith('/offer/')) {
+        window.location.replace(json.receiptUrl);
+        return;
+      }
       await loadOffer();
     } catch (err: unknown) {
       setActionMsg({
@@ -241,13 +263,13 @@ export default function PublicFormalOfferPage({
                   ? 'success'
                   : isWithdrawn
                     ? 'warning'
-                    : offer.status === 'published'
+                    : displayStatus === 'published'
                       ? 'accent'
                       : 'neutral'
               }
               dot
             >
-              {displayStatus}
+              {{ published: 'Offentliggjort', draft: 'Kladde', accepted: 'Accepteret', withdrawn: 'Trukket tilbage', expired: 'Udløbet', superseded: 'Erstattet' }[displayStatus]}
             </Badge>
           </div>
           <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight">
@@ -377,7 +399,7 @@ export default function PublicFormalOfferPage({
             />
             <div className="p-5 space-y-4">
               <p className="text-sm text-[var(--text-secondary)]">
-                Godkendt den {offer.accepted_at ? new Date(offer.accepted_at).toLocaleString('da-DK') : '—'} via knappen{' '}
+                Godkendt den {offer.accepted_at ? formatDateTime(offer.accepted_at, 'da') : '—'} via knappen{' '}
                 <strong>{offer.accepted_cta_label || acceptCtaLabel}</strong>.
               </p>
               <div className="flex flex-wrap gap-3">
@@ -395,6 +417,14 @@ export default function PublicFormalOfferPage({
                   <FileText className="h-4 w-4" />
                   <span>Download bekræftelse (HTML)</span>
                 </a>
+                {offer.receipt_acknowledged_at ? (
+                  <p>Modtagelse bekræftet {formatDateTime(offer.receipt_acknowledged_at, 'da')}</p>
+                ) : isAccepted && offer.accepted_artifact_sha256 ? (
+                  <button type="button" className={buttonClass('secondary', 'md', 'min-h-[44px]')}
+                    disabled={submitting} onClick={() => void acknowledgeReceipt(offer.accepted_artifact_sha256!)}>
+                    Jeg har modtaget og gemt aftalebekræftelsen
+                  </button>
+                ) : null}
                 {isAccepted && offer.withdrawal_status === 'active' ? (
                   <button
                     type="button"
@@ -402,7 +432,7 @@ export default function PublicFormalOfferPage({
                     onClick={() => void handleWithdraw()}
                     className={buttonClass('ghost', 'md', 'min-h-[44px]')}
                   >
-                    Fortryd aftale (14 dages frist)
+                    Fortryd aftale
                   </button>
                 ) : null}
               </div>

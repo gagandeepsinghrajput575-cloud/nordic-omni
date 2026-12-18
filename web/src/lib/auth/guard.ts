@@ -54,11 +54,32 @@ export async function resolveTenant(
 // --- Route-handler variants (no redirects; return null so callers can 401) -----
 
 /**
- * The LOCAL_VIEWER_NO_AUTH session exists only to render the portal locally
- * without credentials. It must never write: every mutation path rejects it.
+ * Sessions synthesized for a viewer that must never write: the local
+ * LOCAL_VIEWER_NO_AUTH fallback and the public demo-link viewer. Every mutation
+ * path rejects them.
  */
-export function isReadOnlySession(session: Pick<SessionUser, 'isLocalViewerFallback'> | null): boolean {
-  return Boolean(session?.isLocalViewerFallback);
+export function isReadOnlySession(
+  session: Pick<SessionUser, 'isLocalViewerFallback' | 'isDemoViewer'> | null,
+): boolean {
+  return Boolean(session?.isLocalViewerFallback || session?.isDemoViewer);
+}
+
+/**
+ * Narrow, action-scoped allowlist for the ONE mutation a demo audience may
+ * perform: turning the AI receptionist on/off inside a `demo` workspace.
+ *
+ * This deliberately does NOT loosen `isReadOnlySession`: every other mutation
+ * path keeps rejecting demo and local-fallback sessions. Callers must still
+ * re-check `workspace_type = 'demo'` under a row lock before writing, so this
+ * can never be used to touch a real client workspace.
+ */
+export function canToggleDemoReceptionist(
+  session: Pick<SessionUser, 'isAgency' | 'isDemoViewer' | 'isLocalViewerFallback'> | null,
+  context: { isAgencyPreview: boolean; isDemoView: boolean },
+): boolean {
+  if (!session || session.isLocalViewerFallback) return false;
+  if (session.isDemoViewer) return context.isDemoView;
+  return session.isAgency && (context.isAgencyPreview || context.isDemoView);
 }
 
 export async function apiSession(): Promise<SessionUser | null> {
@@ -75,7 +96,7 @@ export function authorizeAuthenticatedMutation(
   session: SessionUser | null,
   tenantId: string,
 ): { ok: true; session: SessionUser } | { ok: false; status: 401 | 403; error: string } {
-  if (!session || session.mustChangePassword || session.isLocalViewerFallback) {
+  if (!session || session.mustChangePassword || isReadOnlySession(session)) {
     return {
       ok: false,
       status: 401,

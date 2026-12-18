@@ -1,0 +1,16 @@
+# OPTIONAL single-node LiveKit server config (compose profile "livekit").
+# WARNING: self-hosted LiveKit loses inference.STT. The worker must then use a
+# real STT plugin (e.g. livekit-plugins-deepgram with api.eu.deepgram.com), which
+# is not in agent-worker/requirements.txt yet. Prefer LiveKit Cloud for now.
+#
+# Replace the key/secret below with the same values as LIVEKIT_API_KEY /
+# LIVEKIT_API_SECRET in .env, then chmod 600 this file.
+port: 7880
+rtc:
+  tcp_port: 7881
+  udp_port: 7882
+  use_external_ip: true
+keys:
+  devkey: secret
+logging:
+  level: info

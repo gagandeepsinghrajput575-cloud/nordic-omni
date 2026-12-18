@@ -1,6 +1,15 @@
-# Scalix Elite Prospect Scraper (Windows 11 Ready · $0 Local Stack)
+# Scalix Elite Prospect Scraper (macOS and Windows)
 
-Lightweight local Python scraper using `patchright` (system Chrome, single tab at a time) + `Pillow` + `opencv-python-headless` + `pydantic` v2. Captures 2x Retina screenshots of each contractor's website and Google Business Profile (in both **Danish** and **English**) with exact `hours_bbox`, `reviews_bbox`, and `unanswered_bbox` coordinates for Remotion v4.
+Lightweight local Python scraper using `playwright` (one browser at a time) + `Pillow` + `opencv-python-headless` + `pydantic` v2. Captures 2x Retina screenshots of each contractor's website and Google Business Profile (in both **Danish** and **English**) with exact `hours_bbox`, `reviews_bbox`, and `unanswered_bbox` coordinates for Remotion v4.
+
+## Mac setup from the repository root
+
+```sh
+python3 -m pip install -r loom-engine/scraper/requirements.txt
+python3 -m playwright install chromium
+```
+
+Use the Mac commands in `web/docs/sms.md` for rendering. The scraper fills up to three slots with homepage images first, then visible Google listing photos. Check the selected photos before outreach. Failed or limited pages may produce a partial bundle. The manifest records the origin of each photo.
 
 ## 1. One-Time Setup on Windows 11 (PowerShell)
 
@@ -9,7 +18,7 @@ cd loom-engine\scraper
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-patchright install chrome
+python -m playwright install chromium
 ```
 
 ## 2. First Run (Warm Up Google Consent Once)

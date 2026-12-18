@@ -695,6 +695,8 @@
   transition: border-color var(--dur), box-shadow var(--dur), background-color var(--dur);
 }
 .input::placeholder { color: var(--muted); opacity: 0.85; }
+/* iOS Safari zooms the page when a focused field is under 16px. */
+@media (max-width: 640px) { .input { font-size: 16px; line-height: 22px; } }
 /* Hover lifts the border to the measured control grade (3:1 on every elevation). */
 .input:hover:not(:disabled) { border-color: var(--border-control); }
 .input:focus { border-color: var(--accent-primary); box-shadow: 0 0 0 3px var(--ring); outline: none; }
@@ -890,9 +892,57 @@ textarea.input { min-height: 96px; }
   .form-footer { padding: 14px 16px; }
 }
 @media (pointer: coarse) {
-  .btn, .btn.sm, .btn.icon-button, .quick-action { min-height: 44px; }
+  :root { --tap-min: 44px; }
+  .btn, .btn.sm, .btn.btn-sm, .btn.icon-button, .quick-action { min-height: 44px; }
   .nav-link { min-height: 46px; }
+  .el-nav-link { min-height: 44px; padding-block: 10px; }
 }
+/* Phone tab bar: reserve space so the AI dock and guide sheet sit above it. */
+:root { --portal-tabbar-h: 0px; }
+@media (max-width: 1023.98px) {
+  body:has(.phone-tabbar) { --portal-tabbar-h: calc(56px + env(safe-area-inset-bottom)); }
+}
+/* Today greeting: one quiet fade-in, disabled under reduced motion. */
+@keyframes today-greeting-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+.today-greeting { animation: today-greeting-in 0.45s var(--ease) both; }
+@media (prefers-reduced-motion: reduce) {
+  .today-greeting { animation: none; }
+}
+
+/* Guide primary action: breathe big/small so the next step is unmistakable. */@keyframes guide-next-breathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.05); }
+}
+.guide-next { animation: guide-next-breathe 2.4s var(--ease, ease-in-out) infinite; transform-origin: center; }
+@media (prefers-reduced-motion: reduce) {
+  .guide-next { animation: none; }
+}
+/* Height available to the mobile AI dock; the dock component lowers it while the keyboard is open. */
+:root { --dock-avail: calc(100dvh - 7rem); }
+@media (max-width: 640px), (pointer: coarse) {
+  .locale-segment { position: relative; }
+  .locale-segment::after { content: ''; position: absolute; inset-block: -10px; inset-inline: -2px; }
+}
+@media (max-width: 640px) {
+  :root { --tap-min: 44px; }
+  .btn, .btn.sm, .btn.btn-sm, .btn.icon-button, .quick-action { min-height: 44px; }
+  .nav-link { min-height: 46px; }
+  .el-nav-link { min-height: 44px; padding-block: 10px; }
+  .dock-chip-row { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+  .dock-chip-row::-webkit-scrollbar { display: none; }
+  .dock-chip-row > * { flex: 0 0 auto; }
+  .theater-surface {
+    background-color: var(--panel) !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    box-shadow: 0 10px 30px -12px rgb(0 0 0 / .35) !important;
+  }
+}
+.mobile-toolbar > div { flex-wrap: wrap; }
+.mobile-toolbar .btn { flex: 1 1 auto; justify-content: center; }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
@@ -915,7 +965,17 @@ textarea.input { min-height: 96px; }
 .showcase-video-placeholder-icon { display: grid; width: 52px; height: 52px; margin-bottom: 4px; place-items: center; border: 1px solid var(--border-subtle); border-radius: 50%; color: var(--accent-primary); }
 .showcase-video-placeholder p { margin: 0; color: var(--text-primary); font-size: 16px; font-weight: 600; }
 .showcase-video-placeholder p + p { color: var(--text-secondary); font-size: 14px; font-weight: 400; }
-.showcase-video-tap { position: absolute; left: 50%; top: 50%; display: inline-flex; min-height: 48px; align-items: center; gap: 9px; transform: translate(-50%, -50%); padding: 0 18px; border: 1px solid rgb(255 255 255 / .4); border-radius: 999px; background: rgb(20 20 20 / .88); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+.showcase-video-cover {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  background: radial-gradient(ellipse at top, #065f46, #132620 65%, #0d1a16);
+  color: #fff; pointer-events: none;
+}
+.showcase-video-cover span {
+  position: absolute; bottom: calc(50% + 38px); max-width: 90%; text-align: center;
+  font-size: clamp(16px, 2.7vw, 32px); font-weight: 550; letter-spacing: -.025em;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.showcase-video-tap { white-space: nowrap; position: absolute; left: 50%; top: 50%; display: inline-flex; min-height: 48px; align-items: center; gap: 9px; transform: translate(-50%, -50%); padding: 0 18px; border: 1px solid rgb(255 255 255 / .4); border-radius: 999px; background: rgb(20 20 20 / .88); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
 .showcase-video-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px clamp(16px, 3vw, 28px) 16px; color: var(--text-muted); font-size: 12px; }
 .showcase-video-skip { display: inline-flex; min-height: 44px; align-items: center; gap: 8px; padding: 0 15px; border: 0; border-radius: 999px; background: var(--accent-primary); color: var(--accent-contrast); font: inherit; font-weight: 600; cursor: pointer; }
 .showcase-video-skip:only-child { margin-inline-start: auto; }
@@ -3402,4 +3462,60 @@ button.pill[aria-pressed='true'], button.pill.is-active { color: var(--pill-acce
   outline: 2px solid var(--accent-primary);
   outline-offset: -2px;
   scroll-margin-top: 5rem;
+}
+
+@media (pointer: coarse) {
+  .btn.sm, [data-guide="ai-assistant"] button, [data-guide="ai-assistant"] select {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+
+/* Keep the end of the walkthrough target reachable above the fixed sheet. */
+@media (width < 80rem) {
+  #portal-guide-dock:has([data-owner-guide]) { padding: 0; }
+  #portal-guide-dock:has([data-owner-guide]) + main {
+    padding-bottom: calc(5rem + env(safe-area-inset-bottom) + var(--portal-tabbar-h));
+  }
+  #portal-guide-dock:has([data-owner-guide="expanded"]) + main {
+    padding-bottom: calc(53dvh + 1rem + env(safe-area-inset-bottom) + var(--portal-tabbar-h));
+  }
+}
+
+@media (width < 40rem) {
+  .locale-segment { min-width:44px; min-height:44px !important; }
+  [data-guide="leads-board"] :is(button,select) { min-height:44px; min-width:44px; }
+  [data-owner-guide="expanded"] {
+    inset:0; height:100dvh; max-height:100dvh !important; border:0; border-radius:0;
+    padding:env(safe-area-inset-top) 4px env(safe-area-inset-bottom);
+  }
+  [data-owner-guide="expanded"] > div:last-child { flex:1; }
+  #portal-guide-dock:has([data-owner-guide="expanded"]) + main { padding-bottom:calc(5rem + var(--portal-tabbar-h)); }
+  .phone-chat { display:flex; flex-direction:column; gap:12px; }
+  .phone-chat > * { margin-block:0; }
+  .phone-chat [data-welcome] { border:0; padding:clamp(8px,3dvh,32px) 0 12px; }
+  .phone-chat [data-welcome] [role=group] { margin-top:20px; }
+  .phone-chat [data-welcome] [role=group] button { flex:auto; border-radius:14px; }
+  .phone-chat:has([data-welcome]) > [role=log] { order:-2; }
+  .phone-chat:has([data-welcome]) > .phone-composer { order:-1; }
+  .phone-composer { padding:10px; border-radius:20px; }
+  .phone-composer textarea { font-size:16px; min-height:52px; height:64px; resize:none; }
+  .phone-composer > div { margin:0; }
+  .phone-composer button { font-size:13px; }
+  .phone-composer button[type=submit] { min-width:76px; }
+  .phone-chat .phone-starters summary { padding:10px 0; }
+  .phone-chat:has([data-welcome]) .phone-starters:not([open]) + .phone-composer { margin-top:0; }
+  .phone-story { display:flex; flex-direction:column; gap:12px; padding:16px; min-height:100%; }
+  .phone-story > [data-story-stage] { margin-block:auto; }
+  .phone-story [data-preview] { background:var(--surface-raised); border:1px solid var(--line); border-radius:20px; padding:16px; overflow-wrap:anywhere; }
+  .phone-story [data-preview] > * + * { margin-top:12px; }
+  .phone-story footer { padding:0; }
+  .phone-story .story-row { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:14px; }
+  .phone-story .story-row strong { white-space:nowrap; font-variant-numeric:tabular-nums; }
+  @media (height < 680px) {
+    .phone-story { gap:8px; padding:12px; }
+    .phone-story [data-preview] { padding:12px; }
+    .phone-story [data-preview] > * + * { margin-top:8px; }
+    .phone-chat [data-welcome] { padding:4px 0; }
+  }
 }

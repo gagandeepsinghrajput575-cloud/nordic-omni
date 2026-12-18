@@ -1,3 +1,4 @@
+import { parseDkk } from './quotes/parse-dkk';
 import type { z } from 'zod';
 import { PricingItemSchema } from '@/contracts/schemas';
 
@@ -21,11 +22,11 @@ function positiveNumber(value: unknown): number | null {
 }
 
 function legacyNumber(token: string): number | null {
-  const value = Number(token.replaceAll('.', '').replace(',', '.'));
+  const value = parseDkk(token);
   return Number.isFinite(value) && value > 0 ? value : null;
 }
 
-const LEGACY_NUMBER = String.raw`(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?`;
+const LEGACY_NUMBER = String.raw`\d+(?:[.,]\d+)*`;
 const LEGACY_BRACKET = new RegExp(
   String.raw`typisk\s+(${LEGACY_NUMBER})\s*-\s*(${LEGACY_NUMBER})`,
   'i',
@@ -39,7 +40,7 @@ function legacyBracket(unit: string): [number, number] | null {
   return low !== null && high !== null && low <= high ? [low, high] : null;
 }
 
-function inferVatIncluded(item: CatalogItem): boolean {
+export function inferVatIncluded(item: CatalogItem): boolean {
   if (typeof item.vat_included === 'boolean') return item.vat_included;
   if (/ekskl\.?\s*moms/i.test(item.unit) && !/inkl\.?\s*moms/i.test(item.unit)) {
     return false;
@@ -61,6 +62,9 @@ export function calculateEstimate(
     throw new EstimateError('This project type is not configured for a valid estimate.');
   }
   const item = parsed.data;
+  if (typeof item.vat_included !== 'boolean' && /ekskl\.?\s*moms/i.test(item.unit) && /inkl\.?\s*moms/i.test(item.unit)) {
+    throw new EstimateError('Conflicting VAT labels. Confirm the VAT basis.');
+  }
 
   let low = positiveNumber(item.estimate_min_dkk);
   let high = positiveNumber(item.estimate_max_dkk);
@@ -98,10 +102,11 @@ export function calculateEstimate(
       throw new EstimateError('The estimate exceeds the supported numeric range.');
     }
   } else if (model === 'per_hour') {
-    const hours = scope ?? 4;
+    if (scope === null) throw new EstimateError('Explicit hours are required for hourly estimates.');
+    const hours = scope;
     low *= hours;
     high *= hours;
-    scope = hours;
+    scope = null; // Hours must never be persisted as square metres.
     if (!Number.isFinite(low) || !Number.isFinite(high)) {
       throw new EstimateError('The estimate exceeds the supported numeric range.');
     }
@@ -119,4 +124,16 @@ export function calculateEstimate(
     squareMeters: scope,
     vatIncluded: inferVatIncluded(item),
   };
+}
+
+export function explicitHours(text: string): number | null {
+  const matches = [...text.matchAll(/(?:^|\s)(\d+(?:[.,]\d+)?)\s*(?:hours?|hrs?|timer?)\b/gi)];
+  if (matches.length !== 1 || /\d\s*(?:-|–|to|til)\s*\d+\s*(?:hours?|hrs?|timer?)\b/i.test(text)) return null;
+  const n = Number(matches[0][1].replace(',', '.'));
+  return n > 0 && n <= 100000 ? n : null;
+}
+
+export function legacyQuantity(item: CatalogItem | undefined, area: number | null | undefined, text: string) {
+  const hourly = item?.estimate_model === 'per_hour' || (!item?.estimate_model && /pr\.?\s*time|timetakst|\bhour\b/i.test(item?.unit ?? ''));
+  return hourly ? explicitHours(text) : area;
 }

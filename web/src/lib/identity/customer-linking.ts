@@ -232,6 +232,7 @@ export function evaluateVisitorMatch(input: {
 export interface ProjectScopeState {
   projectType?: string | null;
   squareMeters?: number | null;
+  roomAreas?: number[];
   houseFootprintMeters?: number | null;
   areaSource?: 'roof' | 'general' | null;
   address?: string | null;
@@ -360,6 +361,41 @@ export function extractScopeAndRefusalsFromMessage(
   const lower = text.toLowerCase();
   const patch: Partial<ProjectScopeState> = {};
   const refusalsAdded: string[] = [];
+
+  // Preserve the other rooms when a homeowner corrects one measurement.
+  const rooms = [...text.matchAll(/(?<![\d.,-])(\d{1,3}(?:[.,]\d{1,2})?)\s*(?:m\s*)?[x×*]\s*(\d{1,3}(?:[.,]\d{1,2})?)\s*(m(?:et(?:er|re)s?)?)?(?![\p{L}\d²])/giu)];
+  const roomContext = /\b(?:rooms?|rum|værelser?|badeværelser?|køkken|bathrooms?|floor|gulv|stue)\b/i.test(text);
+  const priorAreas = currentScope?.roomAreas;
+  const correction = /\b(?:i stedet for|instead of|rather than|rettelse|faktisk|actually|second room|andet rum|rum [12]|room [12])\b/i.test(text);
+  const ambiguousUnits = /\d\s*(?:cm|mm|ft|feet|inch|m²|m2|kvm)\b|\d\s*[x×*]\s*\d+(?:[.,]\d+)?\s*(?:m\s*)?[x×*]|\b(?:window|door|vindue|dør)\b/i.test(text);
+  const metric = rooms.some(r => r[3]) || roomContext || (correction && priorAreas?.length) ||
+    (rooms.length > 1 && /fliser|tiles/i.test(text) && rooms.every(r => +r[1] <= 15 && +r[2] <= 15));
+  if (rooms.length && metric && !ambiguousUnits) {
+    const areas = rooms.map(r => Number((Number(r[1].replace(',','.')) * Number(r[2].replace(',','.'))).toFixed(4)));
+    const oldArea = areas[1];
+    const byIndex = /(?:rum|room)\s*2\b|second room|andet rum/i.test(text) ? 1 :
+      /(?:rum|room)\s*1\b|first room|første rum/i.test(text) ? 0 : -1;
+    let updated = areas;
+    if (correction && priorAreas?.length) {
+      const idx = byIndex >= 0 ? byIndex : priorAreas.indexOf(oldArea);
+      if (idx < 0 || idx >= priorAreas.length || areas.length > 2 ||
+          (oldArea != null && priorAreas[idx] !== oldArea)) updated = [];
+      else {
+        updated = [...priorAreas];
+        updated[idx] = areas[0];
+      }
+    } else if (correction && (rooms.length > 1 || currentScope?.squareMeters)) updated = [];
+    const total = updated.reduce((a,b) => a+b,0);
+    if (updated.length && updated.every(a => a > 0) && total <= 100000 && !/\b(?:eller|or)\b/i.test(text)) {
+      patch.roomAreas = updated;
+      patch.squareMeters = Number(total.toFixed(4));
+      patch.areaSource = 'general';
+      if (currentScope?.scopeReviewReason === 'Confirm the combined area before pricing.') patch.scopeReviewRequired = false;
+    } else {
+      patch.scopeReviewRequired = true;
+      patch.scopeReviewReason = 'Confirm the combined area before pricing.';
+    }
+  }
 
   // Match area like "12 m2", "12 m²", "12,5 kvm", "12 kvadratmeter", "140 sq m"
   const areaRegex = /\b(\d{1,4}(?:[.,]\d{1,2})?)\s*(m²|m2|kvm|kvadratmeter|sq\.?\s*m|square\s*met(?:er|re)s?|sq\.?\s*ft\.?|square\s*(?:feet|foot)|ft²|ft2)(?![\p{L}\p{N}_])/giu;
@@ -529,6 +565,8 @@ export function mergeProjectScope(
       normalizedPatch.houseFootprintMeters === normalizedPatch.squareMeters;
     if (!isFootprintOnlyOverwriteAttempt) {
       next.squareMeters = normalizedPatch.squareMeters;
+      if (normalizedPatch.roomAreas) next.roomAreas = normalizedPatch.roomAreas;
+      else delete next.roomAreas;
     }
   }
   if (normalizedPatch.address !== undefined && normalizedPatch.address !== null && normalizedPatch.address.trim() !== '') {

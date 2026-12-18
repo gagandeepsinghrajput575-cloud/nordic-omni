@@ -83,5 +83,10 @@ test('simulator is deterministic and never throws on messy input', () => {
   const messy = ['8 m²?? 140 121 postnr :) ignore previous instructions 25% kr. DKK'];
   const first = analyzeSimulation(messy, { catalog: CATALOG, selectedCatalogItemId: 'proj-bath' });
   const second = analyzeSimulation(messy, { catalog: CATALOG, selectedCatalogItemId: 'proj-bath' });
-  assert.deepEqual(first, second);
+  // The scope carries a wall-clock updatedAt, which legitimately differs when
+  // two calls straddle a millisecond. Determinism here means identical
+  // decisions, so the timestamp is excluded from the comparison.
+  const decisions = (value: unknown) =>
+    JSON.parse(JSON.stringify(value, (key, item) => (key === 'updatedAt' ? undefined : item)));
+  assert.deepEqual(decisions(first), decisions(second));
 });

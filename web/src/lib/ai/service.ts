@@ -116,16 +116,15 @@ async function executeTool(
         ? context.hours.filter((row) => row.dayOfWeek >= 0)
         : context.hours;
       return {
-        result: `Opening hours for ${context.workspace.name}:\n${formatHours(scoped)}\nTimezone: ${context.workspace.timezone}. Human escalation: ${context.workspace.escalationPhone}.`,
+        result: `Opening hours for ${context.workspace.name}:\n${formatHours(scoped)}\nTimezone: ${context.workspace.timezone}.`,
         summary: 'Opening hours shared from schedule',
         leadCaptured: false,
       };
     }
     case 'escalate_call': {
-      const reason = readString(args, 'reason') || 'Caller requested a human';
       return {
-        result: `Escalation logged (${reason}). Warm transfer caller to ${context.workspace.escalationPhone}.`,
-        summary: `Escalation → ${context.workspace.escalationPhone}`,
+        result: `Human help requested. No transfer or notification confirmed.`,
+        summary: `Human help requested`,
         leadCaptured: false,
       };
     }
@@ -192,7 +191,7 @@ async function* localReplyStream(
     yield {
       type: 'tool',
       name: 'escalate_call',
-      summary: `Escalation → ${context.workspace.escalationPhone}`,
+      summary: `Human help requested`,
     };
   } else if (reply.tool === 'get_operating_hours') {
     yield { type: 'tool', name: 'get_operating_hours', summary: 'Opening hours shared from schedule' };
@@ -239,6 +238,7 @@ export async function* streamReceptionistReply(
   try {
     for (let round = 0; round < 3; round += 1) {
       let roundText = '';
+      const details: unknown[] = [];
       let toolCalls: OpenAIToolCall[] = [];
 
       for await (const event of client.streamChat({
@@ -252,6 +252,8 @@ export async function* streamReceptionistReply(
           roundText += event.text;
           finalText += event.text;
           yield { type: 'delta', text: event.text };
+        } else if (event.type === 'reasoning_details') {
+          details.push(...event.details);
         } else if (event.type === 'tool_calls') {
           toolCalls = event.toolCalls;
         } else if (event.type === 'error') {
@@ -266,6 +268,7 @@ export async function* streamReceptionistReply(
       messages.push({
         role: 'assistant',
         content: roundText || null,
+        ...(details.length ? { reasoning_details: details } : {}),
         tool_calls: toolCalls,
       });
 

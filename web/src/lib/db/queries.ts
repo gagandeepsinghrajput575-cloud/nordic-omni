@@ -150,6 +150,24 @@ export interface ContactRow {
   updated_at: string;
 }
 
+/**
+ * Pipeline value is always derived from the current contact rows, never a
+ * stored total: changing a price or adding a contact changes it on the next
+ * read. getTenantOverview() applies the same rule in SQL.
+ */
+export function pipelineValueDkk(
+  contacts: ReadonlyArray<Pick<ContactRow, 'estimated_value_dkk' | 'pipeline_stage'>>,
+  { excludeClosedLost = false }: { excludeClosedLost?: boolean } = {},
+): number {
+  return contacts.reduce(
+    (sum, contact) =>
+      excludeClosedLost && contact.pipeline_stage === 'closed_lost'
+        ? sum
+        : sum + (contact.estimated_value_dkk || 0),
+    0,
+  );
+}
+
 export async function listContacts(userId: string, tenantId: string, limit = 50): Promise<ContactRow[]> {
   return withUser(userId, async (tx) => {
     const rows = await tx`
@@ -463,6 +481,8 @@ export interface ContractorQuoteRow {
   withdrawal_status: 'none' | 'active' | 'withdrawn' | 'lost_on_completion';
   withdrawn_at: string | null;
   completed_at: string | null;
+  completed_work_percent?: number | null;
+  receipt_acknowledged_at?: string | null;
   accepted_snapshot_json: Record<string, unknown> | null;
   accepted_artifact_sha256: string | null;
   created_at: string;
@@ -487,6 +507,8 @@ export async function listContractorQuotes(
              expires_at, accepted_at, accepted_cta_label,
              early_start_requested, early_start_acknowledged,
              withdrawal_status, withdrawn_at, completed_at,
+             (to_jsonb(contractor_quotes)->>'completed_work_percent')::int as completed_work_percent,
+             to_jsonb(contractor_quotes)->>'receipt_acknowledged_at' as receipt_acknowledged_at,
              accepted_snapshot_json, accepted_artifact_sha256,
              created_at, updated_at
         from public.contractor_quotes
@@ -515,6 +537,8 @@ export async function getContractorQuote(
              expires_at, accepted_at, accepted_cta_label,
              early_start_requested, early_start_acknowledged,
              withdrawal_status, withdrawn_at, completed_at,
+             (to_jsonb(contractor_quotes)->>'completed_work_percent')::int as completed_work_percent,
+             to_jsonb(contractor_quotes)->>'receipt_acknowledged_at' as receipt_acknowledged_at,
              accepted_snapshot_json, accepted_artifact_sha256,
              created_at, updated_at
         from public.contractor_quotes
@@ -594,7 +618,10 @@ export interface TenantOverview {
   contacts: number;
   pipeline_dkk: number;
   booked: number;
+  /** Open escalations with urgency >= 4 (the emergency banner). */
   dire: number;
+  /** Every open escalation, so a capped Today list is never shown as the total. */
+  open_escalations?: number;
   calls: number;
   messages: number;
 }
@@ -745,6 +772,8 @@ export interface OpenEscalation {
   briefing: string;
   n8n_status: string;
   created_at: string;
+  /** Only selected by lookups that need to explain a stale case link. */
+  status?: string;
 }
 
 export async function listOpenEscalations(
@@ -777,6 +806,8 @@ export async function getTenantOverview(userId: string, tenantId: string): Promi
            where tenant_id = ${tenantId} and pipeline_stage = 'booked') as booked,
         (select count(*)::int from conversation_escalations
            where tenant_id = ${tenantId} and status <> 'resolved' and urgency >= 4) as dire,
+        (select count(*)::int from conversation_escalations
+           where tenant_id = ${tenantId} and status <> 'resolved') as open_escalations,
         (select count(*)::int from call_logs where tenant_id = ${tenantId}) as calls,
         (select count(*)::int from messages where tenant_id = ${tenantId}) as messages
     `;
@@ -800,6 +831,28 @@ export async function getOpenEscalationForContact(
         and e.tenant_id = ${tenantId}
         and e.contact_id = ${contactId}
         and e.status <> 'resolved'
+    `;
+    return (rows[0] as unknown as OpenEscalation) ?? null;
+  });
+}
+
+/**
+ * Any escalation of the tenant, open or resolved. Used only to explain a stale
+ * case link without leaking another tenant's records.
+ */
+export async function getEscalationForTenant(
+  userId: string,
+  tenantId: string,
+  escalationId: string,
+): Promise<OpenEscalation | null> {
+  return withUser(userId, async (tx) => {
+    const rows = await tx`
+      select e.id, e.contact_id, c.full_name as contact_name,
+             e.channel, e.reason, e.urgency, e.briefing, e.n8n_status, e.status, e.created_at
+      from conversation_escalations e
+      left join contacts c on c.id = e.contact_id
+      where e.id = ${escalationId}::uuid
+        and e.tenant_id = ${tenantId}
     `;
     return (rows[0] as unknown as OpenEscalation) ?? null;
   });
@@ -896,6 +949,99 @@ export async function listShowcasePricingReviews(
        limit ${limit}
     `;
     return rows as unknown as ShowcasePricingReviewSummary[];
+  });
+}
+
+export interface AgencyNotificationFlag {
+  id: string;
+  kind: 'escalation' | 'capability_gap';
+  tenant_id: string;
+  company_name: string;
+  slug: string;
+  summary: string;
+  urgency: number;
+  created_at: string;
+}
+
+export async function listAgencyNotificationFlags(
+  userId: string,
+  limit = 12,
+): Promise<AgencyNotificationFlag[]> {
+  return withUser(userId, async (tx) => {
+    const [escalations, gaps, humanRequests] = await Promise.all([
+      tx`
+        select e.id::text as id,
+               'escalation'::text as kind,
+               e.tenant_id::text as tenant_id,
+               t.name as company_name,
+               t.slug as slug,
+               coalesce(nullif(trim(e.briefing), ''), e.reason, 'Escalated conversation') as summary,
+               coalesce(e.urgency, 2)::int as urgency,
+               e.created_at::text as created_at
+          from conversation_escalations e
+          join tenants t on t.id = e.tenant_id
+         where e.status <> 'resolved'
+         order by e.urgency desc, e.created_at desc
+         limit ${limit}
+      `,
+      tx`
+        select p.id::text as id,
+               'capability_gap'::text as kind,
+               p.tenant_id::text as tenant_id,
+               t.name as company_name,
+               t.slug as slug,
+               p.unresolved_question as summary,
+               case when p.last_action = 'capability_gap_flagged' then 3 else 1 end as urgency,
+               p.updated_at::text as created_at
+          from public.prospect_sessions p
+          join tenants t on t.id = p.tenant_id
+         where p.unresolved_question is not null
+           and trim(p.unresolved_question) <> ''
+           and p.expires_at > now()
+         order by p.updated_at desc
+         limit ${limit}
+      `.catch(() => []),
+      tx`
+        select m.id::text as id,
+               'escalation'::text as kind,
+               m.tenant_id::text as tenant_id,
+               t.name as company_name,
+               t.slug as slug,
+               left(coalesce(parent.body, m.body), 240) as summary,
+               3::int as urgency,
+               m.created_at::text as created_at
+          from agency_client_messages m
+          join tenants t on t.id = m.tenant_id
+          left join lateral (
+            select c.body
+              from agency_client_messages c
+             where c.tenant_id = m.tenant_id
+               and c.sender_role = 'client'
+               and c.created_at <= m.created_at
+             order by c.created_at desc
+             limit 1
+          ) parent on true
+         where m.metadata->>'needsAgencyInput' = 'true'
+           and not exists (
+             select 1
+               from agency_client_messages reply
+              where reply.tenant_id = m.tenant_id
+                and reply.sender_role = 'agency'
+                and reply.created_at > m.created_at
+           )
+         order by m.created_at desc
+         limit ${limit}
+      `.catch(() => []),
+    ]);
+
+    const combined = [
+      ...(escalations as unknown as AgencyNotificationFlag[]),
+      ...(gaps as unknown as AgencyNotificationFlag[]),
+      ...(humanRequests as unknown as AgencyNotificationFlag[]),
+    ];
+    return combined
+      .sort((a, b) => b.urgency - a.urgency || b.created_at.localeCompare(a.created_at))
+      .slice(0, limit);
   });
 }
 

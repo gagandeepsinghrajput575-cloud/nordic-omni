@@ -71,13 +71,18 @@ try {
   await send('Page.enable');
   await send('Network.enable');
   if (cookie) {
-    const index = cookie.indexOf('=');
-    await send('Network.setCookie', {
-      name: cookie.slice(0, index),
-      value: cookie.slice(index + 1),
-      domain: 'localhost',
-      path: '/',
-    });
+    // One or more name=value pairs separated by ';', scoped to the target origin.
+    for (const pair of cookie.split(';')) {
+      const trimmed = pair.trim();
+      const index = trimmed.indexOf('=');
+      if (index < 1) continue;
+      await send('Network.setCookie', {
+        name: trimmed.slice(0, index),
+        value: trimmed.slice(index + 1),
+        url,
+        path: '/',
+      });
+    }
   }
   await send('Emulation.setDeviceMetricsOverride', {
     width: Number(width),

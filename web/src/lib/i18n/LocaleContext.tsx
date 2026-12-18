@@ -34,8 +34,10 @@ function persistLocale(next: AppLocale): void {
   } catch {
     // Storage may be blocked in restricted browser contexts.
   }
+  const showcase = window.location.pathname.match(/^\/showcase\/([a-z0-9_-]+)/i);
+  const cookieName = showcase ? LOCALE_COOKIE + '_showcase_' + showcase[1].toLowerCase() : LOCALE_COOKIE;
   const secure = window.location.protocol === 'https:' ? '; Secure' : '';
-  document.cookie = `${LOCALE_COOKIE}=${next}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`;
+  document.cookie = `${cookieName}=${next}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`;
   document.documentElement.lang = next;
 }
 

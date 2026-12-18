@@ -1,5 +1,6 @@
 "use client";
 
+import { formatTime } from '@/lib/i18n/format';
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { OperatingHour } from "@/db/schema";
 import type { AfterHoursRouting, DigestSummary, OpenState } from "@/lib/types";
@@ -86,7 +87,7 @@ export function HoursDigest({
       if (response.ok && payload.digest && payload.openState) {
         setDigest(payload.digest);
         setOpenState(payload.openState);
-        setUpdatedAt(new Date().toLocaleTimeString("da-DK", { hour: "2-digit", minute: "2-digit" }));
+        setUpdatedAt(formatTime(new Date(), "da", { hour: "2-digit", minute: "2-digit" }));
       } else {
         setError(payload.error ?? "Could not refresh the digest");
       }

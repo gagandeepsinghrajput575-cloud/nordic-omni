@@ -17,10 +17,17 @@ const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   outputFileTracingRoot: projectRoot,
+  outputFileTracingIncludes: {
+    '/api/showcases/owner-assistant': ['./src/lib/showcase/owner-assistant-playbook.md', './src/lib/showcase/kb/scalix-sales-kb.md'],
+    '/api/portal/chat': ['./src/lib/showcase/kb/scalix-sales-kb.md'],
+  },
   allowedDevOrigins: ['*.e2b.app'],
   async headers() {
     return [
       { source: '/:path*', headers: securityHeaders },
+      // Already-pasted widget snippets carry a version query, but keep the
+      // bare URL revalidating so an old snippet picks up a new widget quickly.
+      { source: '/widget.js', headers: [{ key: 'Cache-Control', value: 'public, max-age=300, must-revalidate' }] },
       // The public call widget must be embeddable on client websites; the
       // authenticated consoles and sign-in stay clickjacking-protected.
       ...(process.env.NODE_ENV === 'production' ? [
@@ -36,6 +43,7 @@ const nextConfig = {
 export default function config(phase) {
   return {
     ...nextConfig,
+    devIndicators: false,
     distDir: phase === PHASE_DEVELOPMENT_SERVER ? '.next-dev' : '.next',
   };
 }

@@ -47,7 +47,9 @@ class RepairContracts(unittest.TestCase):
     def test_mandatory_greeting_is_spoken_verbatim(self):
         source = (ROOT / "main.py").read_text()
         customer_entrypoint = source.split('logger.info(\n        "Customer session', 1)[1]
-        self.assertIn("session.say(", customer_entrypoint)
+        self.assertIn("await play_opening(", customer_entrypoint)
+        self.assertIn("await session.say(notice, allow_interruptions=False)", source)
+        self.assertIn("await session.say(rest, allow_interruptions=True)", source)
         self.assertNotIn("generate_reply(instructions=greeting_for", customer_entrypoint)
 
     def test_disconnected_calls_finalise_promptly(self):

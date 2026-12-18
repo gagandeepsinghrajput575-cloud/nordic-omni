@@ -1,3 +1,6 @@
+'use client';
+
+import { useLocale } from '@/lib/i18n/LocaleContext';
 import { Skeleton } from '@/components/ui/feedback';
 
 /**
@@ -8,8 +11,9 @@ import { Skeleton } from '@/components/ui/feedback';
  * `role="status"` is what announces the fallback, so no landmark is lost.
  */
 export default function Loading() {
+  const { locale } = useLocale();
   return (
-    <div className="mx-auto min-h-dvh max-w-lg px-6 py-24" role="status" aria-label="Loading workspace">
+    <div className="mx-auto min-h-dvh max-w-lg px-6 py-24" role="status" aria-label={locale === 'da' ? 'Indlæser arbejdsområde' : 'Loading workspace'}>
       <Skeleton className="mb-8 h-9 w-40" />
       <Skeleton className="mb-3 h-7 w-52" />
       <Skeleton className="mb-8 h-4 w-72 max-w-full" />

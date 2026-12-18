@@ -33,11 +33,11 @@ function importersOf(moduleName: string): string[] {
 }
 
 test('unreachable client-facing modules stay deleted', () => {
+  // ShowcaseExperience and useBrowserVoice were restored on 2026-12-17 for the
+  // classic voice-first showcase (?view=classic) and are reachable again.
   for (const path of [
-    'src/components/showcase/ShowcaseExperience.tsx',
     'src/components/showcase/OwnerSetupAssistant.tsx',
     'src/components/showcase/ProspectReceptionistPreview.tsx',
-    'src/hooks/useBrowserVoice.ts',
     'src/components/portal/owner-story/OwnerStoryStage.tsx',
     'src/components/portal/owner-story/ownerStoryData.ts',
     'src/components/leads/PipelineIntelligenceHeader.tsx',
@@ -48,8 +48,8 @@ test('unreachable client-facing modules stay deleted', () => {
 
 test('no live source imports the deleted modules', () => {
   for (const moduleName of [
-    'ShowcaseExperience', 'OwnerSetupAssistant', 'ProspectReceptionistPreview',
-    'useBrowserVoice', 'OwnerStoryStage', 'PipelineIntelligenceHeader',
+    'OwnerSetupAssistant', 'ProspectReceptionistPreview',
+    'OwnerStoryStage', 'PipelineIntelligenceHeader',
   ]) {
     assert.deepEqual(importersOf(moduleName), [], `${moduleName} must have zero live importers`);
   }

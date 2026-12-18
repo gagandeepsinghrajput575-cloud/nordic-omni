@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -277,7 +278,7 @@ test('Bug #7, #8, #9 & #11 regressions: offer publish, confirmation SHA-256 pari
   assert.doesNotMatch(offersRoute, /contactParts\[1\] \|\| contactParts\[0\]/);
   assert.match(offersRoute, /contractorContact:\s*resolvedContractorContact/);
 
-  // Bug #8: overrideSha256 unifies HTML & PDF embedded SHA-256 with DB snapshot hash
+  // Bug #8: HTML and PDF must embed the digest computed from the actual confirmation.
   const offer: FormalOfferRecord = {
     id: '44444444-4444-4444-8444-444444444444',
     tenantId: '11111111-1111-4111-8111-111111111111',
@@ -304,15 +305,14 @@ test('Bug #7, #8, #9 & #11 regressions: offer publish, confirmation SHA-256 pari
     publishedAt: '2026-11-27T10:05:00.000Z',
     expiresAt: '2026-12-31T23:59:59.000Z',
   };
-  const canonicalHash = 'a'.repeat(64);
   const artifact = buildFormalOfferConfirmationArtifact({
     offer,
     acceptedAtIso: '2026-11-28T12:00:00.000Z',
     ctaLabel: FORMAL_OFFER_ACCEPT_CTA_LABEL,
     earlyStartRequested: false,
     earlyStartAcknowledged: false,
-    overrideSha256: canonicalHash,
   });
+  const canonicalHash = createHash('sha256').update(JSON.stringify(artifact.snapshot)).digest('hex');
   assert.equal(artifact.sha256, canonicalHash);
   assert.ok(artifact.html.includes(`data-sha256="${canonicalHash}"`));
   assert.ok(artifact.pdfBytes.toString('latin1').includes(`Dokument SHA-256: ${canonicalHash}`));
@@ -320,7 +320,7 @@ test('Bug #7, #8, #9 & #11 regressions: offer publish, confirmation SHA-256 pari
   // Bug #9: trusted-records.ts strictly requires reviewed_estimate AND reviewed_at + integer øre math
   const trustedSrc = read('src/lib/db/trusted-records.ts');
   assert.match(trustedSrc, /if \(quote\.quote_kind !== 'reviewed_estimate' \|\| !quote\.reviewed_at\)/);
-  assert.match(trustedSrc, /revisedOre \* 10_000 > baselineOre \* 11_500/);
+  assert.match(trustedSrc, /BigInt\(revisedOre\) \* 10_000n > BigInt\(baselineOre\) \* 11_500n/);
   // Trusted-write boundaries that each need their own transaction: prospect/contact
   // records, contractor quote creation (idempotency + advisory locks), offer
   // publishing (supersede + publish atomically), the verified-visitor merge, and
@@ -329,7 +329,11 @@ test('Bug #7, #8, #9 & #11 regressions: offer publish, confirmation SHA-256 pari
   // project selection, and unique-violation recovery. Every one is tenant-scoped
   // in SQL; the count is pinned so a new owner-pool transaction cannot appear silently.
   const beginCount = (trustedSrc.match(/adminSql\.begin/g) || []).length;
-  assert.equal(beginCount, 6, 'trusted-records.ts adminSql.begin count changed; review the new trusted-write boundary');
+  // The seventh transaction serializes acceptance with publication for this customer.
+  const acceptance = trustedSrc.split('export async function acceptContractorQuoteRecord')[1].split('export async function')[0];
+  assert.match(acceptance, /adminSql\.begin[\s\S]*pg_advisory_xact_lock[\s\S]*status = 'published'/);
+  assert.match(acceptance, /buildConfirmationFromFrozenSnapshot\(snapshot,[^\n]+\.sha256/);
+  assert.equal(beginCount, 7, 'trusted-records.ts adminSql.begin count changed; review the new trusted-write boundary');
 
   // Bug #11: offer/[token]/page.tsx uses >= 44px tap targets
   const offerPage = read('src/app/offer/[token]/page.tsx');
@@ -613,7 +617,8 @@ test('Zen Mode regressions: 11 bug fixes, Acid Volt & Signal Vermilion themes, a
   assert.match(cmdEngine, /tenant\.provision/);
   assert.match(cmdEngine, /tenant\.broadcast_all_confirm/);
   assert.doesNotMatch(cmdUi, /#[0-9a-fA-F]{3,8}\b/);
-  assert.match(read('src/app/(agency)/agency/layout.tsx'), /AgencyCommandCenter mode="modal"/);
+  assert.match(read('src/app/(agency)/agency/layout.tsx'), /<AgencyAiDock \/>/);
+  assert.match(read('src/components/agency/AgencyAiDock.tsx'), /AgencyCommandCenter mode="modal"/);
   assert.match(read('src/app/(agency)/agency/page.tsx'), /Demo for/);
   assert.doesNotMatch(read('src/components/agency/PreviewPortalButton.tsx'), /#[0-9a-fA-F]{3,8}\b/);
 
@@ -887,7 +892,7 @@ test('Context-aware photo/video inspection discrepancies, post-1990 respect & co
   const chatPanel = read('src/components/portal/ClientDirectChatPanel.tsx');
   assert.doesNotMatch(chatPanel, /#[0-9a-fA-F]{3,8}\b/);
   assert.match(chatPanel, /Check setup/);
-  assert.match(chatPanel, /Onboarding status/);
+  assert.match(chatPanel, /Check the setup and suggest improvements/);
   assert.match(chatPanel, /\/api\/portal\/chat\/upload/);
 
   // 6. tenant-actions.ts supports guided self-onboarding, capture, and status with zero adminSql

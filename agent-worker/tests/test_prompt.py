@@ -117,6 +117,22 @@ def main() -> int:
     is_open, verdict = open_state(tenant(business_hours={}), monday_noon)
     check("missing hours reads as unconfigured", not is_open, verdict)
 
+    overnight = tenant(business_hours={"mon": {"open": "22:00", "close": "02:00"}})
+    is_open, verdict = open_state(overnight, datetime(2026, 4, 13, 23, 30))
+    check("overnight window is open at 23:30", is_open, verdict)
+    is_open, verdict = open_state(overnight, datetime(2026, 4, 13, 1, 0))
+    check("overnight window is open at 01:00", is_open, verdict)
+    is_open, verdict = open_state(overnight, datetime(2026, 4, 13, 12, 0))
+    check("overnight window is closed at noon", not is_open, verdict)
+
+    tail = tenant(business_hours={"sun": {"open": "22:00", "close": "02:00"}, "mon": {"closed": True}})
+    is_open, verdict = open_state(tail, datetime(2026, 4, 13, 1, 0))
+    check("yesterday's overnight tail is open at 01:00", is_open, verdict)
+
+    all_day = tenant(business_hours={"mon": {"open": "00:00", "close": "00:00"}})
+    is_open, verdict = open_state(all_day, monday_noon)
+    check("equal open/close reads as 24 hours", is_open, verdict)
+
     check("prompt states a status line", "Status:" in prompt)
 
     history_prompt = build_prompt(
@@ -184,6 +200,8 @@ def main() -> int:
         "## WHO YOU ARE SPEAKING TO",
         "## THE CURRENT MOMENT",
         "## PRICES YOU MAY QUOTE",
+        "## SPEAKING ABOUT PRICES",
+        "## WHAT YOU CAN AND CANNOT DO",
         "## STANDING NOTICE",
         "## KNOWLEDGE",
         "## WHEN TO ESCALATE",
@@ -200,6 +218,59 @@ def main() -> int:
     check("caller memory appears", "utæt hovedrør" in prompt)
     check("no-invention guardrail present", "never estimate" in prompt.lower())
     check("booking guardrail present", "not a confirmed booking" in prompt)
+    check("reserved price framing present", "automated indication" in prompt.lower())
+    check("no binding quote guardrail", "binding quote" in prompt.lower())
+    check("capability limits section says what it cannot do", "What you cannot do" in prompt)
+    check(
+        "capability list is grounded in the real tools",
+        "request_inspection" in prompt and "transfer_call_to_owner" in prompt,
+    )
+
+    print("\n=== honesty guardrails: correction, pushback and grounded figures ===")
+    check(
+        "correction rule tells the agent to agree and correct itself",
+        "agree first in one plain sentence, correct yourself" in prompt,
+    )
+    check(
+        "correction rule forbids invented reasons",
+        "Never invent a reason (legal, technical, system or privacy)" in prompt,
+    )
+    check(
+        "price pushback states the limit once and stops",
+        "state the limit once in one plain sentence, then stop" in prompt,
+    )
+    check(
+        "price pushback does not argue or explain why",
+        "do not argue and do not explain why" in prompt,
+    )
+    check("indication examples header replaces quote examples", "INDICATION EXAMPLES" in prompt)
+    check("old quote examples header is gone", "QUOTE EXAMPLES" not in prompt)
+    check(
+        "no promise that a quote is being prepared or sent",
+        "Never say a quote is being prepared, is available online, or will be sent" in prompt,
+    )
+    check("range is framed as indicative only", "The range is indicative only" in prompt)
+    check(
+        "estimate is recorded only after the caller gives scope",
+        "Only once the caller has actually given the scope" in prompt,
+    )
+    check(
+        "never reads back a figure outside catalog or tool result",
+        "Never read back a figure that is not from the catalog" in prompt,
+    )
+    check(
+        "anti-drift shield yields to factual corrections",
+        "does not apply when the caller is correcting a factual claim" in prompt,
+    )
+    check(
+        "language rule forbids switching back on its own",
+        "Never switch back to another language on your own" in prompt,
+    )
+    check(
+        "DKK figures only from catalog or pricing tool",
+        "Never state a DKK figure that comes from knowledge prose" in prompt,
+    )
+    check("speaking section caps one question per turn", "at most one question per turn" in prompt)
 
     print("\n=== extra: escalation_block is pure and total ===")
     check("empty policy still yields rules", len(escalation_block({}).splitlines()) >= 2)

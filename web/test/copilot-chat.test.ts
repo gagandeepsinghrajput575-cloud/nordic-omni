@@ -599,8 +599,10 @@ test('the client panel is mobile-first and cannot post as another actor', () => 
   const panel = source('../src/components/portal/ClientDirectChatPanel.tsx');
   // A 44px tap target for the send control.
   assert.match(panel, /h-11 w-11/);
-  // The client sends only its own body; the tenant comes from the session.
-  assert.match(panel, /body: JSON\.stringify\(\{ tenantId, contactId, body \}\)/);
+  // The client sends only its own body (plus the page snapshot); the tenant
+  // comes from the session and no role is ever posted.
+  assert.match(panel, /body: JSON\.stringify\(\{[\s\S]*?tenantId,[\s\S]*?contactId,[\s\S]*?threadId,[\s\S]*?body[\s\S]*?\}\)/);
+  assert.match(panel, /pageContext/);
   // The panel only ever *writes* its own role, on the optimistic row. Everything
   // else is a comparison against a server-provided value.
   const assignedRoles = panel.match(/senderRole:\s*'/g) ?? [];

@@ -40,8 +40,8 @@ export function ReceptionistMessageTest({ slug, companyName, language, answers, 
       });
       if (!response.ok) throw new Error('Message test request failed');
       if (message) {
-        const { reply, portfolioUrl } = await response.json() as { reply: string; portfolioUrl?: string };
-        setMessages(current => [...current, { role: 'user', text: message }, { role: 'assistant', text: reply, portfolioUrl }]);
+        const { reply, portfolioUrl, reset } = await response.json() as { reply: string; portfolioUrl?: string; reset?: boolean };
+        setMessages(current => [...(reset ? [] : current), { role: 'user', text: message }, { role: 'assistant', text: reply, portfolioUrl }]);
         setDraft('');
       } else {
         const data = await response.json() as { leadId: string; history: Turn[] };

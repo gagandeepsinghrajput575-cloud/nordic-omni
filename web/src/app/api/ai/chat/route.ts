@@ -1,3 +1,4 @@
+import { rankForTurn } from '@/lib/ai/retrieval';
 import { getHours, getKnowledge, getWorkspaceBySlug } from "@/lib/data";
 import { describeProviderError, streamReceptionistReply, type ReceptionistEvent } from "@/lib/ai/service";
 import { extractShowcaseLeadFromTurns } from "@/lib/ai/showcase-lead-extractor";
@@ -87,7 +88,22 @@ export async function POST(request: Request): Promise<Response> {
     return null;
   });
 
-  const [knowledge, hours] = await Promise.all([getKnowledge(workspace.id), getHours(workspace.id)]);
+  const questions = history.filter(t => t.role === 'user');
+  if (workspace.autoReplyEnabled === false) {
+    await autoLeadPromise;
+    return new Response(JSON.stringify({ type: 'error', message: language === 'da'
+      ? 'Automatiske svar er sat på pause. Kontakt kontoret direkte.'
+      : 'Automated replies are paused. Please contact the office directly.' }) + '\n',
+      { headers: { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store' } });
+  }
+  const [items, hours] = await Promise.all([
+    getKnowledge(workspace.id, questions.at(-1)?.content ?? '', questions.at(-2)?.content),
+    getHours(workspace.id),
+  ]);
+  const pinned = items.filter(item => !item.id.startsWith('k_cat_'));
+  const catalog = rankForTurn(items.filter(item => item.id.startsWith('k_cat_')), row => row.title,
+    questions.at(-1)?.content ?? '', questions.at(-2)?.content);
+  const knowledge = [...pinned, ...catalog.slice(0,12).map(row => row.item)];
 
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {

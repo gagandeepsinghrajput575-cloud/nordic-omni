@@ -1,3 +1,4 @@
+import { routerEnabled, routerUrl, routerModel, routerOptions, routerSystemPrefix, reportCache } from './openrouter';
 import { AccessToken } from 'livekit-server-sdk';
 import { env } from '@/lib/env';
 import type { PreprocessedEuMediaResult } from '@/lib/media/privacy-scrub';
@@ -6,7 +7,7 @@ export const DEFAULT_INFERENCE_URL =
   process.env.LIVEKIT_INFERENCE_URL?.replace(/\/$/, '') ||
   'https://agent-gateway.livekit.cloud/v1';
 
-export const DEFAULT_INFERENCE_MODEL =
+export const DEFAULT_INFERENCE_MODEL = routerEnabled() ? routerModel :
   process.env.INFERENCE_LLM_MODEL || 'google/gemini-2.5-flash';
 
 export const DEFAULT_KIMI_VIDEO_MODEL =
@@ -25,6 +26,7 @@ export type MultimodalContentPart =
 let tokenCache: { token: string; expiresAt: number } | null = null;
 
 export function isLiveKitInferenceConfigured(): boolean {
+  if (routerEnabled()) return Boolean(process.env.OPENROUTER_API_KEY?.trim());
   if (process.env.SUBQ_API_KEY?.trim() || process.env.INFERENCE_API_KEY?.trim()) return true;
   const url = env.NEXT_PUBLIC_LIVEKIT_URL.trim();
   const key = env.LIVEKIT_API_KEY.trim();
@@ -610,6 +612,20 @@ export async function inferenceEuZdrMultimodalJson({
 }
 
 
+export type SubqReasoningEffort = 'low' | 'medium' | 'high' | 'max';
+
+/** Keep quote reasoning separate from the general chat and voice defaults. */
+export function quoteInferenceOptions(message: string, quoteTask = false) {
+  if (!quoteTask && !/\b(?:quot(?:e|es|ing|ation|ations)|estimat\w*|tilbud\w*|overslag\w*|pris(?:overslag|beregning|liste|sætning)\w*|kalkulation\w*|vat|moms|markup|margin|costing|unit price|timepris|dækningsbidrag)\b/i.test(message)) return {};
+  return { reasoningEffort: 'max' as const, maxTokens: 16_384, timeoutMs: 60_000 };
+}
+
+function resolveReasoningEffort(explicit?: SubqReasoningEffort): SubqReasoningEffort {
+  if (explicit) return explicit;
+  const fromEnv = process.env.SUBQ_REASONING_EFFORT?.trim().toLowerCase();
+  return fromEnv === 'medium' || fromEnv === 'high' || fromEnv === 'max' ? fromEnv : 'low';
+}
+
 export async function inferenceJson({
   system,
   user,
@@ -618,24 +634,31 @@ export async function inferenceJson({
   temperature = 0.2,
   timeoutMs = 45_000,
   subqSchema,
+  reasoningEffort,
+  attempts = 2,
 }: {
   system: string;
   user: string;
   model?: string;
-  maxTokens?: number;
+  maxTokens?: number | null;
   temperature?: number;
-  timeoutMs?: number;
+  timeoutMs?: number | null;
   subqSchema?: { name: string; schema: Record<string, unknown> };
+  reasoningEffort?: SubqReasoningEffort;
+  attempts?: 1 | 2;
 }): Promise<unknown> {
   let lastError: unknown;
 
-  const subqKey = process.env.SUBQ_API_KEY?.trim();
-  if (subqSchema && !subqKey) throw new InferenceError('SubQ is not configured.');
-  const targetUrl = subqKey ? SUBQ_BASE_URL : DEFAULT_INFERENCE_URL;
-  const targetModel = subqKey && model === DEFAULT_INFERENCE_MODEL ? SUBQ_MODEL : model;
-  const authToken = subqKey || (await inferenceToken());
+  const routed = routerEnabled();
+  const key = process.env.OPENROUTER_API_KEY?.trim();
+  if (routed && !key) throw new InferenceError('OpenRouter is not configured.');
+  const subqKey = routed ? undefined : process.env.SUBQ_API_KEY?.trim();
+  if (subqSchema && !routed && !subqKey) throw new InferenceError('SubQ is not configured.');
+  const targetUrl = routed ? routerUrl : subqKey ? SUBQ_BASE_URL : DEFAULT_INFERENCE_URL;
+  const targetModel = routed ? routerModel : subqKey && model === DEFAULT_INFERENCE_MODEL ? SUBQ_MODEL : model;
+  const authToken = routed ? key : subqKey || (await inferenceToken());
 
-  for (let attempt = 0; attempt < 2; attempt += 1) {
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
     try {
       const response = await fetch(`${targetUrl}/chat/completions`, {
         method: 'POST',
@@ -647,7 +670,7 @@ export async function inferenceJson({
         body: JSON.stringify({
           model: targetModel,
           messages: [
-            { role: 'system', content: system },
+            { role: 'system', content: routed ? routerSystemPrefix(system) : system },
             { role: 'user', content: user },
           ],
           ...(subqSchema
@@ -655,10 +678,10 @@ export async function inferenceJson({
                 response_format: { type: 'json_schema', json_schema: { ...subqSchema, strict: true } },
               }
             : { response_format: { type: 'json_object' } }),
-          max_tokens: maxTokens,
-          ...(subqKey ? { temperature: 1, reasoning_effort: 'low' } : { temperature }),
+          ...(maxTokens === null ? {} : { max_tokens: routed ? Math.max(8192, maxTokens) : maxTokens }),
+          ...(routed ? routerOptions : subqKey ? { temperature: 1, reasoning_effort: resolveReasoningEffort(reasoningEffort) } : { temperature }),
         }),
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: timeoutMs === null ? undefined : AbortSignal.timeout(timeoutMs),
         cache: 'no-store',
       });
 
@@ -671,14 +694,19 @@ export async function inferenceJson({
       }
 
       const payload = (await response.json()) as {
+        usage?: unknown;
         choices?: Array<{ message?: { content?: string } }>;
       };
+      if (routed) reportCache(payload.usage);
       const content = payload.choices?.[0]?.message?.content;
       if (!content) throw new InferenceError('Inference returned no content.');
       return parseJsonObject(content);
     } catch (error) {
       lastError = error;
-      if (attempt === 0) {
+      if (attempts === 1 && error instanceof Error && error.name === 'TimeoutError') {
+        throw new InferenceError('Inference timed out', 504);
+      }
+      if (attempt + 1 < attempts) {
         await new Promise((resolve) => setTimeout(resolve, 350));
       }
     }

@@ -5,6 +5,9 @@ import Link from 'next/link';
 import { portalKnowledgeHref, receptionistQuestions } from '@/lib/receptionist-onboarding';
 import { Mic } from 'lucide-react';
 import { Card } from '@/components/ui/core';
+import { TypingDots } from '@/components/ui/TypingDots';
+import { DanishCostComparisonCards } from '@/components/showcase/DanishCostComparisonCards';
+import { DownsellFeatureCards } from '@/components/showcase/DownsellFeatureCards';
 import { buttonClass, Textarea } from '@/components/ui/form';
 import { getSpeechRecognition, type SpeechRecognitionLike } from '@/lib/speech';
 
@@ -19,6 +22,8 @@ export function OwnerAssistantPreview({ slug, language, onboarding = false, save
   const [turns, setTurns] = useState<Turn[]>([]);
   const [draft, setDraft] = useState<string[]>([]);
   const [options, setOptions] = useState<string[]>([]);
+  const [showDownsellCards, setShowDownsellCards] = useState(false);
+  const [showCostComparisonCards, setShowCostComparisonCards] = useState(false);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -80,6 +85,9 @@ export function OwnerAssistantPreview({ slug, language, onboarding = false, save
     }
     const nextTurns: Turn[] = [...turns, { role: 'owner', text: message }];
     setTurns(nextTurns);
+    setShowDownsellCards(false);
+    setShowCostComparisonCards(false);
+    setOptions([]);
     setText('');
     setError('');
     setBusy(true);
@@ -87,13 +95,15 @@ export function OwnerAssistantPreview({ slug, language, onboarding = false, save
       const response = await fetch('/api/showcases/owner-assistant', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ slug, language, turns: nextTurns.slice(-15), draft }),
+        body: JSON.stringify({ slug, language, turns: nextTurns.slice(-32), draft }),
       });
       if (!response.ok) throw new Error('Preview request failed');
-      const result: { reply: string; draft: string[]; options: string[] } = await response.json();
+      const result: { reply: string; draft: string[]; options: string[]; showDownsellCards?: boolean; showCostComparisonCards?: boolean } = await response.json();
       setTurns([...nextTurns, { role: 'assistant', text: result.reply }]);
       if (result.draft.length > 0) setDraft(result.draft);
       setOptions(result.options);
+      setShowDownsellCards(Boolean(result.showDownsellCards));
+      setShowCostComparisonCards(Boolean(result.showCostComparisonCards));
     } catch {
       setTurns(turns);
       setText(message);
@@ -163,7 +173,7 @@ export function OwnerAssistantPreview({ slug, language, onboarding = false, save
                 <div className="flex flex-wrap gap-2">
                 <Link href={portalKnowledgeHref} className={buttonClass('secondary')}>{t('Se vidensbase', 'View Knowledge Base')}</Link>
                 <Link href="/portal/chat?view=chat" className={buttonClass('primary')}>{t('Åbn chat', 'Open chat')}</Link>
-                <Link href="/portal#test-receptionist" className={buttonClass('secondary')}>{t('Prøv din receptionist', 'Test your receptionist')}</Link>
+                <Link href="/portal/simulator" className={buttonClass('secondary')}>{t('Prøv din receptionist', 'Test your receptionist')}</Link>
                 <button type="button" className={buttonClass('secondary')} onClick={() => setComplete(false)}>{t('Ret opsætningen', 'Correct setup')}</button>
                 </div>
               </div>
@@ -180,7 +190,7 @@ export function OwnerAssistantPreview({ slug, language, onboarding = false, save
               {turn.text}
             </p>
           ))}
-          {busy && <p className="text-sm text-[var(--text-secondary)]">{t('Assistenten svarer…', 'The assistant is replying…')}</p>}
+          {busy && <TypingDots label={t('Assistenten svarer…', 'The assistant is replying…')} />}
         </div>}
         {!onboarding && options.length > 0 && (
           <div role="group" aria-label={t('Forslag til svar', 'Suggested replies')} className="flex flex-wrap gap-2">
@@ -191,6 +201,23 @@ export function OwnerAssistantPreview({ slug, language, onboarding = false, save
               </button>
             ))}
           </div>
+        )}
+        {!onboarding && showDownsellCards && (
+          <DownsellFeatureCards
+            language={language}
+            disabled={busy || listening}
+            onSelect={(msg) => {
+              setShowDownsellCards(false);
+              void sendMessage(msg);
+            }}
+            onDismiss={() => setShowDownsellCards(false)}
+          />
+        )}
+        {!onboarding && showCostComparisonCards && (
+          <DanishCostComparisonCards
+            language={language}
+            onDismiss={() => setShowCostComparisonCards(false)}
+          />
         )}
         {draft.length > 0 && (
           <section aria-label={t('Udkast til opsætning', 'Setup draft')} className="rounded-xl border border-[var(--line)] p-3 text-sm">

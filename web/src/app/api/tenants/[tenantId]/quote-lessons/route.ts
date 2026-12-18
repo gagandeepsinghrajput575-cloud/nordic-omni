@@ -51,6 +51,10 @@ export async function POST(
   if (!UUID_RE.test(tenantId)) return jsonError('Invalid tenant ID', 400);
   const session = await apiRequireTenant(tenantId);
   if (!session) return jsonError('Forbidden', 403);
+  if (!session.isAgency) {
+    const [access] = await withUser(session.userId, tx => tx`select public.is_tenant_owner(${tenantId}::uuid) as allowed`);
+    if (!access?.allowed) return jsonError('Only the owner can change pricing rules', 403);
+  }
 
   const parsed = CreateLessonSchema.safeParse(await readJson(request));
   if (!parsed.success) {
@@ -58,6 +62,16 @@ export async function POST(
   }
 
   const d = parsed.data;
+  if (d.sourceEstimateId) {
+    const [source] = await withUser(session.userId, tx => tx`
+      select inputs_json->>'catalogItemId' as catalog_id
+      from public.quote_calculations
+      where tenant_id = ${tenantId}::uuid and estimate_id = ${d.sourceEstimateId}::uuid
+      order by created_at desc limit 1
+    `);
+    if (!source?.catalog_id) return jsonError('No catalog match for this estimate', 422);
+    d.catalogItemId = String(source.catalog_id);
+  }
   const rows = await withUser(session.userId, (tx) => tx`
     insert into public.quote_pricing_lessons (
       tenant_id, catalog_item_id, mistake_summary, correction_rule,
@@ -81,6 +95,10 @@ export async function DELETE(
   if (!UUID_RE.test(tenantId)) return jsonError('Invalid tenant ID', 400);
   const session = await apiRequireTenant(tenantId);
   if (!session) return jsonError('Forbidden', 403);
+  if (!session.isAgency) {
+    const [access] = await withUser(session.userId, tx => tx`select public.is_tenant_owner(${tenantId}::uuid) as allowed`);
+    if (!access?.allowed) return jsonError('Only the owner can change pricing rules', 403);
+  }
 
   const url = new URL(request.url);
   const lessonId = url.searchParams.get('id') ?? '';

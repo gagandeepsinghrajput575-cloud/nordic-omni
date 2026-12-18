@@ -323,16 +323,27 @@ test('VAL-PRIVACY-002: Video preprocessing removes audio & metadata, rejects raw
   assert.equal(streamAudit.audioStreamCount, 1);
   assert.ok(streamAudit.detectedMetadataTags.some((t) => t.includes('udta')));
 
-  // 1) Without ffmpeg/EU video extractor -> fails closed!
+  // An unavailable processor must fail closed regardless of host ffmpeg installation.
   await assert.rejects(
     () =>
       preprocessMediaForEuInspection({
         buffer: mp4WithAudioAndGps,
         mimeType: 'video/mp4',
         mediaKind: 'video',
+        videoProcessor: async () => {
+          throw new EuPrivacyPreprocessingError('PREPROCESSOR_UNAVAILABLE', 'Extractor unavailable');
+        },
       }),
     (err: unknown) =>
       err instanceof EuPrivacyPreprocessingError && err.code === 'PREPROCESSOR_UNAVAILABLE',
+  );
+
+  // The synthetic container has no decodable video. A real local processor must
+  // reject it too, whether the executable is absent or decoding fails.
+  await assert.rejects(
+    preprocessMediaForEuInspection({ buffer: mp4WithAudioAndGps, mimeType: 'video/mp4', mediaKind: 'video' }),
+    (err: unknown) => err instanceof EuPrivacyPreprocessingError &&
+      ['PREPROCESSOR_UNAVAILABLE', 'VIDEO_AUDIO_STRIP_FAILED'].includes(err.code),
   );
 
   // 2) If extractor emits audioStreamCount > 0 -> fails closed!

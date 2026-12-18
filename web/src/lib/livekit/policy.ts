@@ -62,6 +62,25 @@ export function buildRoomName(slug: string, subjectId: string, attemptId: string
   return `${slug}_call_${subjectId}_${attemptId}`;
 }
 
+/**
+ * Only a call that the receptionist has already answered accepts extra
+ * participants. Ringing calls would let a joiner create the room first (and
+ * skip agent dispatch), and owner consult states are private.
+ */
+const JOINABLE_CALL_STATUSES = new Set(['in_progress']);
+
+export function isJoinableCallStatus(status: string): boolean {
+  return JOINABLE_CALL_STATUSES.has(status);
+}
+
+/**
+ * Room names are namespaced by tenant slug, so a participant can never join a
+ * room that belongs to another tenant by passing its name.
+ */
+export function isRoomNameForTenant(slug: string, roomName: string): boolean {
+  return roomName.length <= 200 && roomName.startsWith(`${slug}_call_`);
+}
+
 export function buildParticipantIdentity(
   role: LiveKitRole,
   subjectId: string,

@@ -382,9 +382,12 @@ def preserve(
             return {"status": "failed", "error": "recording destination escapes its root"}
         dest_dir.mkdir(parents=True, exist_ok=True)
 
-        dest = dest_dir / f"{_safe_component(room_name)}.ogg"
+        # Room names end in the attempt UUID. Truncating long slugs to
+        # 80 characters can otherwise overwrite another call by the same lead.
+        dest = dest_dir / f"{_safe_component(room_name)}-{uuid.uuid4().hex}.ogg"
         temporary = dest_dir / f".{dest.name}.{uuid.uuid4().hex}.tmp"
         with src.open("rb") as source, temporary.open("xb") as output:
+            os.fchmod(output.fileno(), 0o600)
             shutil.copyfileobj(source, output, length=1024 * 1024)
             output.flush()
             os.fsync(output.fileno())

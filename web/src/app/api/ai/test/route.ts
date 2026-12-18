@@ -27,7 +27,7 @@ export async function POST(request: Request): Promise<Response> {
   const submittedKey = readString(body, 'apiKey').trim();
   // Never forward a server-stored API key to a caller-overridden baseURL.
   const isCustomBaseUrl = Boolean(submittedBaseURL && submittedBaseURL !== workspace.providerBaseUrl);
-  const apiKey = isCustomBaseUrl ? submittedKey : (submittedKey || workspace.providerApiKey || '');
+  const apiKey = isCustomBaseUrl ? submittedKey : (submittedKey || workspace.providerApiKey || process.env.OPENAI_API_KEY || '');
 
   if (!baseURL) {
     return jsonError('A provider base URL is required');

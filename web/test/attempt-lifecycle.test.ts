@@ -74,7 +74,10 @@ test('call state uses generation guards, cancellable waits, and actual microphon
     new URL('../src/app/api/livekit/abandon/route.ts', import.meta.url),
     'utf8',
   );
-  assert.match(abandonRoute, /status in \('ringing', 'in_progress'\)/);
+  // Abandoning is only for attempts that never reached the agent. A connected
+  // call is in_progress and must be finalized by the worker, never the browser.
+  assert.match(abandonRoute, /status = 'ringing'/);
+  assert.doesNotMatch(abandonRoute, /in_progress/);
   assert.doesNotMatch(abandonRoute, /status\s*=\s*'completed'/);
 });
 

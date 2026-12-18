@@ -13,10 +13,11 @@ export function PreviewPortalButton({ tenantId }: { tenantId: string }) {
       const res = await fetch('/api/agency/preview-portal', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ tenantId }),
+        body: JSON.stringify({ tenantId, next: '/portal/simulator' }),
       });
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
-        window.location.href = '/portal';
+        window.location.href = data.redirectTo ?? '/portal';
         return;
       }
     } finally {

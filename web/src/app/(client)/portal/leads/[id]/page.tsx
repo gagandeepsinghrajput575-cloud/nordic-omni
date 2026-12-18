@@ -1,4 +1,10 @@
+import { QuoteProgress } from '@/components/portal/QuoteProgress';
+import { evaluateWithdrawalEligibility } from '@/lib/quotes/quote-compliance';
+import { distinctEstimates, leadSummary } from '@/lib/copilot/lead-records';
 import { Suspense } from 'react';
+import { QuoteDraftForm } from '@/components/portal/QuoteDraftForm';
+import { HashReveal } from '@/components/portal/HashReveal';
+import { QuoteInlineEditor } from '@/components/portal/QuoteInlineEditor';
 import type { Metadata } from 'next';
 import { TranslatableText } from '@/components/portal/TranslatableText';
 import Link from 'next/link';
@@ -10,6 +16,8 @@ import {
   Camera,
   ExternalLink,
   FileCheck2,
+  FileText,
+  Link2,
   MessageSquare,
   Phone,
   Upload,
@@ -18,6 +26,7 @@ import { requireUser } from '@/lib/auth/guard';
 import { resolvePortalTenant } from '@/lib/auth/portal-context';
 import {
   getContact,
+  getEscalationForTenant,
   getOpenEscalationForContact,
   getTenantFacts,
   listCallsForContact,
@@ -27,7 +36,6 @@ import {
   listMessages,
   listProjectEstimates,
   listQuoteOverrunAlerts,
-  listServiceJobs,
 } from '@/lib/db/queries';
 import { Badge, Card, CardHeader, StagePill } from '@/components/ui/core';
 import { Avatar, EmptyState, PageHeader, ScoreBar, SectionTitle } from '@/components/ui/feedback';
@@ -38,8 +46,8 @@ import { CallPanel } from '@/components/call/CallPanel';
 import { CallRecording } from '@/components/call/CallRecording';
 import { signMediaUploadToken } from '@/lib/media/tokens';
 import { signReviewToken } from '@/lib/review/tokens';
-import { signFormalOfferToken } from '@/lib/quotes/offer-tokens';
-import { getContactTenantIdRecord } from '@/lib/db/trusted-records';
+import { signFormalOfferToken, computeFormalOfferTokenTtlSeconds, RECEIPT_TTL_SECONDS } from '@/lib/quotes/offer-tokens';
+import { getContactTenantIdRecord, getCompletedServiceJobForReviewRecord } from '@/lib/db/trusted-records';
 import { AskReviewButton } from '@/components/portal/AskReviewButton';
 import { CopyVerifiedReconnectLinkButton } from '@/components/portal/CopyVerifiedReconnectLinkButton';
 import { CustomerAiWidgetButton } from '@/components/portal/CustomerAiWidgetButton';
@@ -47,6 +55,11 @@ import { CustomerMessageForm } from './CustomerMessageForm';
 import { LeadDetailForm } from './LeadDetailForm';
 import { getPortalMetadataContext, getServerLocale } from '@/lib/i18n/server';
 import { formatDateTime, formatDkk } from '@/lib/i18n/format';
+import {
+  serverTranslationFetcher,
+  translateTranscriptForDisplay,
+} from '@/lib/i18n/read-time';
+import type { AppLocale } from '@/lib/i18n/locale';
 import { isFeatureEnabled } from '@/lib/features/provisioning';
 import type { StructuredLedger } from '@/contracts/unit-economics';
 
@@ -54,7 +67,7 @@ export const dynamic = 'force-dynamic';
 
 export async function generateMetadata(): Promise<Metadata> {
   const { locale } = await getPortalMetadataContext();
-  return { title: locale === 'da' ? 'Kunde' : 'Caller' };
+  return { title: locale === 'da' ? 'Kunde' : 'Customer' };
 }
 
 function formatWhen(iso: string, isDanish: boolean): string {
@@ -84,13 +97,17 @@ async function LeadConversationSection({
   contactId,
   isDanish,
   canSendCustomerMessage,
+  messageLimit,
+  moreMessagesHref,
 }: {
   userId: string;
   contactId: string;
   isDanish: boolean;
   canSendCustomerMessage: boolean;
+  messageLimit: number;
+  moreMessagesHref: string;
 }) {
-  const messages = await listMessages(userId, contactId);
+  const messages = await listMessages(userId, contactId, messageLimit);
   const t = (da: string, en: string) => (isDanish ? da : en);
 
   return (
@@ -121,11 +138,11 @@ async function LeadConversationSection({
               <li key={message.id} className={inbound ? 'flex justify-start' : 'flex justify-end'}>
                 <div className={`chat-bubble ${inbound ? 'chat-bubble-ai' : 'chat-bubble-customer'}`}>
                   <div className="mb-1 flex flex-wrap items-center gap-2 text-[11px] text-[var(--muted)]">
-                    <span>{message.sender}</span>
+                    <span>{{customer: t('Kunde','Customer'), ai: 'AI', owner: t('Ejer','Owner'), system: 'System'}[String(message.sender) as 'customer' | 'ai' | 'owner' | 'system'] ?? t('Ukendt','Unknown')}</span>
                     <span className="tabular-nums">{formatWhen(message.created_at, isDanish)}</span>
                   </div>
                   <p className="whitespace-pre-wrap">
-                    <TranslatableText text={message.content} />
+                    <TranslatableText text={message.content} auto />
                   </p>
                 </div>
               </li>
@@ -133,6 +150,13 @@ async function LeadConversationSection({
           })}
         </ul>
       )}
+      {messages.length >= messageLimit ? (
+        <div className="px-5 pb-5">
+          <Link href={moreMessagesHref} className={buttonClass('ghost', 'sm', 'min-h-11')}>
+            {t('Vis ældre beskeder', 'Show older messages')}
+          </Link>
+        </div>
+      ) : null}
       {canSendCustomerMessage && <CustomerMessageForm contactId={contactId} isDanish={isDanish} />}
     </Card>
   );
@@ -146,6 +170,9 @@ async function LeadSecondarySections({
   contactName,
   mediaUploadUrl,
   isDanish,
+  locale,
+  callsLimit,
+  moreCallsHref,
 }: {
   userId: string;
   tenantId: string;
@@ -154,18 +181,34 @@ async function LeadSecondarySections({
   contactName: string;
   mediaUploadUrl: string;
   isDanish: boolean;
+  locale: AppLocale;
+  callsLimit: number;
+  moreCallsHref: string;
 }) {
   const [calls, estimates, inspections, mediaItems, contractorQuotes, overrunAlerts] = await Promise.all([
-    listCallsForContact(userId, contactId),
-    listProjectEstimates(userId, contactId),
+    listCallsForContact(userId, contactId, callsLimit),
+    listProjectEstimates(userId, contactId).then(distinctEstimates),
     listInspectionRequests(userId, contactId),
     listContactMedia(userId, contactId),
     listContractorQuotes(userId, contactId),
     listQuoteOverrunAlerts(userId, contactId),
   ]);
 
+  // Transcript turns are stored in the customer's language: translate them at
+  // read time (cached, falling back to the original) before the call player renders.
+  const displayCalls = await Promise.all(
+    calls.map(async (call) => ({
+      ...call,
+      transcript_full: await translateTranscriptForDisplay(
+        call.transcript_full,
+        locale,
+        serverTranslationFetcher,
+      ),
+    })),
+  );
+
   const t = (da: string, en: string) => (isDanish ? da : en);
-  const dkk = (value: number) => formatDkk(value, isDanish ? 'da' : 'en');
+  const dkk = (value: number) => formatDkk(value, isDanish ? 'da' : 'en', { maximumFractionDigits: 2 });
 
   return (
     <>
@@ -198,8 +241,8 @@ async function LeadSecondarySections({
               <Camera className="mx-auto mb-2 h-8 w-8 text-[var(--muted)] opacity-60" />
               <p className="mb-3 text-xs text-[var(--text-secondary)]">
                 {t(
-                  'Kunden kan uploade fotos via mobillinket. AI-assistenten kan også sende linket automatisk under opkaldet.',
-                  'Caller can upload photos via the mobile link. The voice assistant also sends it automatically during scoping.',
+                  'Kunden kan uploade fotos via mobillinket. AI-assistenten kan også danne et privat link under opkaldet — afsendelsen kræver en udbyder.',
+                  'Caller can upload photos via the mobile link. The voice assistant can also mint a private link during scoping — delivery requires a messaging provider.',
                 )}
               </p>
               <a
@@ -256,6 +299,10 @@ async function LeadSecondarySections({
         </div>
       </Card>
 
+      <a href="#quote-draft" className={buttonClass('secondary', 'sm')}>{t('Opret nyt tilbud', 'Create new quote')}</a>
+      <HashReveal id="quote-draft" className="scroll-mt-24 target:block">
+        <QuoteDraftForm estimates={estimates.map(({ id, project_type, scope_details }) => ({ id, project_type, scope_details }))} tenantId={tenantId} contactId={contactId} isDanish={isDanish} />
+      </HashReveal>
       {/* Contractor Formal Offers & +15% Overrun Alerts */}
       {(contractorQuotes.length > 0 || overrunAlerts.length > 0) && (
         <Card>
@@ -282,8 +329,8 @@ async function LeadSecondarySections({
                       </Badge>
                     </div>
                     <p className="tabular-nums text-[var(--text-secondary)]">
-                      {t('Gennemgået overslag', 'Reviewed baseline')}: {dkk(alert.baseline_inc_vat_dkk)} kr. →{' '}
-                      {t('Revideret', 'Revised')}: {dkk(alert.revised_inc_vat_dkk)} kr. ({alert.status})
+                      {t('Gennemgået overslag', 'Reviewed baseline')}: {dkk(alert.baseline_inc_vat_dkk)} {t('kr.', 'DKK')} →{' '}
+                      {t('Revideret', 'Revised')}: {dkk(alert.revised_inc_vat_dkk)} {t('kr.', 'DKK')} ({{open: t('Åben','Open'), acknowledged: t('Bekræftet','Acknowledged'), customer_notified: t('Kunden er informeret','Customer notified')}[alert.status] ?? t('Ukendt','Unknown')})
                     </p>
                   </div>
                 ))}
@@ -291,37 +338,57 @@ async function LeadSecondarySections({
             )}
 
             {contractorQuotes.map((quote) => {
+              const displayStatus = quote.status === 'published' && quote.expires_at &&
+                new Date(quote.expires_at).getTime() <= Date.now() ? 'expired' : quote.status;
+              const progress = quote.completed_work_percent;
+              const receipt = quote.receipt_acknowledged_at ?? quote.accepted_snapshot_json?.durableConfirmationDeliveredAtIso;
+              const settlement = quote.status === 'withdrawn' && quote.accepted_at && quote.withdrawn_at && progress != null
+                ? evaluateWithdrawalEligibility({
+                    acceptedAtIso: new Date(quote.accepted_at).toISOString(),
+                    withdrawnAtIso: new Date(quote.withdrawn_at).toISOString(),
+                    completedAtIso: quote.completed_at ? new Date(quote.completed_at).toISOString() : null,
+                    durableConfirmationDeliveredAtIso: typeof receipt === 'string' ? receipt : null,
+                    earlyStartRequested: quote.early_start_requested, earlyStartAcknowledged: quote.early_start_acknowledged,
+                    completedWorkRatio: progress / 100, totalIncVatDkk: Number(quote.total_inc_vat_dkk),
+                  }) : null;
               const offerToken =
                 quote.quote_kind === 'formal_offer' &&
-                (quote.status === 'published' || quote.status === 'accepted' || quote.status === 'withdrawn')
+                (displayStatus === 'published' || displayStatus === 'accepted' || displayStatus === 'withdrawn')
                   ? signFormalOfferToken({
                       tenantId: quote.tenant_id,
                       contactId: quote.contact_id,
                       quoteId: quote.id,
                       versionNumber: quote.version_number,
-                    })
+                    }, quote.accepted_at ? RECEIPT_TTL_SECONDS : computeFormalOfferTokenTtlSeconds(quote.expires_at))
                   : null;
               return (
                 <div
-                  key={quote.id}
-                  className="space-y-2 rounded-xl border border-[var(--line)] bg-[var(--surface-raised)] p-4 text-xs"
+                  key={quote.id} id={`quote-${quote.id}`}
+                  className="scroll-mt-24 space-y-2 rounded-xl border border-[var(--line)] bg-[var(--surface-raised)] p-4 text-xs"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <span className="font-semibold text-[var(--text)]">{quote.title}</span>
+                      <span className="font-semibold text-[var(--text)]"><TranslatableText text={quote.title} auto /></span>
                       <Badge tone="neutral">v{quote.version_number}</Badge>
-                      <Badge tone="neutral">{quote.quote_kind}</Badge>
+                      <Badge tone="neutral">{quote.quote_kind === 'formal_offer' ? t('Tilbud', 'Formal offer') : t('Overslag', 'Estimate')}</Badge>
+                      <Link
+                        href={`#quote-${quote.id}`}
+                        aria-label={t('Direkte link til dette tilbud', 'Direct link to this quote')}
+                        className="text-[var(--muted)] hover:text-[var(--accent-primary)]"
+                      >
+                        <Link2 size={12} aria-hidden />
+                      </Link>
                     </div>
                     <Badge
-                      tone={quote.status === 'accepted' ? 'success' : quote.status === 'published' ? 'accent' : 'neutral'}
+                      tone={quote.status === 'accepted' ? 'success' : displayStatus === 'published' ? 'accent' : 'neutral'}
                       dot
                     >
-                      {quote.status}
+                      {{ draft: t('Kladde', 'Draft'), published: t('Offentliggjort', 'Published'), accepted: t('Accepteret', 'Accepted'), withdrawn: t('Trukket tilbage', 'Withdrawn'), expired: t('Udløbet', 'Expired'), superseded: t('Erstattet', 'Superseded') }[displayStatus]}
                     </Badge>
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-2 text-[var(--text-secondary)]">
                     <span>
-                      {quote.trade_category} · {dkk(quote.total_inc_vat_dkk)} kr. inkl. moms
+                      {quote.trade_category === 'construction' ? t('Byggeri', 'Construction') : t('Installation', 'Installation')} · {dkk(quote.total_inc_vat_dkk)} {t('kr. inkl. moms', 'DKK incl. VAT')}
                     </span>
                     {quote.accepted_artifact_sha256 ? (
                       <span className="font-mono text-[10px] text-[var(--muted)]">
@@ -329,6 +396,41 @@ async function LeadSecondarySections({
                       </span>
                     ) : null}
                   </div>
+                  <p className="whitespace-pre-wrap [overflow-wrap:anywhere]"><TranslatableText text={quote.scope_summary} auto /></p>
+                  <p>{quote.contractor_name} · CVR {quote.cvr_number} · {quote.contractor_contact}</p>
+                  <p><TranslatableText text={quote.payment_terms} auto /></p>
+                  {quote.line_items_json.map((item, index) => {
+                    const line = item as { title?: string; lineTotalIncVatDkk?: number };
+                    return typeof line?.title === 'string' && typeof line.lineTotalIncVatDkk === 'number'
+                      ? <p key={index}><TranslatableText text={line.title} auto /> · {dkk(line.lineTotalIncVatDkk)} {t('kr.', 'DKK')}</p> : null;
+                  })}
+                  {quote.status === 'draft' ? (
+                    <QuoteInlineEditor
+                      tenantId={quote.tenant_id}
+                      quoteId={quote.id}
+                      expiresAt={quote.expires_at ? new Date(quote.expires_at).toISOString() : null}
+                      cvr={quote.cvr_number}
+                      contact={quote.contractor_contact}
+                      scope={quote.scope_summary}
+                      terms={quote.payment_terms}
+                      sourceEstimateId={quote.source_estimate_id}
+                      reviewed={Boolean(quote.reviewed_at)}
+                      revision={new Date(quote.updated_at).toISOString()}
+                      title={quote.title}
+                      currentTotalIncVatDkk={Number(quote.total_inc_vat_dkk)}
+                      vatRate={Number(quote.vat_rate ?? 0.25)}
+                      isDanish={isDanish}
+                    />
+                  ) : null}
+                  {quote.status === 'accepted' && !quote.completed_at && quote.quote_kind === 'formal_offer' && (
+                    <QuoteProgress tenantId={quote.tenant_id} quoteId={quote.id} percent={progress}
+                      revision={new Date(quote.updated_at).toISOString()} da={isDanish} />
+                  )}
+                  {quote.status === 'withdrawn' && (
+                    <p>{settlement
+                      ? t('Foreløbig beregning til gennemgang', 'Estimate for review') + ' · ' + progress + '% · ' + dkk(settlement.proportionatePaymentIncVatDkk) + ' DKK'
+                      : t('Arbejdsandel mangler. Gennemgå sagen manuelt.', 'Work progress unknown. Review manually.')}</p>
+                  )}
                   {offerToken ? (
                     <div className="flex flex-wrap gap-2 pt-1">
                       <a
@@ -374,37 +476,24 @@ async function LeadSecondarySections({
       </Card>
 
       {calls.length > 0 ? (
-        <section>
+        <section id="calls" className="scroll-mt-24">
           <SectionTitle action={<Badge tone="neutral">{calls.length}</Badge>}>
             {t('Opkald', 'Calls')}
           </SectionTitle>
           <div className="space-y-4">
-            {calls.slice(0, 3).map((call, index) => (
+            {displayCalls.map((call, index) => (
               <CallRecording
                 key={call.id}
                 call={call}
                 isDanish={isDanish}
                 index={index}
-                total={Math.min(calls.length, 3)}
+                total={calls.length}
               />
             ))}
-            {calls.length > 3 ? (
-              <details className="group glass">
-                <summary className="cursor-pointer list-none px-5 py-3 text-[13px] font-medium text-[var(--text-secondary)]">
-                  {t(`Vis ældre opkald (${calls.length - 3})`, `Show older calls (${calls.length - 3})`)}
-                </summary>
-                <div className="space-y-4 border-t border-[var(--line)] p-4">
-                  {calls.slice(3).map((call, index) => (
-                    <CallRecording
-                      key={call.id}
-                      call={call}
-                      isDanish={isDanish}
-                      index={index + 3}
-                      total={calls.length}
-                    />
-                  ))}
-                </div>
-              </details>
+            {calls.length >= callsLimit ? (
+              <Link href={moreCallsHref} className={buttonClass('ghost', 'sm', 'min-h-11')}>
+                {t('Vis ældre opkald', 'Show older calls')}
+              </Link>
             ) : null}
           </div>
         </section>
@@ -438,35 +527,35 @@ async function LeadSecondarySections({
                     <div className="grid gap-2.5 border-t border-[var(--line)] pt-3 text-[11px] sm:grid-cols-3">
                       <div className="rounded-lg border border-[var(--line)] bg-[var(--panel)] p-2.5">
                         <span className="block font-semibold text-[var(--text)]">
-                          Base Renovation Scope
+                          {t('Grundarbejde', 'Base Renovation Scope')}
                         </span>
                         <span className="mt-0.5 block text-[var(--muted)]">
-                          {ledger.baseRenovationScope.titleDa}
+                          {isDanish ? ledger.baseRenovationScope.titleDa : null}
                         </span>
                         <span className="mt-1 block font-medium tabular-nums text-[var(--text)]">
-                          {dkk(ledger.baseRenovationScope.incVatDkk.min)}–{dkk(ledger.baseRenovationScope.incVatDkk.max)} kr.
+                          {dkk(ledger.baseRenovationScope.incVatDkk.min)}–{dkk(ledger.baseRenovationScope.incVatDkk.max)} {t('kr.', 'DKK')}
                         </span>
                       </div>
                       <div className="rounded-lg border border-[var(--line)] bg-[var(--panel)] p-2.5">
                         <span className="block font-semibold text-[var(--text)]">
-                          Triggered Statutory Compliance &amp; Logistics
+                          {t('Lovkrav og logistik', 'Triggered Statutory Compliance & Logistics')}
                         </span>
                         <span className="mt-0.5 block text-[var(--muted)]">
-                          {ledger.triggeredComplianceAndLogistics.titleDa}
+                          {isDanish ? ledger.triggeredComplianceAndLogistics.titleDa : null}
                         </span>
                         <span className="mt-1 block font-medium tabular-nums text-[var(--text)]">
-                          {dkk(ledger.triggeredComplianceAndLogistics.incVatDkk.min)}–{dkk(ledger.triggeredComplianceAndLogistics.incVatDkk.max)} kr.
+                          {dkk(ledger.triggeredComplianceAndLogistics.incVatDkk.min)}–{dkk(ledger.triggeredComplianceAndLogistics.incVatDkk.max)} {t('kr.', 'DKK')}
                         </span>
                       </div>
                       <div className="rounded-lg border border-[var(--line)] bg-[var(--panel)] p-2.5">
                         <span className="block font-semibold text-[var(--text)]">
-                          Recommended Contingency &amp; Pre-Inspection
+                          {t('Anbefalet reserve og forundersøgelse', 'Recommended Contingency & Pre-Inspection')}
                         </span>
                         <span className="mt-0.5 block text-[var(--muted)]">
-                          {ledger.recommendedContingencyAndPreInspection.titleDa}
+                          {isDanish ? ledger.recommendedContingencyAndPreInspection.titleDa : null}
                         </span>
                         <span className="mt-1 block font-medium tabular-nums text-[var(--text)]">
-                          +{dkk(ledger.recommendedContingencyAndPreInspection.totalRecommendedIncVatDkk.min)}–{dkk(ledger.recommendedContingencyAndPreInspection.totalRecommendedIncVatDkk.max)} kr.
+                          +{dkk(ledger.recommendedContingencyAndPreInspection.totalRecommendedIncVatDkk.min)}–{dkk(ledger.recommendedContingencyAndPreInspection.totalRecommendedIncVatDkk.max)} {t('kr.', 'DKK')}
                         </span>
                       </div>
                     </div>
@@ -490,7 +579,7 @@ async function LeadSecondarySections({
                     </div>
                   ) : null}
                   <p className="text-[12px] leading-5 text-[var(--text-secondary)]">
-                    {estimate.scope_details}
+                    <TranslatableText text={estimate.scope_details} auto />
                     {estimate.square_meters ? ` · ${estimate.square_meters} m²` : ''}
                   </p>
                   {Array.isArray(estimate.risk_factors_json) && estimate.risk_factors_json.length > 0 ? (
@@ -499,11 +588,11 @@ async function LeadSecondarySections({
                         <li key={rf.key || idx} className="flex items-center justify-between gap-2">
                           <span>
                             {rf.triggeredByVideo ? '● ' : '○ '}
-                            {rf.labelDa || rf.key}
+                            {isDanish ? rf.labelDa || rf.key : rf.key?.replaceAll('_', ' ') || 'Additional risk'}
                           </span>
                           {rf.minExtraIncVatDkk && rf.maxExtraIncVatDkk ? (
                             <span className="shrink-0 tabular-nums">
-                              +{dkk(rf.minExtraIncVatDkk)}–{dkk(rf.maxExtraIncVatDkk)} kr.
+                              +{dkk(rf.minExtraIncVatDkk)}–{dkk(rf.maxExtraIncVatDkk)} {t('kr.', 'DKK')}
                             </span>
                           ) : null}
                         </li>
@@ -523,7 +612,7 @@ async function LeadSecondarySections({
                     <CalendarCheck size={14} className="text-[var(--accent-primary)]" aria-hidden />
                     {t('Besigtigelsesanmodning', 'Inspection request')}
                   </h3>
-                  <Badge tone="warning">{inspection.status}</Badge>
+                  <Badge tone="warning">{{requested: t('Anmodet', 'Requested'), confirmed: t('Bekræftet', 'Confirmed'), cancelled: t('Annulleret', 'Cancelled'), completed: t('Udført', 'Completed')}[String(inspection.status) as 'requested' | 'confirmed' | 'cancelled' | 'completed'] ?? t('Under behandling', 'In progress')}</Badge>
                 </div>
                 <p className="mt-2 text-[12px] leading-5 text-[var(--text-secondary)]">
                   {inspection.requested_time_text} · {inspection.address || t('Adresse mangler', 'No address')}
@@ -540,15 +629,63 @@ async function LeadSecondarySections({
   );
 }
 
+function StaleCaseNote({
+  isDanish,
+  status,
+  standalone = false,
+}: {
+  isDanish: boolean;
+  status?: string;
+  standalone?: boolean;
+}) {
+  const t = (da: string, en: string) => (isDanish ? da : en);
+  const resolved = status === 'resolved';
+  const title = resolved
+    ? t('Sagen er allerede klaret', 'This case is already resolved')
+    : status
+      ? t('Sagen er ikke tilgængelig her', 'This case is not available here')
+      : t('Sagen findes ikke længere', 'This case no longer exists');
+  const card = (
+    <Card className="border-[var(--line)] p-5">
+      <p className="flex items-center gap-2 text-[13px] font-semibold text-[var(--text)]">
+        <AlertTriangle size={15} className="text-[var(--warning)]" aria-hidden />
+        {title}
+      </p>
+      <p className="mt-1.5 text-[12.5px] leading-5 text-[var(--text-secondary)]">
+        {resolved
+          ? t(
+              'Den blev markeret klaret – måske i en anden fane. Gå tilbage til I dag for at se de åbne sager.',
+              'It was marked resolved — maybe in another tab. Go back to Today to see the open cases.',
+            )
+          : t(
+              'Gå tilbage til I dag for at se de åbne sager.',
+              'Go back to Today to see the open cases.',
+            )}
+      </p>
+      <Link href="/portal" className={buttonClass('secondary', 'sm', 'mt-3 min-h-11')}>
+        <ArrowLeft size={13} aria-hidden />
+        {t('Tilbage til I dag', 'Back to Today')}
+      </Link>
+    </Card>
+  );
+  if (!standalone) return card;
+  return (
+    <div className="space-y-7">
+      <PageHeader eyebrow={t('Kunde', 'Customer')} title={title} />
+      {card}
+    </div>
+  );
+}
+
 export default async function LeadDetailPage({
   params,
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ escalation?: string }>;
+  searchParams: Promise<{ escalation?: string; messages?: string; calls?: string }>;
 }) {
   const { id } = await params;
-  const { escalation: escalationId } = await searchParams;
+  const { escalation: escalationId, messages: messagesParam, calls: callsParam } = await searchParams;
   const session = await requireUser();
   const { tenantId } = await resolvePortalTenant(session);
 
@@ -557,51 +694,92 @@ export default async function LeadDetailPage({
 
   // Fast critical path: fetch only what is needed to render summary, actions, and LeadDetailForm.
   // RLS + explicit tenant match decide visibility: cross-tenant ids return 404.
-  const [contact, tenant, contactTenantId, serviceJobs] = await Promise.all([
+  const [contact, tenant, contactTenantId, reviewCheck] = await Promise.all([
     getContact(session.userId, id),
     getTenantFacts(session.userId, tenantId),
     getContactTenantIdRecord(id),
-    listServiceJobs(session.userId, id, 5).catch(() => []),
+    getCompletedServiceJobForReviewRecord(tenantId, id).catch(() => null),
   ]);
-  if (!contact || !tenant || contactTenantId !== tenantId) notFound();
-  if (!isFeatureEnabled(tenant, 'leads_crm')) redirect('/portal');
+  if (!tenant) notFound();
 
   const locale = await getServerLocale(tenant.default_language === 'da-DK' ? 'da' : 'en');
   const isDanish = locale === 'da';
   const t = (da: string, en: string) => (isDanish ? da : en);
-  const dkk = (value: number) => formatDkk(value, isDanish ? 'da' : 'en');
+  const dkk = (value: number) => formatDkk(value, isDanish ? 'da' : 'en', { maximumFractionDigits: 2 });
+
+  // The full conversation and every call stay reachable: read a generous window
+  // and let "show older" grow it through the URL instead of hiding rows.
+  const parseLimit = (raw: string | undefined, fallback: number, max: number) => {
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed > 0 ? Math.min(Math.floor(parsed), max) : fallback;
+  };
+  const messageLimit = parseLimit(messagesParam, 100, 2000);
+  const callsLimit = parseLimit(callsParam, 20, 200);
+  const sectionHref = (next: { messages?: number; calls?: number }, hash: string) => {
+    const query = new URLSearchParams();
+    if (escalationId) query.set('escalation', escalationId);
+    query.set('messages', String(next.messages ?? messageLimit));
+    query.set('calls', String(next.calls ?? callsLimit));
+    return `/portal/leads/${id}?${query.toString()}${hash}`;
+  };
+  const moreMessagesHref = sectionHref({ messages: messageLimit * 2 }, '#customer-conversation');
+  const moreCallsHref = sectionHref({ calls: callsLimit * 2 }, '#calls');
+
+  const escalationIdIsUuid = Boolean(
+    escalationId &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(escalationId),
+  );
+
+  if (!contact || contactTenantId !== tenantId) {
+    // A valid case link whose contact is gone explains itself instead of a bare
+    // 404. Only an escalation of this tenant is acknowledged (no cross-tenant leak).
+    const staleEscalation = escalationIdIsUuid
+      ? await getEscalationForTenant(session.userId, tenantId, escalationId as string)
+      : null;
+    if (!staleEscalation) notFound();
+    return <StaleCaseNote isDanish={isDanish} status={staleEscalation.status} standalone />;
+  }
+  if (!isFeatureEnabled(tenant, 'leads_crm')) redirect('/portal');
 
   // A follow-up item opens here first so the owner sees who the customer is;
   // only an open escalation belonging to this contact can be pinned.
-  const pinnedEscalation =
-    escalationId &&
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(escalationId)
-      ? await getOpenEscalationForContact(session.userId, tenantId, escalationId, contact.id)
+  const pinnedEscalation = escalationIdIsUuid
+    ? await getOpenEscalationForContact(session.userId, tenantId, escalationId as string, contact.id)
+    : null;
+  // The link is stale: resolved in another tab, moved to another contact or gone.
+  const staleEscalation =
+    escalationIdIsUuid && !pinnedEscalation
+      ? await getEscalationForTenant(session.userId, tenantId, escalationId as string)
       : null;
 
-  const appOrigin = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
-  const completedJob = serviceJobs.find((job) => job.status === 'completed' && Boolean(job.completed_at)) ?? null;
+  const completedJob = reviewCheck && !reviewCheck.optedOut && !reviewCheck.revocation ? reviewCheck.job : null;
   const reviewToken = completedJob
     ? signReviewToken(tenant.id, contact.id, 30 * 24 * 3600, { jobId: completedJob.id })
     : null;
-  const reviewUrl = reviewToken ? `${appOrigin}/review/${reviewToken}` : null;
+  const reviewUrl = reviewToken ? `/review/${encodeURIComponent(reviewToken)}` : null;
   const mediaToken = signMediaUploadToken(tenant.id, contact.id);
-  const mediaUploadUrl = `${appOrigin}/media/upload?token=${mediaToken}`;
+  const mediaUploadUrl = `/media/upload?token=${encodeURIComponent(mediaToken)}`;
 
   return (
     <div className="space-y-7">
       <PageHeader
-        eyebrow={t('Kunde', 'Caller')}
+        eyebrow={t('Kunde', 'Customer')}
         title={contact.full_name ?? t('Unavngivet kunde', 'Unnamed caller')}
         description={
           [contact.phone_number, contact.email].filter(Boolean).join(' · ') ||
           t('Ingen kontaktoplysninger', 'No contact details')
         }
         actions={
-          <Link href="/portal/leads" className={buttonClass('ghost', 'sm')}>
-            <ArrowLeft size={13} />
-            {t('Alle kunder', 'All callers')}
-          </Link>
+          <>
+            <Link href="#quote-draft" className={buttonClass('secondary', 'sm')}>
+              <FileText size={13} />
+              {t('Tilbud', 'Quotes')}
+            </Link>
+            <Link href="/portal/leads" className={buttonClass('ghost', 'sm')}>
+              <ArrowLeft size={13} />
+              {t('Alle kunder', 'All callers')}
+            </Link>
+          </>
         }
       />
 
@@ -614,7 +792,7 @@ export default async function LeadDetailPage({
                 {t('Kræver opfølgning', 'Needs follow-up')}
               </p>
               <p className="mt-1.5 text-[12.5px] leading-5 text-[var(--text-secondary)]">
-                {pinnedEscalation.briefing || pinnedEscalation.reason.replaceAll('_', ' ')}
+                <TranslatableText text={pinnedEscalation.briefing || pinnedEscalation.reason.replaceAll('_', ' ')} auto />
               </p>
               <Link
                 href="#customer-conversation"
@@ -633,6 +811,8 @@ export default async function LeadDetailPage({
             </form>
           </div>
         </Card>
+      ) : escalationIdIsUuid ? (
+        <StaleCaseNote isDanish={isDanish} status={staleEscalation?.status} />
       ) : null}
 
       <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
@@ -651,7 +831,7 @@ export default async function LeadDetailPage({
                       {contact.ai_auto_reply_enabled ? t('AI slået til', 'AI enabled') : t('AI sat på pause', 'AI paused')}
                     </Badge>
                     <Badge tone="neutral">
-                      {contact.preferred_language === 'da' ? 'Dansk' : 'English'}
+                      {contact.preferred_language === 'da' ? t('Dansk', 'Danish') : t('Engelsk', 'English')}
                     </Badge>
                   </div>
                 </div>
@@ -709,7 +889,7 @@ export default async function LeadDetailPage({
                 autoReviewEnabled={Boolean(tenant.auto_review_enabled)}
                 isDanish={isDanish}
               />
-              <Link href={`/chat/${contact.id}`} className={buttonClass('ghost', 'sm')}>
+              <Link href={`/portal/chat?contactId=${contact.id}`} className={buttonClass('ghost', 'sm')}>
                 <MessageSquare size={13} />
                 {t('Åbn chatside', 'Open chat page')}
               </Link>
@@ -720,8 +900,9 @@ export default async function LeadDetailPage({
             <CardHeader title={t('Opsummering', 'Lead summary')} />
             <p className="whitespace-pre-wrap p-5 text-sm leading-6 text-[var(--text-secondary)]">
               <TranslatableText
+                auto
                 text={
-                  contact.shared_memory_summary?.replace(/\[(?:visitor|unverified_caller_id):[^\]]+\]/g, '').trim() ||
+                  leadSummary(contact.shared_memory_summary) ||
                   t('Der er ingen opsummering endnu.', 'No summary yet.')
                 }
               />
@@ -741,6 +922,8 @@ export default async function LeadDetailPage({
               contactId={contact.id}
               isDanish={isDanish}
               canSendCustomerMessage={!session.isLocalViewerFallback}
+              messageLimit={messageLimit}
+              moreMessagesHref={moreMessagesHref}
             />
           </Suspense>
 
@@ -757,9 +940,12 @@ export default async function LeadDetailPage({
               tenantId={tenant.id}
               tenantSlug={tenant.slug}
               contactId={contact.id}
-              contactName={contact.full_name ?? t('Kunde', 'Caller')}
+              contactName={contact.full_name ?? t('Kunde', 'Customer')}
               mediaUploadUrl={mediaUploadUrl}
               isDanish={isDanish}
+              locale={locale}
+              callsLimit={callsLimit}
+              moreCallsHref={moreCallsHref}
             />
           </Suspense>
         </div>

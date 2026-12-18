@@ -4,6 +4,7 @@ import { requireUser } from '@/lib/auth/guard';
 import { resolvePortalTenant } from '@/lib/auth/portal-context';
 import { getTenantOverview, listContacts, getTenantFacts, listOpenEscalations } from '@/lib/db/queries';
 import { getPortalMetadataContext, getServerLocale } from '@/lib/i18n/server';
+import { aiAnswersCalls, receptionModeOrDefault } from '@/lib/db/telephony';
 import { PortalOverview } from '@/components/portal/PortalOverview';
 
 export const dynamic = 'force-dynamic';
@@ -25,5 +26,15 @@ export default async function PortalOverviewPage() {
   const recent = all.slice(0, 5);
   if (!tenant) redirect('/no-access');
   const locale = await getServerLocale(tenant.default_language === 'da-DK' ? 'da' : 'en');
-  return <PortalOverview tenant={tenant} locale={locale} overview={overview} recent={recent} all={all} escalations={escalations} />;
+  return (
+    <PortalOverview
+      tenant={tenant}
+      locale={locale}
+      overview={overview}
+      recent={recent}
+      escalations={escalations}
+      ownerName={tenant.owner_name}
+      receptionistOn={aiAnswersCalls(receptionModeOrDefault(tenant.reception_mode))}
+    />
+  );
 }

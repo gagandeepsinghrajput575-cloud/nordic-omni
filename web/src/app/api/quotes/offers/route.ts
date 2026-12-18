@@ -1,13 +1,17 @@
+import { withUser } from '@/lib/db/client';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { apiMutationSession, apiSession, authorizeAuthenticatedMutation } from '@/lib/auth/guard';
 import { jsonError, readJson } from '@/lib/api-utils';
 import {
   getContractorQuote,
+  listContactMedia,
   listContractorQuotes,
   listQuoteOverrunAlerts,
 } from '@/lib/db/queries';
+import { summarisePhotoInspection } from '@/lib/quotes/quote-assistant';
 import {
+  recordPartialQuoteWork,
   completeContractorQuoteWorkRecord,
   createContractorQuoteRecord,
   createOrGetOverrunAlertRecord,
@@ -59,6 +63,7 @@ const CreateQuoteSchema = z
 const UpdateQuoteSchema = z
   .object({
     action: z.literal('update'),
+    expectedUpdatedAt: z.string().datetime({ offset: true }).optional(),
     tenantId: z.string().uuid(),
     quoteId: z.string().uuid(),
     title: z.string().min(2).max(200).optional(),
@@ -79,6 +84,7 @@ const UpdateQuoteSchema = z
 const ReviewQuoteSchema = z
   .object({
     action: z.literal('review'),
+    expectedUpdatedAt: z.string().datetime({ offset: true }).optional(),
     tenantId: z.string().uuid(),
     quoteId: z.string().uuid(),
   })
@@ -87,6 +93,7 @@ const ReviewQuoteSchema = z
 const PublishQuoteSchema = z
   .object({
     action: z.literal('publish'),
+    expectedUpdatedAt: z.string().datetime({ offset: true }).optional(),
     tenantId: z.string().uuid(),
     quoteId: z.string().uuid(),
     expiresAt: z.string().datetime({ offset: true }).nullable().optional(),
@@ -124,6 +131,10 @@ const OffersPostSchema = z.discriminatedUnion('action', [
   PublishQuoteSchema,
   OverrunAlertSchema,
   CompleteQuoteSchema,
+  z.object({
+    action: z.literal('progress'), tenantId: z.string().uuid(), quoteId: z.string().uuid(),
+    percent: z.number().int().min(0).max(99), expectedUpdatedAt: z.string().datetime({ offset: true }),
+  }).strict(),
 ]);
 
 export async function GET(request: Request): Promise<Response> {
@@ -144,15 +155,29 @@ export async function GET(request: Request): Promise<Response> {
     }
   }
 
-  const [quotes, overrunAlerts] = await Promise.all([
+  const [quotes, overrunAlerts, media] = await Promise.all([
     listContractorQuotes(session.userId, contactId),
     listQuoteOverrunAlerts(session.userId, contactId),
+    listContactMedia(session.userId, contactId, 10).catch(() => []),
   ]);
+
+  // Read-only summaries of the stored inspections so the owner can see what
+  // informed a quote. No new endpoint: this rides on the existing offer list.
+  const photoInspections = media
+    .map((item) => ({
+      id: item.id,
+      fileName: item.file_name,
+      mediaKind: item.media_kind,
+      summary: (summarisePhotoInspection(item.ai_inspection_json) || (item.description ?? '')).slice(0, 160),
+    }))
+    .filter((item) => item.summary)
+    .slice(0, 5);
 
   return NextResponse.json({
     ok: true,
     quotes,
     overrunAlerts,
+    photoInspections,
   });
 }
 
@@ -176,6 +201,14 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   try {
+    if (!session.isAgency && (body.action === 'progress' || body.action === 'complete' || body.action === 'review' || body.action === 'publish')) {
+      const [access] = await withUser(session.userId, tx => tx`select public.is_tenant_owner(${body.tenantId}::uuid) as allowed`);
+      if (!access?.allowed) return jsonError('Only the owner or agency can perform this offer action', 403);
+    }
+    if (body.action === 'progress') {
+      await recordPartialQuoteWork({ ...body, userId: session.userId });
+      return NextResponse.json({ ok: true });
+    }
     if (body.action === 'create') {
       const expectedTotalIncVatDkk =
         Math.round(body.baseExVatDkk * (1 + body.vatRate) * 100) / 100;
@@ -250,6 +283,7 @@ export async function POST(request: Request): Promise<Response> {
 
     if (body.action === 'update') {
       const updated = await updateContractorQuoteDraftRecord({
+        expectedUpdatedAt: body.expectedUpdatedAt,
         tenantId: body.tenantId,
         quoteId: body.quoteId,
         reviewedByUserId: session.userId,
@@ -277,6 +311,8 @@ export async function POST(request: Request): Promise<Response> {
       // An explicit human review step: records reviewer + timestamp without
       // changing any commercial content. Publish requires this to have happened.
       const reviewed = await updateContractorQuoteDraftRecord({
+        reviewOnly: true,
+        expectedUpdatedAt: body.expectedUpdatedAt ?? new Date(existing.updated_at).toISOString(),
         tenantId: body.tenantId,
         quoteId: body.quoteId,
         reviewedByUserId: session.userId,
@@ -288,6 +324,9 @@ export async function POST(request: Request): Promise<Response> {
       const existing = await getContractorQuote(session.userId, body.quoteId);
       if (!existing || existing.tenant_id !== body.tenantId) {
         return jsonError('Contractor quote not found in this workspace', 404);
+      }
+      if (body.expectedUpdatedAt && Date.parse(body.expectedUpdatedAt) !== new Date(existing.updated_at).getTime()) {
+        return jsonError('Quote changed. Refresh before publishing.', 409);
       }
       // Never self-certify the human review at publish time: the review must be
       // recorded by a separate, earlier action.
@@ -394,6 +433,7 @@ export async function POST(request: Request): Promise<Response> {
       }
 
       const published = await publishContractorQuoteRecord({
+        expectedUpdatedAt: new Date(existing.updated_at).toISOString(),
         tenantId: body.tenantId,
         quoteId: body.quoteId,
         reviewedByUserId: existing.reviewed_by_user_id,
@@ -401,6 +441,9 @@ export async function POST(request: Request): Promise<Response> {
         contractorContact: resolvedContractorContact,
       });
 
+      if (published.quote_kind !== 'formal_offer') {
+        return NextResponse.json({ ok: true, quote: published, token: null, offerUrl: null });
+      }
       const token = signFormalOfferToken(
         {
           tenantId: published.tenant_id,
@@ -410,7 +453,7 @@ export async function POST(request: Request): Promise<Response> {
         },
         computeFormalOfferTokenTtlSeconds(published.expires_at),
       );
-      const origin = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
+      const origin = process.env.NEXT_PUBLIC_APP_URL || new URL(request.url).origin;
       const offerUrl = `${origin}/offer/${token}`;
 
       return NextResponse.json({

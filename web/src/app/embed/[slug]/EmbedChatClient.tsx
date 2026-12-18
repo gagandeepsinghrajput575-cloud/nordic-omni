@@ -88,15 +88,19 @@ export function EmbedChatClient({
   const [activeLang, setActiveLang] = useState<'da' | 'en'>(isDanish ? 'da' : 'en');
   const isActiveDanish = activeLang === 'da';
   const t = (da: string, en: string) => (isActiveDanish ? da : en);
+  useEffect(() => {
+    document.documentElement.lang = activeLang;
+  }, [activeLang]);
+  const welcome = t(
+        `Hej! Jeg er AI-assistenten for ${tenantName} — skriv kort, hvad du har brug for hjælp til, så finder vi næste skridt.`,
+        `Hi! I'm the AI assistant for ${tenantName} — tell me briefly what you need help with and we'll find the right next step.`,
+      );
   const [visitorId, setVisitorId] = useState<string>('');
   const [messages, setMessages] = useState<WidgetMessage[]>([
     {
       id: 'welcome-companion',
       role: 'ai',
-      content: t(
-        `Hej! Jeg er AI-assistenten for ${tenantName} — skriv kort, hvad du har brug for hjælp til, så finder vi næste skridt.`,
-        `Hi! I'm the AI assistant for ${tenantName} — tell me briefly what you need help with and we'll find the right next step.`,
-      ),
+      content: welcome,
     },
   ]);
   const [text, setText] = useState('');
@@ -278,7 +282,7 @@ export function EmbedChatClient({
             <MessageSquare size={15} aria-hidden />
           </div>
           <div className="min-w-0">
-            <p className="truncate text-[13px] font-semibold tracking-[-0.01em]">{tenantName}</p>
+            <h1 className="truncate text-[13px] font-semibold tracking-[-0.01em]">{tenantName}</h1>
             <p className="truncate text-[11px] text-[var(--muted)]">
               {linkedCallMemory
                 ? t('Forbundet med din telefonhistorik', 'Connected with your call history')
@@ -321,7 +325,7 @@ export function EmbedChatClient({
                       : 'chat-bubble-ai'
                 }`}
               >
-                <p className="whitespace-pre-wrap">{m.content}</p>
+                <p className="whitespace-pre-wrap">{m.id === 'welcome-companion' ? welcome : m.content}</p>
               </div>
             </div>
             {m.estimate ? (

@@ -17,6 +17,7 @@ from datetime import datetime, timezone, timedelta
 from typing import Any, Optional
 
 from services.phone import normalize_phone
+from services.retrieval import CUSTOMER_CATEGORIES, voice_facts
 
 import asyncpg
 
@@ -373,29 +374,25 @@ class Database:
             error[:500] if error else None,
         )
 
-    async def get_knowledge(self, tenant_id: str) -> str:
+    async def get_knowledge(self, tenant_id: str, query: str = "") -> str:
         rows = await self.pool.fetch(
             """
             SELECT title, content, category FROM knowledge_items
-            WHERE tenant_id = $1 AND is_active = true
-            ORDER BY priority DESC, category, title
+            WHERE tenant_id = $1 AND is_active = true AND category = ANY($2::text[])
+            ORDER BY priority DESC, category, title, id
             """,
+            tenant_id, list(CUSTOMER_CATEGORIES),
+        )
+        facts = voice_facts(rows, query)
+        labels = {"owner_preference": "[Owner Rule] ", "researched_resource": "[Researched Resource] "}
+        return "\n".join(f"- {labels.get(r['category'], '')}{r['title']}: {r['content']}" for r in facts) or "No knowledge items configured."
+
+    async def demo_seconds_remaining(self, tenant_id: str) -> int:
+        used = await self.pool.fetchval(
+            "SELECT COALESCE(SUM(duration_seconds), 0) FROM call_logs WHERE tenant_id = $1",
             tenant_id,
         )
-        if not rows:
-            return "No knowledge items configured."
-        lines: list[str] = []
-        for r in rows:
-            cat = str(r.get("category") or "")
-            prefix = (
-                "[Owner Rule] "
-                if cat == "owner_preference"
-                else "[Researched Resource] "
-                if cat == "researched_resource"
-                else ""
-            )
-            lines.append(f"- {prefix}{r['title']}: {r['content']}")
-        return "\n".join(lines)
+        return max(0, 35 * 60 - int(used))
 
     async def ensure_call_log(
         self, *, tenant_id: str, contact_id: str, room_name: str, channel: str
@@ -929,9 +926,10 @@ class Database:
         await self.pool.execute(
             """
             UPDATE call_logs
-               SET status = CASE
+                   SET status = CASE
                      WHEN status IN ('completed', 'missed') THEN status
                      WHEN status = 'merged_live_with_owner' THEN status
+                     WHEN status = 'dire_hold_for_owner' THEN status
                      ELSE $3::call_status END,
                    transcript_full = CASE
                      WHEN jsonb_array_length(transcript_full) > 0

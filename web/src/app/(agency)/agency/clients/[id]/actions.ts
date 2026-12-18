@@ -69,8 +69,8 @@ export async function updateAgentConfig(formData: FormData): Promise<ActionResul
         update tenant_agent_config
            set customer_system_prompt = ${customer_system_prompt},
                copilot_system_prompt  = ${copilot_system_prompt},
-               greeting_script        = ${greeting_script ?? null},
-               voice_id               = ${voice_id ?? null},
+               greeting_script        = coalesce(${greeting_script ?? null}, greeting_script),
+               voice_id               = coalesce(${voice_id ?? null}, voice_id),
                updated_by             = ${session.userId}
          where tenant_id = ${tenantId}
         returning tenant_id

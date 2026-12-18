@@ -1,0 +1,6 @@
+# Automatic HTTPS for DOMAIN (Let's Encrypt). DOMAIN comes from .env.
+# Without a real domain, use a free wildcard-DNS name: <vm-public-ip>.sslip.io
+{$DOMAIN} {
+	encode zstd gzip
+	reverse_proxy web:3000
+}

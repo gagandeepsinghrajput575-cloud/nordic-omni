@@ -6,6 +6,8 @@ import {
   buildParticipantIdentity,
   buildRoomName,
   FixedWindowRateLimiter,
+  isJoinableCallStatus,
+  isRoomNameForTenant,
   resolveLiveKitAccess,
 } from '../web/src/lib/livekit/policy';
 
@@ -82,6 +84,21 @@ test('room and identity are attempt-scoped rather than contact-scoped', () => {
     buildParticipantIdentity('customer', contactId, 'attempt-1'),
     buildParticipantIdentity('customer', contactId, 'attempt-2'),
   );
+});
+
+test('extra participants may join only a live room of the same tenant', () => {
+  const room = buildRoomName('dansk-byg', contactId, 'attempt-1');
+  assert.equal(isRoomNameForTenant('dansk-byg', room), true);
+  assert.equal(isRoomNameForTenant('kbh-vvs', room), false);
+  assert.equal(isRoomNameForTenant('dansk-byg', 'dansk-byg_call_' + 'x'.repeat(200)), false);
+
+  assert.equal(isJoinableCallStatus('in_progress'), true);
+  assert.equal(isJoinableCallStatus('ringing'), false);
+  assert.equal(isJoinableCallStatus('merged_live_with_owner'), false);
+  assert.equal(isJoinableCallStatus('owner_consulting_ai'), false);
+  assert.equal(isJoinableCallStatus('completed'), false);
+  assert.equal(isJoinableCallStatus('missed'), false);
+  assert.equal(isJoinableCallStatus('unknown'), false);
 });
 
 test('rate limiter fails closed after the configured request budget', () => {

@@ -1,4 +1,6 @@
 import 'server-only';
+import { moneyDkk } from './quotes/money';
+import { selectCustomerFacts } from './ai/retrieval';
 import { zonedParts } from './calendar/time';
 import { normalizeLocale } from './i18n/locale';
 
@@ -30,6 +32,7 @@ function mapTenantToWorkspace(row: Record<string, unknown>): Workspace {
     : 'google:da-DK-Chirp3-HD-Leda';
   return {
     id: String(row.id),
+    autoReplyEnabled: row.ai_auto_reply_default !== false,
     slug: String(row.slug),
     name: String(row.name),
     kind: String(row.workspace_type ?? 'demo'),
@@ -41,10 +44,9 @@ function mapTenantToWorkspace(row: Record<string, unknown>): Workspace {
     voiceModel,
     greetingDa: customGreeting || ('Goddag, du taler med Freja hos ' + String(row.name) + '. Hvad kan jeg hjælpe dig med?'),
     greetingEn: 'Hello, you have reached ' + String(row.name) + '. How can I help you today?',
-    escalationPhone: String(row.owner_phone || '+45 33 12 00 00'),
+    escalationPhone: String(row.owner_phone || ''),
     providerLabel: 'OpenAI · gpt-4o-mini',
     providerBaseUrl: process.env.OPENAI_BASE_URL || (process.env.OPENAI_API_KEY ? 'https://api.openai.com/v1' : ''),
-    providerApiKey: process.env.OPENAI_API_KEY || '',
     providerModel: process.env.OPENAI_MODEL || 'gpt-4o-mini',
     digestEmail: String(row.owner_email || ''),
     digestEnabled: true,
@@ -113,7 +115,7 @@ export async function getHours(workspaceId: string): Promise<OperatingHour[]> {
   });
 }
 
-export async function getKnowledge(workspaceId: string): Promise<KnowledgeItem[]> {
+export async function getKnowledge(workspaceId: string, question?: string, previous?: string): Promise<KnowledgeItem[]> {
   const data = await getTenantKnowledgeRecord(workspaceId);
   const items: KnowledgeItem[] = [];
 
@@ -131,7 +133,9 @@ export async function getKnowledge(workspaceId: string): Promise<KnowledgeItem[]
   }
 
   if (Array.isArray(data.knowledge_items)) {
-    for (const kb of data.knowledge_items) {
+    const rows = data.knowledge_items.map(item => ({ ...item, category: item.category ?? '' }));
+    const selected = question === undefined ? rows : selectCustomerFacts(rows, question, previous);
+    for (const kb of selected) {
       if (!kb.title && !kb.content) continue;
       items.push({
         id: `k_item_${kb.id}`,
@@ -150,13 +154,16 @@ export async function getKnowledge(workspaceId: string): Promise<KnowledgeItem[]
     for (const c of data.pricing_catalog) {
       const title = c.service || c.name;
       const price = c.price_dkk ?? c.unit_dkk;
-      if (!title || typeof price !== 'number') continue;
+      if (!title || typeof price !== 'number' || !Number.isFinite(price) || price <= 0) continue;
+      const unit = c.unit || c.description || '';
+      const inclusive = c.vat_included ?? !/ekskl\.?\s*moms/i.test(unit);
+      const gross = moneyDkk(price, inclusive ? 0 : 0.25);
       items.push({
         id: `k_cat_${c.id}`,
         workspaceId,
         kind: 'fact',
         title,
-        content: `${title}: ${price} DKK. ${c.unit || c.description || ''}`,
+        content: `${title}: ${gross} DKK inkl. moms. ${unit.replace(/(?:inkl|ekskl)\.?\s*moms/gi, '').trim()}`,
         enabled: true,
         tokenCount: 30,
         createdAt: new Date(),

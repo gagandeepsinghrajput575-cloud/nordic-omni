@@ -33,7 +33,7 @@ export async function POST(req: NextRequest) {
     update call_logs
        set status = 'missed', updated_at = now()
      where id = ${parsed.data.attemptId}
-       and status in ('ringing', 'in_progress')
+       and status = 'ringing'
   `;
   return NextResponse.json({ success: true });
 }

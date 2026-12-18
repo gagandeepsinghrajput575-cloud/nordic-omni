@@ -231,8 +231,8 @@ export function ShowcaseSettingsPreview({
       title: t('Spørgsmål før besigtigelse', 'Pre-visit screening questions'),
       status: t('Aktiv regel', 'Active rule'),
       detail: t(
-        'Receptionisten spørger altid om opgavetype, postnummer, ønsket tidsplan og om kunden ejer boligen, før du kører ud.',
-        'The receptionist always asks for job type, postcode, target timeline, and homeowner confirmation before you drive out.',
+        'Receptionisten plejer at spørge om opgavetype, postnummer, ønsket tidsplan og om kunden ejer boligen, før du kører ud.',
+        'The receptionist usually asks for job type, postcode, target timeline, and homeowner confirmation before you drive out.',
       ),
     },
     {
@@ -363,7 +363,7 @@ export function ShowcaseSettingsPreview({
             <Card>
               <CardHeader
                 title={t('Opkaldsfordeling & eskalering', 'Call routing & escalation')}
-                hint={t('Sådan håndterer receptionisten opkald på alle tidspunkter af døgnet.', 'How the receptionist handles calls around the clock.')}
+                hint={t('Sådan håndterer receptionisten opkald, når telefonen er viderestillet.', 'How the receptionist handles calls when your phone is forwarded.')}
               />
               <ul className="divide-y divide-[var(--line)]">
                 {routingRules.map((rule) => (
@@ -865,8 +865,8 @@ export function ShowcaseSettingsPreview({
                   ) : (
                     <p className="text-[13px] leading-relaxed text-[var(--text-secondary)]">
                       {t(
-                        'Receptionisten kender allerede firmanavn, ydelser og kontaktoplysninger fra din hjemmeside. Klik her for at se vidensbase, prisliste og AI-profil.',
-                        'The receptionist already knows your company name, services, and contact details from your website. Click here to inspect the full knowledge base, price list, and AI profile.',
+                        'Receptionisten bygger på den gennemgåede viden om firmanavn, ydelser og kontaktoplysninger fra din hjemmeside. Klik her for at se vidensbase, prisliste og AI-profil.',
+                        'The receptionist relies on reviewed knowledge about your company name, services, and contact details from your website. Click here to inspect the full knowledge base, price list, and AI profile.',
                       )}
                     </p>
                   )}

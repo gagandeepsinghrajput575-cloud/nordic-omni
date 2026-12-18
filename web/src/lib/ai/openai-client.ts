@@ -1,3 +1,4 @@
+import { routerOptions, routerModel, routerUrl, routerSystemPrefix, reportCache } from './openrouter';
 /**
  * OpenAI API compatible provider layer.
  *
@@ -31,6 +32,7 @@ export interface OpenAIChatMessage {
   content: string | null;
   name?: string;
   tool_call_id?: string;
+  reasoning_details?: unknown[];
   tool_calls?: OpenAIToolCall[];
 }
 
@@ -59,6 +61,7 @@ export interface ChatCompletionResult {
 
 export type ChatStreamEvent =
   | { type: "text"; text: string }
+  | { type: "reasoning_details"; details: unknown[] }
   | { type: "tool_calls"; toolCalls: OpenAIToolCall[] }
   | { type: "done"; finishReason: string | null; model: string }
   | { type: "error"; message: string };
@@ -218,6 +221,7 @@ function accumulateToolDelta(
 export function createOpenAICompatibleClient(config: OpenAICompatibleConfig): OpenAICompatibleClient {
   const baseURL = config.baseURL.trim();
   const model = config.model.trim();
+  const routed = baseURL === routerUrl && model === routerModel;
   const fetcher = config.fetcher ?? fetch;
   const timeoutMs = config.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
@@ -258,15 +262,19 @@ export function createOpenAICompatibleClient(config: OpenAICompatibleConfig): Op
       model,
       messages: request.messages.map((message) => {
         const payload: Record<string, unknown> = { role: message.role, content: message.content };
+        if (routed && message.role === 'system' && message.content)
+          payload.content = routerSystemPrefix(message.content);
+        if (routed && message.role === 'assistant' && message.reasoning_details?.length)
+          payload.reasoning_details = message.reasoning_details;
         if (message.name) payload.name = message.name;
         if (message.tool_call_id) payload.tool_call_id = message.tool_call_id;
         if (message.tool_calls && message.tool_calls.length > 0) payload.tool_calls = message.tool_calls;
         return payload;
       }),
-      temperature: request.temperature ?? 0.4,
+      ...(routed ? routerOptions : { temperature: request.temperature ?? 0.4 }),
     };
     if (typeof request.maxTokens === "number") {
-      body.max_tokens = request.maxTokens;
+      body.max_tokens = routed ? Math.max(8192, request.maxTokens) : request.maxTokens;
     }
     if (request.tools && request.tools.length > 0) {
       body.tools = request.tools;
@@ -355,6 +363,7 @@ export function createOpenAICompatibleClient(config: OpenAICompatibleConfig): Op
             if (!payload || payload === "[DONE]") continue;
             const parsed = asRecord(safeJson(payload));
             if (!parsed) continue;
+            if (routed) reportCache(parsed.usage);
             const streamModel = asString(parsed.model);
             if (streamModel) acc.model = streamModel;
             const choices = Array.isArray(parsed.choices) ? parsed.choices : [];
@@ -364,6 +373,8 @@ export function createOpenAICompatibleClient(config: OpenAICompatibleConfig): Op
             const finish = asString(choice.finish_reason);
             if (finish) acc.finishReason = finish;
             if (!delta) continue;
+            if (routed && Array.isArray(delta.reasoning_details))
+              yield { type: "reasoning_details", details: delta.reasoning_details };
             const text = asString(delta.content);
             if (text) {
               acc.content += text;

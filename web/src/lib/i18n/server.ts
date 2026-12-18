@@ -1,4 +1,4 @@
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { requireUser } from '@/lib/auth/guard';
 import { resolvePortalTenant } from '@/lib/auth/portal-context';
 import { getTenantFacts } from '@/lib/db/queries';
@@ -28,7 +28,8 @@ export async function getServerLocale(fallback: AppLocale = 'en'): Promise<AppLo
   if (process.env.FORCE_TEST_LOCALE === 'da') return 'da';
   try {
     const jar = await cookies();
-    const raw = jar.get(LOCALE_COOKIE)?.value;
+    const showcase = (await headers()).get('x-omni-public-page')?.match(/^showcase\/([a-z0-9_-]+)$/i);
+    const raw = jar.get(showcase ? LOCALE_COOKIE + '_showcase_' + showcase[1].toLowerCase() : LOCALE_COOKIE)?.value;
     return normalizeLocale(raw, fallback);
   } catch {
     return fallback;

@@ -46,6 +46,17 @@ test('owner-pool imports are limited to explicit infrastructure/trusted-write bo
   // - lib/calendar/feed.ts: the webcal ICS feed reads only AFTER the signed,
   //   tenant-scoped feed token is verified, and is hard-scoped to that tenant
   //   (the calendar client has no cookie; same pattern as the booking invite).
+  // Added 2026-12-17 (passwordless sign-in):
+  // - lib/auth/passkey.ts: resolves a credential and its user BEFORE any session
+  //   exists (the verification needs the stored public key), keyed by the
+  //   WebAuthn credential id, then opens a normal session.
+  // - lib/auth/google-oauth.ts: looks up the account by the already-verified
+  //   Google email before any session exists. It never creates users.
+  // Added 2026-12-18 (estimate idempotency):
+  // - lib/db/chat.ts: server-only chat turn helpers. Public contacts have no
+  //   INSERT/UPDATE policy on project_estimates or quote_calculations, so the
+  //   dedupe lookup, ask tag and calculation snapshot run on the owner
+  //   connection, always scoped by tenant_id + contact_id supplied by the turn.
   assert.deepEqual(files.sort(), [
     'app/api/auth/login/route.ts',
     'app/api/health/route.ts',
@@ -54,8 +65,11 @@ test('owner-pool imports are limited to explicit infrastructure/trusted-write bo
     'app/api/privacy/retention/messages-purge.ts',
     'app/api/showcases/receptionist-message/route.ts',
     'app/api/v1/agency/webhook/route.ts',
+    'lib/auth/google-oauth.ts',
+    'lib/auth/passkey.ts',
     'lib/auth/session.ts',
     'lib/calendar/feed.ts',
+    'lib/db/chat.ts',
     'lib/db/client.ts',
     'lib/db/trusted-records.ts',
     'lib/showcase/tester-leads.ts',
@@ -87,12 +101,27 @@ test('owner-pool imports are limited to explicit infrastructure/trusted-write bo
   }
   assert.doesNotMatch(source('../src/lib/db/queries.ts'), /adminSql/);
   assert.doesNotMatch(source('../src/lib/ai/escalation.ts'), /adminSql/);
-  assert.doesNotMatch(source('../src/lib/db/chat.ts'), /adminSql/);
-  // Six trusted-write transactions: records, quote creation, offer publishing,
+  // Chat's ordinary reads/writes stay on the public-contact connection. The
+  // estimate-idempotency helpers are the one reviewed exception: public
+  // contacts have no INSERT/UPDATE policy on project_estimates or
+  // quote_calculations, and every statement there is scoped by the
+  // tenant_id + contact_id resolved by the turn.
+  const chatSource = source('../src/lib/db/chat.ts');
+  const idempotencySection = chatSource.indexOf('// Estimate idempotency');
+  assert.ok(idempotencySection > 0, 'estimate idempotency section must exist');
+  const beforeIdempotency = chatSource.slice(
+    chatSource.indexOf('export interface ChatContactContext'),
+    idempotencySection,
+  );
+  assert.doesNotMatch(beforeIdempotency, /adminSql/);
+  // Seven transactions: estimate, inspection, quote creation, publish, acceptance,
   // the verified-visitor merge, and (reviewed 2026-12-13) the serialized
   // customer-project upsert. Pinned so a new owner-pool transaction must be
   // reviewed rather than appearing silently.
-  assert.equal((source('../src/lib/db/trusted-records.ts').match(/adminSql\.begin/g) ?? []).length, 6);
+  const trustedWrites = source('../src/lib/db/trusted-records.ts');
+  const acceptance = trustedWrites.split('export async function acceptContractorQuoteRecord')[1].split('export async function')[0];
+  assert.match(acceptance, /update public\.contractor_quotes[\s\S]*tenant_id = \$\{input.tenantId\}[\s\S]*contact_id = \$\{input.contactId\}/);
+  assert.equal((trustedWrites.match(/adminSql\.begin/g) ?? []).length, 7);
 
   const chat = source('../src/lib/db/chat.ts');
   for (const functionName of [

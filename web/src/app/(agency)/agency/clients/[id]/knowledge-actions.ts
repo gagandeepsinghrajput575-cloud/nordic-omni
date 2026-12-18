@@ -68,7 +68,7 @@ export async function updateKnowledgeAction(
   }
 
   const { tenantId, ...item } = parsed.data;
-  const affected = await updateKnowledgeItem(session.userId, itemId, item);
+  const affected = await updateKnowledgeItem(session.userId, tenantId, itemId, item);
   if (affected === 0) {
     return { ok: false, error: 'That item could not be updated.' };
   }
@@ -81,6 +81,6 @@ export async function deleteKnowledgeAction(formData: FormData): Promise<void> {
   const { session } = await agencyScope();
   const itemId = String(formData.get('itemId') ?? '');
   const tenantId = String(formData.get('tenantId') ?? '');
-  if (itemId) await deleteKnowledgeItem(session.userId, itemId);
+  if (itemId && tenantId) await deleteKnowledgeItem(session.userId, tenantId, itemId);
   if (tenantId) revalidatePath(`/agency/clients/${tenantId}`);
 }

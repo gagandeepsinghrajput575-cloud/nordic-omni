@@ -31,6 +31,14 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 # Allow running with bare system python3 even when livekit/asyncpg/aiohttp are not installed.
+_STUBBED_MODULES: dict[str, Any] = {}
+
+
+def _install_stub(name: str, module: types.ModuleType) -> None:
+    _STUBBED_MODULES.setdefault(name, sys.modules.get(name))
+    sys.modules[name] = module
+
+
 if importlib.util.find_spec("livekit") is None:
     livekit_mod = types.ModuleType("livekit")
     agents_mod = types.ModuleType("livekit.agents")
@@ -52,26 +60,36 @@ if importlib.util.find_spec("livekit") is None:
     agents_mod.RunContext = _StubRunContext
     agents_mod.function_tool = _function_tool
     livekit_mod.agents = agents_mod
-    sys.modules["livekit"] = livekit_mod
-    sys.modules["livekit.agents"] = agents_mod
+    _install_stub("livekit", livekit_mod)
+    _install_stub("livekit.agents", agents_mod)
 
 if importlib.util.find_spec("asyncpg") is None:
     asyncpg_mod = types.ModuleType("asyncpg")
     asyncpg_mod.Pool = Any
     asyncpg_mod.Record = dict
-    sys.modules["asyncpg"] = asyncpg_mod
+    _install_stub("asyncpg", asyncpg_mod)
 
 if importlib.util.find_spec("httpx") is None:
     httpx_mod = types.ModuleType("httpx")
-    sys.modules["httpx"] = httpx_mod
+    _install_stub("httpx", httpx_mod)
 
 if importlib.util.find_spec("aiohttp") is None:
     aiohttp_mod = types.ModuleType("aiohttp")
-    sys.modules["aiohttp"] = aiohttp_mod
+    _install_stub("aiohttp", aiohttp_mod)
 
 from agents.customer_agent import CustomerAgent  # noqa: E402
 from services.call_memory import build_structured_call_summary  # noqa: E402
 from services.db import Database  # noqa: E402
+
+# The stubs above exist only so this module can import under bare system Python.
+# Restore the real state afterwards: openai's httpx compatibility shim inspects
+# sys.modules['httpx'], so a leaked empty stub without Timeout crashes unrelated
+# test modules collected in the same pytest process.
+for _name, _previous in _STUBBED_MODULES.items():
+    if _previous is None:
+        sys.modules.pop(_name, None)
+    else:
+        sys.modules[_name] = _previous
 
 
 class _FakePool:

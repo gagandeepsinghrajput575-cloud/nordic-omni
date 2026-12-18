@@ -1,3 +1,4 @@
+import { submitGatewaySms } from '@/lib/gatewayapi-sms';
 import { jsonError, readJson } from "@/lib/api-utils";
 import { getWorkspaceById } from "@/lib/data";
 import { apiMutationSession, apiSession } from "@/lib/auth/guard";
@@ -119,10 +120,61 @@ export async function POST(request: Request): Promise<Response> {
     }
 
     const segments = calculateSmsSegments(messageBody);
-    const latency = 250 + Math.round(Math.random() * 150);
+    const startedAt = Date.now();
+    const telnyxKey = process.env.TELNYX_API_KEY?.trim() ?? '';
+    const telnyxFrom = (process.env.TELNYX_SMS_FROM || process.env.TELNYX_CALLER_ID || '').trim();
+
+    let isLiveSend = false;
+    let carrierLabel = 'Preview SMS Log';
+    let externalId: string | null = null;
+    let deliveryStatus: SmsDispatchRecord['status'] = 'delivered';
+
+    const useGateway = session.isAgency && tenant.kind === 'demo' && messageType === 'custom' &&
+      process.env.OUTREACH_SMS_PROVIDER === 'gatewayapi';
+    if (useGateway) {
+      try {
+        externalId = await submitGatewaySms(
+          process.env.GATEWAYAPI_TOKEN?.trim() ?? '',
+          process.env.GATEWAYAPI_SENDER?.trim() ?? '',
+          recipient, messageBody,
+        );
+      } catch (error) {
+        const detail = error instanceof Error && error.message.startsWith('GatewayAPI')
+          ? error.message : 'GatewayAPI submission could not be confirmed. Check the dashboard before retrying.';
+        return jsonError(detail, 502);
+      }
+      isLiveSend = true;
+      carrierLabel = 'GatewayAPI';
+      deliveryStatus = 'queued';
+    } else if (telnyxKey && telnyxFrom) {
+      const telnyxRes = await fetch('https://api.telnyx.com/v2/messages', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${telnyxKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: sanitizeDanishPhone(telnyxFrom),
+          to: recipient,
+          text: messageBody,
+        }),
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (!telnyxRes.ok) {
+        const errText = await telnyxRes.text().catch(() => '');
+        return jsonError(`Telnyx SMS failed (${telnyxRes.status}): ${errText.slice(0, 160)}`, 502);
+      }
+      const telnyxData = (await telnyxRes.json().catch(() => ({}))) as { data?: { id?: string } };
+      externalId = telnyxData.data?.id ?? null;
+      isLiveSend = true;
+      carrierLabel = 'Telnyx Messaging v2';
+      deliveryStatus = 'delivered';
+    }
+
+    const latency = isLiveSend ? Math.max(1, Date.now() - startedAt) : 250 + Math.round(Math.random() * 150);
 
     const record: SmsDispatchRecord = {
-      id: `sms-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      id: externalId ?? `sms-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       recipient,
       messageType,
       body: messageBody,
@@ -130,8 +182,8 @@ export async function POST(request: Request): Promise<Response> {
       contactId: contactId ?? null,
       workspaceId: targetWorkspaceId,
       workspaceName,
-      status: "delivered",
-      carrier: "FlyNumber SMS Trunk",
+      status: deliveryStatus,
+      carrier: carrierLabel,
       segments,
       deliveryLatencyMs: latency,
       createdAt: new Date().toISOString(),
@@ -148,7 +200,7 @@ export async function POST(request: Request): Promise<Response> {
 
     return Response.json({
       ok: true,
-      simulated: true,
+      ...(isLiveSend ? { simulated: false } : { simulated: true }),
       record,
       metrics: computeSmsMetrics(visible),
     });

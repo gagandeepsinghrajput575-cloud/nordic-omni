@@ -179,7 +179,10 @@ def normalize_photo(
         return None
 
     with Image.open(input_path) as raw:
+        # Bound Sobel and face-detection buffers even for large phone photos.
+        raw.draft("RGB", (2048, 2048))
         oriented = ImageOps.exif_transpose(raw).convert("RGB")
+        oriented.thumbnail((2048, 2048), Image.Resampling.LANCZOS)
         src_w, src_h = oriented.size
         if src_w < 300 or src_h < 300:
             return None

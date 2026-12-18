@@ -321,7 +321,18 @@ test(
       });
       assert.equal(editedDraftA1.total_inc_vat_dkk, 125000);
 
+      assert.equal(editedDraftA1.reviewed_at, null);
+      await assert.rejects(publishContractorQuoteRecord({
+        tenantId: tenantAId, quoteId: idem1.id, reviewedByUserId: ownerUserId,
+      }), /requires review/i);
+      const reviewedA1 = await updateContractorQuoteDraftRecord({
+        tenantId: tenantAId, quoteId: idem1.id, reviewedByUserId: ownerUserId,
+        reviewOnly: true, expectedUpdatedAt: new Date(editedDraftA1.updated_at).toISOString(),
+      });
+      assert.ok(reviewedA1.reviewed_at);
+      assert.equal(reviewedA1.total_inc_vat_dkk, 125000);
       const publishedA1 = await publishContractorQuoteRecord({
+        expectedUpdatedAt: new Date(reviewedA1.updated_at).toISOString(),
         tenantId: tenantAId,
         quoteId: idem1.id,
         reviewedByUserId: ownerUserId,

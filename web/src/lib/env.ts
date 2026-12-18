@@ -33,6 +33,11 @@ const EnvSchema = z.object({
   LIVEKIT_API_KEY: z.string().min(1).default('devkey'),
   LIVEKIT_API_SECRET: z.string().min(1).default('secret'),
 
+  // --- Google sign-in (optional) -----------------------------------------------
+  // Without these the "Continue with Google" button reports itself unconfigured.
+  GOOGLE_CLIENT_ID: z.string().optional(),
+  GOOGLE_CLIENT_SECRET: z.string().optional(),
+
   // --- LLM ---------------------------------------------------------------------
   // Used by the AI Brain compiler and customer web chat through LiveKit Inference.
   DEEPSEEK_API_KEY: z.string().optional(),

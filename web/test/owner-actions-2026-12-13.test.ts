@@ -4,10 +4,10 @@ import { readFileSync, existsSync } from 'node:fs';
 
 const read = (relPath: string) => readFileSync(new URL(`../${relPath}`, import.meta.url), 'utf8');
 
-test('owner AI chat keeps the Help me get better action and quick voice notes', () => {
+test('owner AI chat keeps the make-the-assistant-better action and quick voice notes', () => {
   const panel = read('src/components/portal/ClientDirectChatPanel.tsx');
-  assert.match(panel, /Hjælp mig med at blive bedre/);
-  assert.match(panel, /Help me get better/);
+  assert.match(panel, /Hjælp mig med at gøre dig bedre/);
+  assert.match(panel, /Help me make you better/);
   assert.match(panel, /function toggleVoiceInput/);
   assert.match(panel, /aria-pressed=\{listening\}/);
   // Voice input respects the active language and is offered only when supported.

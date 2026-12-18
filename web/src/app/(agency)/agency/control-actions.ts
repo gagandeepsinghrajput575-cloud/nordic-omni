@@ -7,7 +7,7 @@ import { assertPublicUrl } from '@/lib/ai/website';
 import { manageMember, provisionMember, saveWebhook, setWorkspaceControls, webhookAction } from '@/lib/db/agency';
 import { updateTenantFacts } from '@/lib/db/mutations';
 import { getTenantFacts, updateTenantFeatures } from '@/lib/db/queries';
-import { normalizeE164, updateTenantTelephonyConfig } from '@/lib/db/telephony';
+import { getTenantTelephonyConfig, isReceptionMode, normalizeE164, updateTenantTelephonyConfig, validateReceptionChange } from '@/lib/db/telephony';
 import { parseEnabledFeatures } from '@/lib/features/provisioning';
 import type { CatalogItem } from '@/lib/estimation';
 import { testWebhook } from '@/lib/webhooks/dispatcher';
@@ -49,6 +49,17 @@ export async function workspaceControlsAction(_prev: ActionState, formData: Form
   }).safeParse({ tenantId: formData.get('tenantId'), status: formData.get('status'), workspaceType: formData.get('workspaceType') || 'demo', receptionMode: formData.get('receptionMode'), did: formData.get('did') || '' });
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
   try {
+    if (parsed.data.receptionMode !== 'voice_ai') {
+      const config = await getTenantTelephonyConfig(session.userId, parsed.data.tenantId);
+      if (!config) return { ok: false, error: 'Workspace not found.' };
+      const problem = validateReceptionChange({
+        mode: parsed.data.receptionMode,
+        transferEnabled: config.transferEnabled,
+        ownerPhone: config.ownerPhone,
+        transferTargetPhone: config.transferTargetPhone,
+      });
+      if (problem) return { ok: false, error: problem };
+    }
     await setWorkspaceControls(session.userId, parsed.data.tenantId, parsed.data.status, parsed.data.receptionMode, parsed.data.did, parsed.data.workspaceType);
     refresh(parsed.data.tenantId);
     return { ok: true, message: 'Workspace controls saved. Non-active workspaces cannot accept calls or client sign-ins.' };
@@ -252,7 +263,7 @@ export async function telephonyConfigAction(_prev: ActionState, formData: FormDa
   const receptionRaw = String(formData.get('receptionMode') || 'hybrid');
   const telephonyRaw = String(formData.get('telephonyMode') || 'paid_sip_trunk');
   if (!['active', 'paused', 'suspended'].includes(statusRaw)) return { ok: false, error: 'Invalid status.' };
-  if (!['voice_ai', 'human_forward', 'hybrid'].includes(receptionRaw)) return { ok: false, error: 'Invalid reception mode.' };
+  if (!isReceptionMode(receptionRaw)) return { ok: false, error: 'Invalid reception mode.' };
   if (!['zero_cost_webrtc', 'paid_sip_trunk'].includes(telephonyRaw)) return { ok: false, error: 'Invalid telephony mode.' };
 
   const rawDid = String(formData.get('did') || '').trim();
@@ -265,14 +276,26 @@ export async function telephonyConfigAction(_prev: ActionState, formData: FormDa
     return { ok: false, error: 'Owner transfer number must be valid E.164 (e.g. +4530405060).' };
   }
 
+  // Transfer is only armed when the mode can actually hand off; voice_ai never
+  // forwards, so storing `true` there would be a misleading flag.
+  const transferEnabled = receptionRaw === 'voice_ai' ? false : formData.get('transferEnabled') === 'on';
   const minValueDkk = Math.max(0, Number(formData.get('minValueDkk') || 100000) || 0);
   try {
+    const config = await getTenantTelephonyConfig(session.userId, tenantId);
+    if (!config) return { ok: false, error: 'Workspace not found.' };
+    const handoffProblem = validateReceptionChange({
+      mode: receptionRaw,
+      transferEnabled,
+      ownerPhone: config.ownerPhone,
+      transferTargetPhone: transferTargetPhone ?? config.transferTargetPhone,
+    });
+    if (handoffProblem) return { ok: false, error: handoffProblem };
     await updateTenantTelephonyConfig(session.userId, tenantId, {
       status: statusRaw as 'active' | 'paused' | 'suspended',
-      receptionMode: receptionRaw as 'voice_ai' | 'human_forward' | 'hybrid',
+      receptionMode: receptionRaw,
       telephonyMode: telephonyRaw as 'zero_cost_webrtc' | 'paid_sip_trunk',
       flynumberDid,
-      transferEnabled: formData.get('transferEnabled') === 'on',
+      transferEnabled,
       transferTargetPhone,
       transferConditions: {
         on_human_request: formData.get('transferOnHuman') === 'on',

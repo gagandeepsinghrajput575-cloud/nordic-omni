@@ -101,19 +101,35 @@ function toDelegation(row: DelegationRow): CopilotDelegation {
 // Messages
 // -----------------------------------------------------------------------------
 
+export interface ChatThreadSummary {
+  id: string;
+  title: string;
+  lastMessageAt: string;
+  messageCount: number;
+  contactId: string | null;
+}
+
 /**
  * Read a thread. `contactId` narrows to one client's conversation; passing null
  * returns the tenant-wide firehose the agency console shows.
+ * `threadId` optionally filters by `metadata->>'threadId'` ('legacy' selects
+ * messages created before multi-thread support).
  *
  * `limit` is clamped so a caller cannot ask for the whole table.
  */
 export async function listChatMessages(
   userId: string,
   tenantId: string,
-  options: { contactId?: string | null; limit?: number; sinceId?: string | null } = {},
+  options: {
+    contactId?: string | null;
+    threadId?: string | null;
+    limit?: number;
+    sinceId?: string | null;
+  } = {},
 ): Promise<AgencyClientMessage[]> {
   const limit = Math.min(Math.max(options.limit ?? 100, 1), 300);
   const contactId = options.contactId ?? null;
+  const threadId = options.threadId ?? null;
 
   return withUser(userId, async (tx) => {
     const rows = await tx`
@@ -122,6 +138,11 @@ export async function listChatMessages(
       from agency_client_messages
       where tenant_id = ${tenantId}
         and (${contactId}::uuid is null or contact_id = ${contactId}::uuid)
+        and (
+          ${threadId}::text is null
+          or (${threadId}::text = 'legacy' and metadata->>'threadId' is null)
+          or metadata->>'threadId' = ${threadId}::text
+        )
       order by created_at desc, id desc
       limit ${limit}
     `;
@@ -130,9 +151,72 @@ export async function listChatMessages(
 }
 
 /**
+ * List distinct conversation threads for a tenant (or contact), ordered newest first.
+ * Messages without `metadata.threadId` are grouped under the `'legacy'` thread.
+ */
+export async function listChatThreads(
+  userId: string,
+  tenantId: string,
+  options: { contactId?: string | null; limit?: number } = {},
+): Promise<ChatThreadSummary[]> {
+  const limit = Math.min(Math.max(options.limit ?? 25, 1), 50);
+  const contactId = options.contactId ?? null;
+
+  return withUser(userId, async (tx) => {
+    const rows = await tx`
+      with scoped as (
+        select
+          coalesce(metadata->>'threadId', 'legacy') as thread_id,
+          sender_role,
+          body,
+          contact_id,
+          created_at,
+          id
+        from agency_client_messages
+        where tenant_id = ${tenantId}
+          and (${contactId}::uuid is null or contact_id = ${contactId}::uuid)
+      )
+      select
+        thread_id,
+        max(created_at) as last_message_at,
+        count(*)::int as message_count,
+        (array_agg(contact_id order by created_at desc, id desc))[1] as contact_id,
+        coalesce(
+          (array_agg(body order by created_at asc, id asc) filter (where sender_role = 'client'))[1],
+          (array_agg(body order by created_at asc, id asc))[1],
+          ''
+        ) as first_body
+      from scoped
+      group by thread_id
+      order by max(created_at) desc
+      limit ${limit}
+    `;
+    return (rows as unknown as Array<{
+      thread_id: string;
+      last_message_at: string;
+      message_count: number;
+      contact_id: string | null;
+      first_body: string;
+    }>).map((row) => {
+      const compact = row.first_body.replace(/\s+/g, ' ').trim();
+      const title = compact.length > 56 ? `${compact.slice(0, 55)}…` : compact;
+      return {
+        id: row.thread_id,
+        title: title || 'Samtale',
+        lastMessageAt: row.last_message_at,
+        messageCount: row.message_count,
+        contactId: row.contact_id,
+      };
+    });
+  });
+}
+
+/**
  * Append a message. The `senderRole` argument is a literal chosen by the calling
  * route from the session — never read out of a request body.
  */
+export class ThreadContactConflict extends Error {}
+
 export async function appendChatMessage(
   userId: string,
   input: {
@@ -152,6 +236,16 @@ export async function appendChatMessage(
   const attachments = input.attachments ?? [];
 
   return withUser(userId, async (tx) => {
+    if (typeof metadata.threadId === 'string' && metadata.threadId !== 'legacy') {
+      const threadId = metadata.threadId;
+      await tx`select pg_advisory_xact_lock(hashtext(${input.tenantId + ':chat:' + threadId}))`;
+      const [conflict] = await tx`
+        select 1 from agency_client_messages
+         where tenant_id = ${input.tenantId}::uuid and metadata->>'threadId' = ${threadId}
+           and contact_id is distinct from ${input.contactId}::uuid limit 1
+      `;
+      if (conflict) throw new ThreadContactConflict('Thread belongs to another customer');
+    }
     const rows = await tx`
       insert into agency_client_messages
         (tenant_id, contact_id, sender_role, sender_ref, channel, kind, body, delegation_id, metadata, attachments)

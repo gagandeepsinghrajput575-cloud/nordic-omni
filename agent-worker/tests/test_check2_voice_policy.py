@@ -1,5 +1,6 @@
 import asyncio
 import json
+import os
 import pathlib
 import sys
 import tempfile
@@ -409,6 +410,71 @@ class TestCheck2VoicePolicy(unittest.IsolatedAsyncioTestCase):
         self.assertIn("closed_won", res)
         db.update_contact_stage.assert_not_awaited()
         db.emit_event.assert_not_awaited()
+
+    def test_multilingual_stt_understands_danish_and_english_interruptions(self):
+        from config import Config
+
+        cfg = Config(
+            livekit_url="wss://example.invalid",
+            livekit_api_key="key",
+            livekit_api_secret="secret",
+            database_url="postgres://user@localhost:5432/db",
+            stt_model="deepgram/nova-3",
+            llm_model="google/gemini-2.5-flash",
+            tts_model="google/chirp3-hd",
+            tts_voice="google:da-DK-Chirp3-HD-Leda",
+            session_secret="secret",
+        )
+        proc = SimpleNamespace(userdata={worker_main.VAD_KEY: object()})
+        with patch.dict(
+            os.environ,
+            {
+                "AZURE_SPEECH_KEY": "",
+                "AZURE_SPEECH_REGION": "",
+                "AZURE_SPEECH_ENDPOINT": "",
+                "GOOGLE_APPLICATION_CREDENTIALS": "",
+                "GOOGLE_CLOUD_TTS_CREDENTIALS": "",
+                "GOOGLE_CLOUD_PROJECT": "",
+            },
+        ):
+            session = worker_main.build_session(cfg, "da", proc)
+
+            browser = worker_main.build_session(cfg, "da", proc, browser_customer=True)
+
+        self.assertEqual(browser.options.aec_warmup_duration, 0)
+        self.assertFalse(browser.options.interruption["discard_audio_if_uninterruptible"])
+        self.assertTrue(session.options.interruption["discard_audio_if_uninterruptible"])
+        self.assertEqual(session.stt._opts.language, "multi")
+        self.assertEqual(session.stt._opts.extra_kwargs.get("language_hint"), ["da", "en"])
+
+    def test_gemini_tts_model_is_forwarded_to_the_google_plugin(self):
+        from config import Config
+
+        cfg = Config(
+            livekit_url="wss://example.invalid",
+            livekit_api_key="key",
+            livekit_api_secret="secret",
+            database_url="postgres://user@localhost:5432/db",
+            stt_model="deepgram/nova-3",
+            llm_model="google/gemini-2.5-flash",
+            tts_model="google/gemini-2.5-flash-tts",
+            tts_voice="google:Kore",
+            session_secret="secret",
+        )
+        proc = SimpleNamespace(userdata={worker_main.VAD_KEY: object()})
+        with patch.dict(
+            os.environ,
+            {
+                "GOOGLE_APPLICATION_CREDENTIALS": "/tmp/not-read-at-construction.json",
+                "AZURE_SPEECH_KEY": "",
+                "AZURE_SPEECH_REGION": "",
+                "AZURE_SPEECH_ENDPOINT": "",
+            },
+        ):
+            session = worker_main.build_session(cfg, "da", proc)
+
+        self.assertEqual(session.tts._opts.voice.name, "Kore")
+        self.assertEqual(session.tts._opts.voice.model_name, "gemini-2.5-flash-tts")
 
     async def test_start_post_consent_recording_fails_safely_without_private_task(self):
         fake_session = SimpleNamespace(

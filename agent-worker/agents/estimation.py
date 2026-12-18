@@ -100,6 +100,8 @@ def _infer_vat_included(item: dict[str, Any]) -> bool:
     unit = str(item.get("unit") or "")
     has_ekskl = bool(re.search(r"ekskl\.?\s*moms", unit, flags=re.IGNORECASE))
     has_inkl = bool(re.search(r"inkl\.?\s*moms", unit, flags=re.IGNORECASE))
+    if has_ekskl and has_inkl:
+        raise EstimateError("Conflicting VAT labels")
     if has_ekskl and not has_inkl:
         return False
     return True
@@ -159,10 +161,12 @@ def calculate_estimate(
         if not math.isfinite(low) or not math.isfinite(high):
             raise EstimateError("The estimate exceeds the supported numeric range.")
     elif model == "per_hour":
-        hours = scope if scope is not None else 4.0
+        if scope is None:
+            raise EstimateError("Explicit hours are required for hourly estimates.")
+        hours = scope
         low *= hours
         high *= hours
-        scope = hours
+        scope = None  # Billable hours are not an area.
         if not math.isfinite(low) or not math.isfinite(high):
             raise EstimateError("The estimate exceeds the supported numeric range.")
     else:

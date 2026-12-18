@@ -1,5 +1,7 @@
+import { createHash } from 'node:crypto';
+import { customerCategories, type CustomerFact } from '../ai/retrieval';
 import type postgres from 'postgres';
-import { jsonb, withPublicContact } from '@/lib/db/client';
+import { adminSql, jsonb, withPublicContact } from '@/lib/db/client';
 import type { CatalogItem } from '@/lib/estimation';
 
 export interface ChatContactContext {
@@ -35,6 +37,7 @@ export interface ChatContactContext {
     escalation_policy: Record<string, unknown>;
   };
   knowledge: string;
+  customerFacts?: CustomerFact[];
 }
 
 export interface ChatMessageRow {
@@ -53,7 +56,7 @@ export async function loadChatContext(contactId: string): Promise<ChatContactCon
         c.id, c.tenant_id, c.full_name, c.phone_number, c.email,
         c.preferred_language, c.pipeline_stage::text as pipeline_stage,
         c.lead_score, c.estimated_value_dkk::float as estimated_value_dkk,
-        c.ai_auto_reply_enabled, c.shared_memory_summary,
+        (c.ai_auto_reply_enabled and t.ai_auto_reply_default) as ai_auto_reply_enabled, c.shared_memory_summary,
         t.name, t.slug, t.status, t.reception_mode, t.default_language::text as default_language,
         t.owner_name, t.owner_phone, t.owner_email, t.business_hours,
         t.pricing_catalog, t.active_broadcast_message,
@@ -68,25 +71,12 @@ export async function loadChatContext(contactId: string): Promise<ChatContactCon
     const row = rows[0];
     if (!row) return null;
 
-    const knowledgeRows = await tx`
+    const customerFacts = await tx<CustomerFact[]>`
       select title, content, category from knowledge_items
       where tenant_id = ${row.tenant_id} and is_active = true
-      order by priority desc, category, title
-      limit 120
+        and category in ${tx([...customerCategories])}
+      order by priority desc, category, title, id
     `;
-    const knowledge = knowledgeRows
-      .map((entry) => {
-        const cat = entry.category ? String(entry.category) : '';
-        const prefix =
-          cat === 'owner_preference'
-            ? '[Owner Rule] '
-            : cat === 'researched_resource'
-              ? '[Researched Resource] '
-              : '';
-        return `- ${prefix}${String(entry.title)}: ${String(entry.content)}`;
-      })
-      .join('\n')
-      .slice(0, 24_000);
 
   return {
     contact: {
@@ -120,7 +110,12 @@ export async function loadChatContext(contactId: string): Promise<ChatContactCon
       customer_system_prompt: (row.customer_system_prompt as string) ?? '',
       escalation_policy: (row.escalation_policy as Record<string, unknown>) ?? {},
     },
-    knowledge,
+    knowledge: '',
+    customerFacts: customerFacts.map(row => {
+      const prefix = row.category === 'owner_preference' ? '[Owner Rule] '
+        : row.category === 'researched_resource' ? '[Researched Resource] ' : '';
+      return { ...row, title: prefix + row.title };
+    }),
     };
   });
 }
@@ -249,4 +244,213 @@ export async function updateChatContactState(
   });
 }
 
+// ---------------------------------------------------------------------------
+// Estimate idempotency
+//
+// A single chat session can ask the same pricing question several times. Each
+// turn used to insert a new project_estimates row (and bump the contact's
+// headline value), so production saw three identical ranges from three
+// re-asks. Estimates written from chat are tagged with a fingerprint of the
+// normalized question + resolved scope; an identical re-ask inside the reuse
+// window resolves to the first row instead of inserting another one.
+// ---------------------------------------------------------------------------
 
+export const ESTIMATE_ASK_REUSE_WINDOW_MINUTES = 10;
+
+export function estimateAskMarker(fingerprint: string): string {
+  return `[ask:${fingerprint}]`;
+}
+
+/**
+ * Normalizes a customer question so casing, punctuation and word order do not
+ * create a "new" question. Numbers and units survive, so a changed scope still
+ * produces a different fingerprint.
+ */
+export function normalizeEstimateAsk(text: string): string {
+  const normalized = String(text ?? '')
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+  if (!normalized) return '';
+  return normalized.split(' ').sort().join(' ');
+}
+
+export function estimateAskFingerprint(
+  text: string,
+  scope: { squareMeters?: number | null } = {},
+): string {
+  const squareMeters =
+    typeof scope.squareMeters === 'number' && Number.isFinite(scope.squareMeters)
+      ? (Math.round(scope.squareMeters * 100) / 100).toFixed(2)
+      : '';
+  const payload = [normalizeEstimateAsk(text), squareMeters ? `m2:${squareMeters}` : '']
+    .filter(Boolean)
+    .join('|');
+  return createHash('sha256').update(payload).digest('hex').slice(0, 16);
+}
+
+export interface ReusableChatEstimate {
+  id: string;
+  projectType: string;
+  minimum: number;
+  maximum: number;
+  midpoint: number;
+  squareMeters: number | null;
+  estimatedHoursMin: number | null;
+  estimatedHoursMax: number | null;
+}
+
+/** Finds the estimate recorded for an identical ask inside the reuse window. */
+export async function findReusableChatEstimate({
+  tenantId,
+  contactId,
+  fingerprint,
+  windowMinutes = ESTIMATE_ASK_REUSE_WINDOW_MINUTES,
+}: {
+  tenantId: string;
+  contactId: string;
+  fingerprint: string;
+  windowMinutes?: number;
+}): Promise<ReusableChatEstimate | null> {
+  const marker = estimateAskMarker(fingerprint);
+  const minutes = Math.max(1, Math.min(180, Math.trunc(windowMinutes)));
+  try {
+    const rows = await adminSql`
+      select id,
+             coalesce(project_type, '') as project_type,
+             estimated_min_dkk::float8 as minimum,
+             estimated_max_dkk::float8 as maximum,
+             estimated_value_dkk::float8 as midpoint,
+             square_meters::float8 as square_meters,
+             estimated_hours_min::float8 as estimated_hours_min,
+             estimated_hours_max::float8 as estimated_hours_max
+        from public.project_estimates
+       where tenant_id = ${tenantId}::uuid
+         and contact_id = ${contactId}::uuid
+         and coalesce(followup_notes, '') like ${`%${marker}%`}
+         and created_at >= now() - (${minutes}::int * interval '1 minute')
+       order by created_at desc
+       limit 1
+    `;
+    const row = rows[0];
+    if (!row) return null;
+    return {
+      id: String(row.id),
+      projectType: String(row.project_type ?? ''),
+      minimum: Number(row.minimum ?? 0),
+      maximum: Number(row.maximum ?? 0),
+      midpoint: Number(row.midpoint ?? 0),
+      squareMeters: row.square_meters == null ? null : Number(row.square_meters),
+      estimatedHoursMin:
+        row.estimated_hours_min == null ? null : Number(row.estimated_hours_min),
+      estimatedHoursMax:
+        row.estimated_hours_max == null ? null : Number(row.estimated_hours_max),
+    };
+  } catch {
+    // Older schemas may lack the duration columns; idempotency is best-effort
+    // and must never fail the customer turn.
+    return null;
+  }
+}
+
+/** Tags an estimate with the fingerprint of the ask that produced it. */
+export async function tagChatEstimateAsk({
+  tenantId,
+  contactId,
+  estimateId,
+  fingerprint,
+}: {
+  tenantId: string;
+  contactId: string;
+  estimateId: string;
+  fingerprint: string;
+}): Promise<void> {
+  const marker = estimateAskMarker(fingerprint);
+  await adminSql`
+    update public.project_estimates
+       set followup_notes = left(
+             case
+               when position(${marker} in coalesce(followup_notes, '')) > 0 then followup_notes
+               else concat_ws(E'\n', nullif(followup_notes, ''), ${marker}::text)
+             end,
+             4000
+           )
+     where id = ${estimateId}::uuid
+       and tenant_id = ${tenantId}::uuid
+       and contact_id = ${contactId}::uuid
+  `;
+}
+
+/**
+ * Guarantees that a recorded estimate has a calculation snapshot. Unit
+ * economics already writes one; the legacy catalog fallback did not, which is
+ * how a range could be shown while calculation_id stayed NULL. A minimal
+ * snapshot is written from the stored range when one is missing.
+ */
+export async function ensureChatEstimateCalculation({
+  tenantId,
+  contactId,
+  estimateId,
+  projectType,
+  scopeDetails,
+  squareMeters,
+  minimumIncVatDkk,
+  maximumIncVatDkk,
+  midpointIncVatDkk,
+  estimatedHoursMin,
+  estimatedHoursMax,
+}: {
+  tenantId: string;
+  contactId: string;
+  estimateId: string;
+  projectType: string;
+  scopeDetails: string;
+  squareMeters: number | null;
+  minimumIncVatDkk: number;
+  maximumIncVatDkk: number;
+  midpointIncVatDkk: number;
+  estimatedHoursMin?: number | null;
+  estimatedHoursMax?: number | null;
+}): Promise<string | null> {
+  try {
+    return await adminSql.begin(async (tx) => {
+      const [estimate] = await tx`
+        select calculation_id
+          from public.project_estimates
+         where id = ${estimateId}::uuid
+           and tenant_id = ${tenantId}::uuid
+           and contact_id = ${contactId}::uuid
+         limit 1
+      `;
+      if (!estimate) return null;
+      if (estimate.calculation_id) return String(estimate.calculation_id);
+
+      const [calculation] = await tx`
+        insert into public.quote_calculations (
+          tenant_id, estimate_id, engine_version, inputs_json, line_items_json,
+          quoted_inc_vat_min_dkk, quoted_inc_vat_max_dkk,
+          estimated_hours_min, estimated_hours_max
+        ) values (
+          ${tenantId}::uuid, ${estimateId}::uuid, 'catalog-v1',
+          ${tx.json({ projectType, scopeDetails, squareMeters })}::jsonb,
+          '[]'::jsonb,
+          ${minimumIncVatDkk}, ${maximumIncVatDkk},
+          ${estimatedHoursMin ?? 0}, ${estimatedHoursMax ?? 0}
+        )
+        returning id
+      `;
+      if (!calculation?.id) return null;
+      await tx`
+        update public.project_estimates
+           set calculation_id = ${calculation.id}
+         where id = ${estimateId}::uuid
+           and tenant_id = ${tenantId}::uuid
+           and contact_id = ${contactId}::uuid
+      `;
+      return String(calculation.id);
+    });
+  } catch {
+    return null;
+  }
+}

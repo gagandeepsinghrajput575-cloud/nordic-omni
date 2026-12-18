@@ -11,7 +11,7 @@ import { redirect } from 'next/navigation';
 import { requireUser } from '@/lib/auth/guard';
 import { resolvePortalTenant } from '@/lib/auth/portal-context';
 import { getContact, getTenantFacts, listContacts, listKnowledge } from '@/lib/db/queries';
-import { getChatState, listChatMessages } from '@/lib/db/client-chat';
+import { getChatState, listChatMessages, listChatThreads } from '@/lib/db/client-chat';
 import { ClientDirectChatPanel } from '@/components/portal/ClientDirectChatPanel';
 import { PageHeader } from '@/components/ui/feedback';
 import { isFeatureEnabled } from '@/lib/features/provisioning';
@@ -37,9 +37,9 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function PortalChatPage({
   searchParams,
 }: {
-  searchParams: Promise<{ contactId?: string; view?: string; editKnowledge?: string }>;
+  searchParams: Promise<{ contactId?: string; view?: string; editKnowledge?: string; threadId?: string }>;
 }) {
-  const { contactId: rawContactId, view, editKnowledge } = await searchParams;
+  const { contactId: rawContactId, view, editKnowledge, threadId: rawThreadId } = await searchParams;
   const session = await requireUser();
   const { tenantId } = await resolvePortalTenant(session);
 
@@ -60,30 +60,28 @@ export default async function PortalChatPage({
   const answeredCount = savedAnswers.filter(Boolean).length;
   const setupComplete = answeredCount === receptionistQuestions.length;
 
-  // Default to onboarding while setup is incomplete; an explicit ?view wins.
+  // Default to AI Assistant first so prospects engage in conversation before onboarding; ?view=onboarding opens setup explicitly.
   const activeView: 'onboarding' | 'chat' = activeContact
     ? 'chat'
-    : view === 'onboarding' || view === 'chat'
-      ? view
-      : setupComplete
-        ? 'chat'
-        : 'onboarding';
+    : view === 'onboarding'
+      ? 'onboarding'
+      : 'chat';
 
   const tabs = !activeContact ? (
     <nav aria-label={isDanish ? 'Assistentvisning' : 'Assistant view'} className="flex flex-wrap gap-1.5">
-      <Link
-        href="/portal/chat?view=onboarding"
-        aria-current={activeView === 'onboarding' ? 'page' : undefined}
-        className={`pill ${activeView === 'onboarding' ? 'border-[var(--accent-line)] bg-[var(--accent-soft)] text-[var(--accent-primary)]' : ''}`}
-      >
-        {isDanish ? 'Onboarding' : 'Onboarding'} · {answeredCount}/{receptionistQuestions.length}
-      </Link>
       <Link
         href="/portal/chat?view=chat"
         aria-current={activeView === 'chat' ? 'page' : undefined}
         className={`pill ${activeView === 'chat' ? 'border-[var(--accent-line)] bg-[var(--accent-soft)] text-[var(--accent-primary)]' : ''}`}
       >
         {isDanish ? 'AI-assistent' : 'AI assistant'}
+      </Link>
+      <Link
+        href="/portal/chat?view=onboarding"
+        aria-current={activeView === 'onboarding' ? 'page' : undefined}
+        className={`pill ${activeView === 'onboarding' ? 'border-[var(--accent-line)] bg-[var(--accent-soft)] text-[var(--accent-primary)]' : ''}`}
+      >
+        {isDanish ? 'Onboarding' : 'Onboarding'} · {answeredCount}/{receptionistQuestions.length}
       </Link>
     </nav>
   ) : null;
@@ -106,10 +104,10 @@ export default async function PortalChatPage({
     );
   }
 
-  const [messages, state, contacts] = await Promise.all([
-    listChatMessages(session.userId, tenantId, {
+  const [threads, state, contacts] = await Promise.all([
+    listChatThreads(session.userId, tenantId, {
       contactId: activeContact?.id ?? null,
-      limit: 200,
+      limit: 25,
     }).catch(() => []),
     getChatState(session.userId, tenantId).catch(() => ({
       tenantId,
@@ -119,6 +117,23 @@ export default async function PortalChatPage({
     })),
     listContacts(session.userId, tenantId, 100).catch(() => []),
   ]);
+
+  const requestedThreadId =
+    rawThreadId === 'legacy' || (rawThreadId && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(rawThreadId))
+      ? rawThreadId
+      : null;
+
+  const initialThreadId = editKnowledge && !activeContact
+    ? null
+    : requestedThreadId ?? threads[0]?.id ?? null;
+
+  const messages = initialThreadId && (threads.some((item) => item.id === initialThreadId) || initialThreadId === 'legacy')
+    ? await listChatMessages(session.userId, tenantId, {
+      contactId: activeContact?.id ?? null,
+      threadId: initialThreadId,
+      limit: 200,
+    }).catch(() => [])
+    : [];
 
   const target = editKnowledge && !activeContact
     ? (await listKnowledge(session.userId, tenantId)).find(
@@ -144,6 +159,30 @@ export default async function PortalChatPage({
         }
       />
       {tabs}
+      {!activeContact ? (
+        <details className="rounded-xl border border-[var(--border-subtle)] bg-[var(--panel)] px-4 py-2.5 text-[12.5px] text-[var(--text-secondary)]">
+          <summary className="cursor-pointer select-none font-medium text-[var(--text)]">
+            {isDanish ? 'Hurtig guide: Hvad kan assistenten hjælpe dig med?' : 'Quick guide: What can your assistant handle?'}
+          </summary>
+          <ul className="mt-2 list-disc space-y-1 pl-4">
+            <li>
+              {isDanish
+                ? 'Opdater åbningstider, ferie, priser og regler i almindeligt sprog (den bekræfter altid før noget gemmes).'
+                : 'Update opening hours, holidays, rates, and rules in plain words (always confirms before saving).'}
+            </li>
+            <li>
+              {isDanish
+                ? 'Tjek dagens opkald, akutte henvendelser eller bookede besigtigelser på få sekunder.'
+                : 'Check today’s callers, urgent cases, or booked site visits in seconds.'}
+            </li>
+            <li>
+              {isDanish
+                ? 'Mangler du en funktion eller har et teknisk problem? Skriv det bare — så sendes det direkte til vores team-bar.'
+                : 'Missing a feature or hit a technical issue? Just ask — it is flagged directly to our team bar.'}
+            </li>
+          </ul>
+        </details>
+      ) : null}
       <ClientDirectChatPanel
         tenantId={tenantId}
         tenantName={tenant.name}
@@ -154,6 +193,8 @@ export default async function PortalChatPage({
         key={activeContact?.id ?? target?.id ?? 'chat'}
         initialDraft={target ? `${isDanish ? 'Opdater dokument' : 'Update document'} ${target.title}: ` : undefined}
         initialMessages={messages}
+        initialThreads={threads}
+        initialThreadId={initialThreadId}
         initialState={state}
       />
     </div>

@@ -4,9 +4,20 @@ import path from 'node:path';
 import { z } from 'zod';
 import { apiRequireTenant } from '@/lib/auth/guard';
 import { jsonError } from '@/lib/api-utils';
+import { EuZdrRoutingError } from '@/lib/ai/inference';
+import {
+  analyzeCustomerMediaBufferWithKimi,
+  hasMultimodalProviderConfigured,
+} from '@/lib/ai/video-inspector';
+import { EuPrivacyPreprocessingError } from '@/lib/media/privacy-scrub';
+import type { VideoInspectionResult } from '@/contracts/unit-economics';
 import { withUser } from '@/lib/db/client';
 import { appendChatMessage, getChatState } from '@/lib/db/client-chat';
-import { getContactTenantIdRecord, recordPortalCopilotReply } from '@/lib/db/trusted-records';
+import {
+  getContactTenantIdRecord,
+  getTenantPricingCatalogRecord,
+  recordPortalCopilotReply,
+} from '@/lib/db/trusted-records';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,6 +36,7 @@ interface IngestedFileSummary {
   sizeBytes: number;
   summaryDa: string;
   needsAgencyReview: boolean;
+  analysisUnavailable: boolean;
   knowledgeItemId: string | null;
 }
 
@@ -151,6 +163,174 @@ function extractReadablePdfText(buffer: Buffer): string {
   return deduped.join(' ').slice(0, 4000);
 }
 
+const SCOPE_UNIT_LABELS_DA: Record<VideoInspectionResult['scope_unit'], string> = {
+  m2: 'm²',
+  lm: 'løbende meter',
+  hour: 'timer',
+  fixed: 'fast opgave',
+  callout: 'udkald',
+};
+
+export interface PortalImageAnalysisOutcome {
+  analyzed: boolean;
+  summaryDa: string;
+  knowledgeContent: string;
+  needsAgencyReview: boolean;
+  inspection: VideoInspectionResult | null;
+  model: string | null;
+}
+
+function portalImageFallbackOutcome(fileName: string, reason: string): PortalImageAnalysisOutcome {
+  return {
+    analyzed: false,
+    // Never claim the image was read. It is stored unanalysed for the owner.
+    summaryDa: `Jeg kunne ikke læse billedet endnu (${reason}). Det er gemt til ejerens gennemgang, og jeg har ikke gættet på indholdet.`,
+    knowledgeContent: [
+      `Uploadet billede: ${fileName}`,
+      `Billedanalyse ikke gennemført: ${reason}.`,
+      'Billedet er gemt uden analyse. Intet indhold er gættet eller opfundet.',
+    ].join('\n'),
+    needsAgencyReview: true,
+    inspection: null,
+    model: null,
+  };
+}
+
+function formatPortalImageInspectionSummary(input: {
+  fileName: string;
+  inspection: VideoInspectionResult;
+  model: string;
+}): PortalImageAnalysisOutcome {
+  const { inspection, model, fileName } = input;
+
+  const seen: string[] = [];
+  const notRead: string[] = [];
+
+  if (inspection.estimated_scope_value != null) {
+    seen.push(
+      `synligt omfang ca. ${inspection.estimated_scope_value} ${SCOPE_UNIT_LABELS_DA[inspection.scope_unit]}`,
+    );
+  } else {
+    notRead.push('omfanget kunne ikke måles sikkert');
+  }
+
+  if (inspection.catalog_item_id) {
+    seen.push(`matcher katalogposten ${inspection.catalog_item_id}`);
+  } else {
+    notRead.push('ingen sikker katalog-/prispost');
+  }
+
+  if (inspection.visible_observations.length > 0) {
+    seen.push(`det kan jeg se: ${inspection.visible_observations.join(', ')}`);
+  }
+
+  for (const flag of inspection.occluded_risk_flags) {
+    notRead.push(`mulig skjult risiko "${flag}" kræver fysisk undersøgelse`);
+  }
+  for (const request of inspection.recapture_requests) {
+    notRead.push(`mangler billede af: ${typeof request === 'string' ? request : request.prompt_da}`);
+  }
+  if (inspection.confidence < 0.6) {
+    notRead.push(`vurderingen er usikker (${Math.round(inspection.confidence * 100)} % sikkerhed)`);
+  }
+  if (inspection.needs_clarification && inspection.gentle_followup_da) {
+    notRead.push(inspection.gentle_followup_da);
+  }
+  if (inspection.active_emergency_detected && inspection.emergency_reason) {
+    notRead.push(`akut forhold: ${inspection.emergency_reason}`);
+  }
+
+  const summaryDa = [
+    `Jeg har læst billedet (${model}): ${inspection.danish_customer_summary}`,
+    seen.length > 0 ? `Det kan jeg se: ${seen.join('; ')}.` : '',
+    notRead.length > 0 ? `Det kunne jeg ikke læse sikkert: ${notRead.join('; ')}.` : '',
+    'Priser, der står på et billede, er ikke en bekræftet pris – en endelig pris kræver ejerens gennemgang.',
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  const structured = {
+    detected_project_category: inspection.detected_project_category,
+    catalog_item_id: inspection.catalog_item_id,
+    estimated_scope_value: inspection.estimated_scope_value,
+    scope_unit: inspection.scope_unit,
+    complexity_factor: inspection.complexity_factor,
+    recommended_contingency_pct: inspection.recommended_contingency_pct,
+    visible_observations: inspection.visible_observations,
+    occluded_risk_flags: inspection.occluded_risk_flags,
+    active_emergency_detected: inspection.active_emergency_detected,
+    emergency_reason: inspection.emergency_reason,
+    confidence: inspection.confidence,
+    discrepancies: inspection.discrepancies,
+    needs_clarification: inspection.needs_clarification,
+    gentle_followup_da: inspection.gentle_followup_da,
+    suspected_hazards: inspection.suspected_hazards,
+    recapture_requests: inspection.recapture_requests,
+    safety_gates: inspection.safety_gates,
+  };
+
+  return {
+    analyzed: true,
+    summaryDa,
+    knowledgeContent: [
+      `Uploadet billede: ${fileName}`,
+      `Model: ${model}`,
+      `Opsummering: ${summaryDa}`,
+      `Struktureret inspektion (JSON): ${JSON.stringify(structured)}`,
+    ]
+      .join('\n')
+      .slice(0, 7500),
+    needsAgencyReview: true,
+    inspection,
+    model,
+  };
+}
+
+/**
+ * Reads one uploaded image through the existing EU+ZDR, scrubbed multimodal
+ * inspector (no new outbound path). Returns an honest fallback instead of a
+ * claim whenever the inspector is unconfigured or fails.
+ */
+async function analyzePortalChatImage(input: {
+  buffer: Buffer;
+  fileName: string;
+  mimeType: string;
+  note?: string;
+  availableCatalogIds: readonly string[];
+  tenantId?: string;
+  contactId?: string | null;
+  analyzeFn?: typeof analyzeCustomerMediaBufferWithKimi;
+  isConfigured?: () => boolean;
+}): Promise<PortalImageAnalysisOutcome> {
+  const isConfigured = input.isConfigured ?? hasMultimodalProviderConfigured;
+  if (!isConfigured()) {
+    return portalImageFallbackOutcome(input.fileName, 'EU+ZDR-billedlæsning er ikke opsat lige nu');
+  }
+
+  try {
+    const analyze = input.analyzeFn ?? analyzeCustomerMediaBufferWithKimi;
+    const { inspection, model } = await analyze({
+      buffer: input.buffer,
+      mediaKind: 'image',
+      mimeType: input.mimeType,
+      description: [input.note, `Fil: ${input.fileName}`].filter(Boolean).join('\n').slice(0, 1800),
+      availableCatalogIds: input.availableCatalogIds,
+      tenantId: input.tenantId,
+      contactId: input.contactId ?? undefined,
+    });
+    return formatPortalImageInspectionSummary({ fileName: input.fileName, inspection, model });
+  } catch (error) {
+    const privacyBlocked =
+      error instanceof EuPrivacyPreprocessingError || error instanceof EuZdrRoutingError;
+    return portalImageFallbackOutcome(
+      input.fileName,
+      privacyBlocked
+        ? 'billedet kunne ikke sendes sikkert gennem den private analysevej'
+        : 'analysen fejlede',
+    );
+  }
+}
+
 /**
  * POST /api/portal/chat/upload
  *
@@ -159,7 +339,7 @@ function extractReadablePdfText(buffer: Buffer): string {
  * Every upload is saved into the shared agency_client_messages thread so the Agency Owner
  * sees it live in /agency/clients/[id].
  */
-export async function POST(request: Request): Promise<Response> {
+async function handlePortalChatUpload(request: Request): Promise<Response> {
   let formData: FormData;
   try {
     formData = await request.formData();
@@ -174,6 +354,8 @@ export async function POST(request: Request): Promise<Response> {
   const tenantId = requestedTenant || session.tenantIds[0];
   if (!tenantId) return jsonError('Ingen arbejdsrum i sessionen', 403);
 
+  const thread = z.string().uuid().safeParse(formData.get('threadId'));
+  const threadMeta: Record<string, string> = thread.success ? { threadId: thread.data } : {};
   const rawContactId = String(formData.get('contactId') ?? '').trim();
   const contactId = rawContactId.length > 0 ? rawContactId : null;
   if (
@@ -229,6 +411,7 @@ export async function POST(request: Request): Promise<Response> {
 
     let summaryDa = '';
     let needsAgencyReview = false;
+    let analysisUnavailable = false;
     let knowledgeContent = '';
 
     if (kind === 'csv') {
@@ -261,10 +444,25 @@ export async function POST(request: Request): Promise<Response> {
         knowledgeContent = `Uploadet scannet PDF (afventer manuel gennemgang): ${safeName}${note ? ` — Note: ${note}` : ''}`;
       }
     } else if (kind === 'image') {
-      needsAgencyReview = true;
-      const kb = Math.max(1, Math.round(buffer.length / 1024));
-      summaryDa = `Billede gemt (${kb} KB) i din profil til opsætning og reference.`;
-      knowledgeContent = `Uploadet referencebillede: ${safeName} (${kb} KB)${note ? ` — Note: ${note}` : ''}`;
+      const catalogRaw = await getTenantPricingCatalogRecord(tenantId).catch(() => null);
+      const availableCatalogIds = Array.isArray(catalogRaw)
+        ? catalogRaw.map((entry: { id?: unknown }) => String(entry?.id || '')).filter(Boolean)
+        : [];
+      const imageOutcome = await analyzePortalChatImage({
+        buffer,
+        fileName: safeName,
+        mimeType: file.type || 'application/octet-stream',
+        note,
+        availableCatalogIds,
+        tenantId,
+        contactId,
+      });
+      summaryDa = imageOutcome.summaryDa;
+      knowledgeContent = [contactId ? `Kontakt: ${contactId}` : '', imageOutcome.knowledgeContent]
+        .filter(Boolean)
+        .join('\n');
+      needsAgencyReview = imageOutcome.needsAgencyReview;
+      analysisUnavailable = !imageOutcome.analyzed;
     } else {
       const mb = (buffer.length / (1024 * 1024)).toFixed(1);
       if (buffer.length > INLINE_VIDEO_AI_LIMIT_BYTES) {
@@ -297,6 +495,7 @@ export async function POST(request: Request): Promise<Response> {
       sizeBytes: buffer.length,
       summaryDa,
       needsAgencyReview,
+      analysisUnavailable,
       knowledgeItemId: knowledgeRows[0]?.id ?? null,
     });
   }
@@ -324,6 +523,7 @@ export async function POST(request: Request): Promise<Response> {
     channel: 'web_chat',
     kind: 'message',
     body: clientBody,
+    metadata: threadMeta,
     attachments,
   });
 
@@ -333,16 +533,21 @@ export async function POST(request: Request): Promise<Response> {
   let aiReply = null;
   if (state.aiEnabled) {
     const bulletLines = summaries.map((s) => `• ${s.name}: ${s.summaryDa}`).join('\n');
-    const reviewFooter = anyReviewNeeded
-      ? '\n\nFiler markeret til gennemgang er gemt i tråden og klar til gennemgang.'
-      : '\n\nAlt er gemt i din vidensbase og klar til brug. Skriv "Onboarding status" når du vil se din samlede tjekliste.';
+    const unreadCount = summaries.filter((s) => s.analysisUnavailable).length;
+    const reviewFooter =
+      unreadCount > 0
+        ? '\n\nDet, jeg ikke kunne læse, er gemt til ejerens gennemgang. Jeg opfinder ikke indhold eller priser.'
+        : anyReviewNeeded
+          ? '\n\nFilerne er gemt i tråden og klar til ejerens gennemgang.'
+          : '';
 
     aiReply = await recordPortalCopilotReply(
       clientMessage.id,
       session.userId,
-      `Tak! Jeg har modtaget og gemt dine filer:\n${bulletLines}${reviewFooter}`,
+      `Her er min læsning af det, du uploadede:\n${bulletLines}${reviewFooter}`,
       attachments,
       {
+        ...threadMeta,
         intent: 'onboarding_upload',
         needsAgencyInput: anyReviewNeeded,
       },
@@ -357,3 +562,8 @@ export async function POST(request: Request): Promise<Response> {
     state,
   });
 }
+
+export const POST = Object.assign(handlePortalChatUpload, {
+  analyzePortalChatImage,
+  formatPortalImageInspectionSummary,
+});

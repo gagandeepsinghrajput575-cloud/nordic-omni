@@ -11,7 +11,7 @@ export function PageHeader({ eyebrow, title, description, actions }: {
         <h1 className="page-title">{title}</h1>
         {description ? <p className="page-description">{description}</p> : null}
       </div>
-      {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
+      {actions ? <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2 sm:shrink-0 max-sm:w-full max-sm:[&>*]:max-w-full max-sm:[&>*]:whitespace-normal">{actions}</div> : null}
     </header>
   );
 }
@@ -53,19 +53,19 @@ export function Avatar({ name, size = 34, seed }: { name: string | null; size?: 
   return <span className="avatar select-none" style={{ width: size, height: size, fontSize: Math.round(size * 0.34), background, color }} aria-hidden>{initials}</span>;
 }
 
-export function ScoreBar({ score, max = 100 }: { score: number; max?: number }) {
+export function ScoreBar({ score, max = 100, label = 'Lead quality' }: { score: number; max?: number; label?: string }) {
   const safeMax = Math.max(1, max);
   const value = Math.max(0, Math.min(safeMax, score));
   const pct = (value / safeMax) * 100;
   return (
-    <div className="flex items-center gap-2.5" role="meter" aria-label="Lead score" aria-valuenow={value} aria-valuemin={0} aria-valuemax={safeMax}>
+    <div className="flex items-center gap-2.5" role="meter" aria-label={label} aria-valuenow={value} aria-valuemin={0} aria-valuemax={safeMax}>
+      <span className="text-[12px] tabular-nums text-[var(--text-secondary)]" aria-hidden>{score}</span>
       <span className="h-1.5 w-16 overflow-hidden rounded-full bg-[var(--wash-3)]" aria-hidden>
         <span
           className="block h-full rounded-full transition-[width] duration-500"
           style={{ width: `${pct}%`, background: 'linear-gradient(90deg, var(--wash-4), var(--accent-primary))' }}
         />
       </span>
-      <span className="text-[12px] tabular-nums text-[var(--text-secondary)]" aria-hidden>{score}</span>
     </div>
   );
 }

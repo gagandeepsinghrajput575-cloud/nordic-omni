@@ -121,11 +121,21 @@ test('D#9: the LOCAL_VIEWER_NO_AUTH fallback is read-only on every mutation path
     'web/src/app/(client)/portal/settings/actions.ts',
     'web/src/app/(client)/portal/leads/actions.ts',
     'web/src/app/(client)/portal/escalation-actions.ts',
-    'web/src/app/(client)/portal/layout.tsx',
   ];
   for (const rel of actions) {
     assert.match(readRepoFile(rel), /isReadOnlySession\(session\)/, `${rel} must reject the fallback`);
   }
+
+  // The receptionist toggle is the single allowlisted action. It must not
+  // accept the fallback either: the allowlist rejects isLocalViewerFallback
+  // before any workspace check, the owner path goes through
+  // authorizeAuthenticatedMutation (which rejects read-only sessions), and only
+  // demo workspaces reach the demo write.
+  const reception = readRepoFile('web/src/app/(client)/portal/reception-actions.ts');
+  assert.match(reception, /canToggleDemoReceptionist\(session/);
+  assert.match(reception, /authorizeAuthenticatedMutation\(session, tenantId\)/);
+  assert.match(reception, /requireDemoWorkspace: demoAllowed && !ownerAllowed/);
+  assert.match(guard, /if \(!session \|\| session\.isLocalViewerFallback\) return false/);
 });
 
 /* -------------------------------------------------------------------- D#10 --- */

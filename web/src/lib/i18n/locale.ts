@@ -70,6 +70,12 @@ export interface UiDictionary {
     syncBody: string;
     showcaseCta: string;
   };
+  labels: {
+    /** Owner-facing name for the 0–100 lead quality score. */
+    leadQuality: string;
+    /** Short column heading for the same score. */
+    quality: string;
+  };
 }
 
 export const DICTIONARY: Record<AppLocale, UiDictionary> = {
@@ -136,6 +142,10 @@ export const DICTIONARY: Record<AppLocale, UiDictionary> = {
         'Both screens share the same RLS-scoped PostgreSQL workspace. Any hours, pricing, lead stage, or chat update the client makes appears here immediately.',
       showcaseCta: 'Open voice demo',
     },
+    labels: {
+      leadQuality: 'Lead quality',
+      quality: 'Quality',
+    },
   },
   da: {
     shell: {
@@ -199,6 +209,10 @@ export const DICTIONARY: Record<AppLocale, UiDictionary> = {
       syncBody:
         'Begge sider bruger samme RLS-sikrede PostgreSQL-arbejdsrum. Alt hvad kunden opdaterer (åbningstider, priser, leads, beskeder) ses her med det samme.',
       showcaseCta: 'Åbn stemme-demo',
+    },
+    labels: {
+      leadQuality: 'Kundekvalitet',
+      quality: 'Kvalitet',
     },
   },
 };

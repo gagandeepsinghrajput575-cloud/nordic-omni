@@ -1,15 +1,22 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { detectActiveChatLanguage } from '@/lib/ai/chat-language';
 import { useLocale } from '@/lib/i18n/LocaleContext';
 import type { AppLocale } from '@/lib/i18n/locale';
-import { getCachedTranslation, requestTranslation } from '@/lib/i18n/translation-cache';
+import { getCachedTranslation, requestTranslation, shouldTranslateText } from '@/lib/i18n/translation-cache';
 
-export function TranslatableText({ text }: { text: string }) {
-  return <Translation text={text} key={text} />;
+/**
+ * Shows stored text in its original language with a manual translate control.
+ * `auto` additionally translates once when the text is not already in the
+ * active locale (read-time translation); the control stays available to show
+ * the original or retry after a provider failure.
+ */
+export function TranslatableText({ text, auto = false }: { text: string; auto?: boolean }) {
+  return <Translation text={text} auto={auto} key={text} />;
 }
 
-function Translation({ text }: { text: string }) {
+function Translation({ text, auto }: { text: string; auto: boolean }) {
   const { locale } = useLocale();
   const [translatedByLocale, setTranslatedByLocale] = useState<Partial<Record<AppLocale, string>>>(() => {
     const cached = getCachedTranslation(locale, text);
@@ -27,6 +34,54 @@ function Translation({ text }: { text: string }) {
   const danish = locale === 'da';
   const pending = pendingLocale === locale;
   const failed = failedLocale === locale;
+
+  const runTranslation = useCallback(
+    (targetLocale: AppLocale) => {
+      const seq = requestSeqRef.current + 1;
+      requestSeqRef.current = seq;
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+
+      setFailedLocale(null);
+      setPendingLocale(targetLocale);
+      void requestTranslation({
+        locale: targetLocale,
+        text,
+        signal: controller.signal,
+      })
+        .then((result) => {
+          if (
+            controller.signal.aborted ||
+            requestSeqRef.current !== seq ||
+            activeLocaleRef.current !== targetLocale
+          ) {
+            return;
+          }
+          setTranslatedByLocale((current) => ({ ...current, [targetLocale]: result }));
+          setPendingLocale(null);
+          setShowTranslated(true);
+        })
+        .catch(() => {
+          if (
+            controller.signal.aborted ||
+            requestSeqRef.current !== seq ||
+            activeLocaleRef.current !== targetLocale
+          ) {
+            return;
+          }
+          setPendingLocale(null);
+          setFailedLocale(targetLocale);
+          setShowTranslated(false);
+        })
+        .finally(() => {
+          if (abortRef.current === controller) {
+            abortRef.current = null;
+          }
+        });
+    },
+    [text],
+  );
 
   useEffect(() => {
     activeLocaleRef.current = locale;
@@ -48,6 +103,18 @@ function Translation({ text }: { text: string }) {
       setShowTranslated(false);
     }
   }, [locale, text]);
+
+  useEffect(() => {
+    if (!auto || !text.trim()) return;
+    if (!shouldTranslateText(text, locale)) return;
+    const cached = getCachedTranslation(locale, text);
+    if (cached) {
+      setShowTranslated(true);
+      return;
+    }
+    if (failedLocale === locale) return;
+    runTranslation(locale);
+  }, [auto, locale, text, failedLocale, runTranslation]);
 
   useEffect(() => {
     return () => {
@@ -84,50 +151,12 @@ function Translation({ text }: { text: string }) {
       return;
     }
 
-    const targetLocale = locale;
-    const seq = requestSeqRef.current + 1;
-    requestSeqRef.current = seq;
-    abortRef.current?.abort();
-    const controller = new AbortController();
-    abortRef.current = controller;
-
-    setPendingLocale(targetLocale);
-    void requestTranslation({
-      locale: targetLocale,
-      text,
-      signal: controller.signal,
-    })
-      .then((result) => {
-        if (
-          controller.signal.aborted ||
-          requestSeqRef.current !== seq ||
-          activeLocaleRef.current !== targetLocale
-        ) {
-          return;
-        }
-        setTranslatedByLocale((current) => ({ ...current, [targetLocale]: result }));
-        setPendingLocale(null);
-        setShowTranslated(true);
-      })
-      .catch(() => {
-        if (
-          controller.signal.aborted ||
-          requestSeqRef.current !== seq ||
-          activeLocaleRef.current !== targetLocale
-        ) {
-          return;
-        }
-        setPendingLocale(null);
-        setFailedLocale(targetLocale);
-        setShowTranslated(false);
-      })
-      .finally(() => {
-        if (abortRef.current === controller) {
-          abortRef.current = null;
-        }
-      });
+    runTranslation(locale);
   };
 
+  if (detectActiveChatLanguage(text, 'da') === locale && detectActiveChatLanguage(text, 'en') === locale) {
+    return <span lang={locale}>{text}</span>;
+  }
   const showingTranslation = showTranslated && Boolean(cachedForLocale);
   const label = pending
     ? danish
@@ -147,7 +176,7 @@ function Translation({ text }: { text: string }) {
       <span className="mt-1 flex flex-wrap items-center gap-2 text-xs">
         <button
           type="button"
-          className="text-[var(--accent-primary)] underline underline-offset-2"
+          className="inline-flex min-h-11 items-center text-[var(--accent-primary)] underline underline-offset-2"
           onClick={(event) => {
             // The control can sit inside a clickable row/link: never navigate.
             event.preventDefault();

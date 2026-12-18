@@ -1,0 +1,136 @@
+# NORDIC-OMNI on a single GCE VM (europe-west1).
+# Usage from this directory: docker compose up -d --build
+# Tools:  docker compose --profile tools run --rm migrate
+# Optional self-hosted LiveKit: docker compose --profile livekit up -d livekit
+name: nordic-omni
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      POSTGRES_DB: nordic_omni
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    # Parity with the documented 54330; bound to loopback only.
+    ports:
+      - "127.0.0.1:54330:5432"
+    shm_size: 256mb
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d nordic_omni"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  web:
+    build:
+      context: ../../web
+      args:
+        NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:?set NEXT_PUBLIC_APP_URL in .env}
+        NEXT_PUBLIC_LIVEKIT_URL: ${NEXT_PUBLIC_LIVEKIT_URL:?set NEXT_PUBLIC_LIVEKIT_URL in .env}
+        NEXT_PUBLIC_SHOWCASE_VIDEO_URL: ${NEXT_PUBLIC_SHOWCASE_VIDEO_URL:-}
+        NEXT_PUBLIC_SHOWCASE_VIDEO_POSTER_URL: ${NEXT_PUBLIC_SHOWCASE_VIDEO_POSTER_URL:-}
+        NEXT_PUBLIC_SHOWCASE_VIDEO_SUBTITLES_URL: ${NEXT_PUBLIC_SHOWCASE_VIDEO_SUBTITLES_URL:-}
+    image: nordic-omni-web
+    restart: unless-stopped
+    logging: *default-logging
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgres://omni_app:${OMNI_APP_PASSWORD:?set OMNI_APP_PASSWORD in .env}@db:5432/nordic_omni
+      DATABASE_ADMIN_URL: postgres://postgres:${POSTGRES_PASSWORD}@db:5432/nordic_omni
+      RECORDINGS_DIR: /data/recordings
+    volumes:
+      - media-data:/app/data/media
+      - recordings:/data/recordings
+    depends_on:
+      db:
+        condition: service_healthy
+
+  worker:
+    build:
+      context: ../../agent-worker
+    image: nordic-omni-worker
+    restart: unless-stopped
+    logging: *default-logging
+    env_file: .env
+    environment:
+      # The worker is a trusted backend and runs as the owner role.
+      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@db:5432/nordic_omni
+      RECORDINGS_DIR: /data/recordings
+    volumes:
+      - recordings:/data/recordings
+    depends_on:
+      db:
+        condition: service_healthy
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - web
+
+  # One-shot migration runner. Apply in filename order with ON_ERROR_STOP.
+  migrate:
+    image: postgres:17
+    profiles: ["tools"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - ../../db/migrations:/migrations:ro
+    entrypoint:
+      - bash
+      - -c
+      - |
+        set -euo pipefail
+        for f in /migrations/*.sql; do
+          echo "== applying $$f"
+          psql -v ON_ERROR_STOP=1 -h db -U postgres -d nordic_omni -f "$$f"
+        done
+        echo "== all migrations applied"
+
+  # OPTIONAL self-hosted LiveKit. Only useful if you also add a Deepgram STT
+  # plugin to the worker: inference.STT (LiveKit Inference) is a Cloud feature.
+  # Requires opening 7880/tcp, 7881/tcp and 7882/udp in the GCE firewall.
+  livekit:
+    image: livekit/livekit-server:v1.9
+    profiles: ["livekit"]
+    restart: unless-stopped
+    command: --config /etc/livekit.yaml
+    logging: *default-logging
+    ports:
+      - "7880:7880"
+      - "7881:7881"
+      - "7882:7882/udp"
+    volumes:
+      - ./livekit.yaml:/etc/livekit.yaml:ro
+
+volumes:
+  db-data:
+  media-data:
+  recordings:
+  caddy-data:
+  caddy-config:

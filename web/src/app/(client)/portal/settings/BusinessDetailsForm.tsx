@@ -41,8 +41,8 @@ export function BusinessDetailsForm({ isDanish, ownerName, ownerPhone, ownerEmai
               </span>
               <span className="mt-0.5 block text-[12px] text-[var(--muted)]">
                 {t(
-                  'Send automatisk den høflige anmeldelsesbesked, når en kundes opgave markeres som afsluttet. Kan også slås til/fra i AI-chatten.',
-                  'Automatically send the polite review invitation when a customer’s job is marked completed. Can also be toggled in AI chat.',
+                  'Forbereder den høflige anmeldelsesbesked, når en kundes opgave markeres som afsluttet. Der sendes intet automatisk - du sender eller deler selv beskeden. Kan også slås til/fra i AI-chatten.',
+                  'Prepares the polite review message when a customer’s job is marked completed. Nothing is sent automatically - you send or share the message yourself. Can also be toggled in AI chat.',
                 )}
               </span>
             </span>
