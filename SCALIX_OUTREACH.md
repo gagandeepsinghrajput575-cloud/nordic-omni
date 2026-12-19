@@ -58,7 +58,7 @@ The working folder is `loom-engine/video/out/outreach/<asset-slug>/`. Keep it pr
 
 ## 2. Which project references govern each decision
 
-Start with this guide for operations. Use [the production handoff](ASTRA_VIDEO_HANDOFF.md) §2 for the six creative and engineering references in priority order. The following paths are relative to `.agents/skills/`. Consult the relevant entry when changing the template. A routine prospect swap should keep the approved edit.
+Start with this guide for operations. Use [the production handoff](docs/handoffs/ASTRA_VIDEO_HANDOFF.md) §2 for the six creative and engineering references in priority order. The following paths are relative to `.agents/skills/`. Consult the relevant entry when changing the template. A routine prospect swap should keep the approved edit.
 
 | Order | Reference | Consult when deciding |
 |---|---|---|

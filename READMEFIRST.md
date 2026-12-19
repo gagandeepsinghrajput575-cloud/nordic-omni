@@ -97,7 +97,7 @@ code and correct this file.
 > - FlyNumber DID and SIP credentials have not been supplied. Until they are,
 >   Client #1 is browser-only.
 >
-> Operational pipeline guide: `AI_PIPELINE.md`.
+> Operational pipeline guide: `docs/AI_PIPELINE.md`.
 > Full evidence and rulings: `docs/REPAIR_LEDGER.md`.
 > Deploy commands: `DEPLOYMENT.md`.
 
