@@ -1,0 +1,53 @@
+{
+  "stage": "captures",
+  "rc": 0,
+  "seconds": 38,
+  "screens": {
+    "today": {
+      "path": "loom-engine/video/public/prospect/qa-rep1-261218/app-ui/today.png",
+      "bytes": 229433
+    },
+    "inbox": {
+      "path": "loom-engine/video/public/prospect/qa-rep1-261218/app-ui/inbox.png",
+      "bytes": 229978
+    },
+    "aiAssistant": {
+      "path": "loom-engine/video/public/prospect/qa-rep1-261218/app-ui/ai_assistant.png",
+      "bytes": 229301
+    },
+    "detail": {
+      "path": "loom-engine/video/public/prospect/qa-rep1-261218/app-ui/detail.png",
+      "bytes": 303441
+    },
+    "setup": {
+      "path": "loom-engine/video/public/prospect/qa-rep1-261218/app-ui/setup.png",
+      "bytes": 183725
+    },
+    "typed": {
+      "path": "loom-engine/video/public/prospect/qa-rep1-261218/app-ui/typed.png",
+      "bytes": 192816
+    },
+    "receptionistToggle": {
+      "path": "loom-engine/video/public/prospect/qa-rep1-261218/app-ui/receptionist_toggle.png",
+      "bytes": 230070
+    },
+    "gbpUpload": {
+      "path": "loom-engine/video/public/prospect/qa-rep1-261218/app-ui/gbp_upload.png",
+      "bytes": 263248
+    },
+    "draftQuoteVat": {
+      "path": "loom-engine/video/public/prospect/qa-rep1-261218/app-ui/draft_quote_vat.png",
+      "bytes": 315766
+    },
+    "formalQuoteVat": {
+      "path": "loom-engine/video/public/prospect/qa-rep1-261218/app-ui/formal_quote_vat.png",
+      "bytes": 226831
+    },
+    "review": {
+      "path": "loom-engine/video/public/prospect/qa-rep1-261218/app-ui/review.png",
+      "bytes": 206465
+    }
+  },
+  "missing": [],
+  "ok": true
+}

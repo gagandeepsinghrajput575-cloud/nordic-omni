@@ -1,0 +1,56 @@
+{
+  "calls": [
+    {
+      "status": 200,
+      "seconds": 1.1,
+      "body": {
+        "tenantId": "8b3bd07d-9f24-47f8-bf9f-739d8222ad9b",
+        "slug": "qa-rep1-261218",
+        "leadId": "c754d6cc-5d19-4b71-bec1-cbfc03f5bdb2",
+        "jobId": "16712e83-7d00-4b07-aed8-ca9109c3413b",
+        "estimateQuoteId": "1ab5256e-f219-458c-ac99-d70ee246ef42",
+        "offerQuoteId": "40a7d2a3-697a-4cbb-8ad5-e1fd2935f35c",
+        "offerPath": "/offer/eyJ0ZW5hbnRJZCI6IjhiM2JkMDdkLTlmMjQtNDdmOC1iZjlmLTczOWQ4MjIyYWQ5YiIsImNvbnRhY3RJZCI6ImM3NTRkNmNjLTVkMTktNGI3MS1iZWMxLWNiZmMwM2Y1YmRiMiIsInF1b3RlSWQiOiI0MGE3ZDJhMy02OTdhLTRjYmItOGFkNS1lMWZkMjkzNWYzNWMiLCJ2ZXJzaW9uTnVtYmVyIjoyLCJleHAiOjE4MDAyMTQ1NzB9.8d630595f0c523521b63c6fa279c73f3",
+        "reviewPath": "/review/eyJ0ZW5hbnRJZCI6IjhiM2JkMDdkLTlmMjQtNDdmOC1iZjlmLTczOWQ4MjIyYWQ5YiIsImNvbnRhY3RJZCI6ImM3NTRkNmNjLTVkMTktNGI3MS1iZWMxLWNiZmMwM2Y1YmRiMiIsImpvYklkIjoiMTY3MTJlODMtN2QwMC00YjA3LWFlZDgtY2E5MTA5YzM0MTNiIiwiZXhwIjoxODAwMjE0NTcxfQ.ae47aae1b529217a4379af102fa08fd0",
+        "demoUrl": "https://34.53.211.94.sslip.io/api/demo/qa-rep1-261218?next=/portal",
+        "showcaseUrl": "https://34.53.211.94.sslip.io/showcase/qa-rep1-261218",
+        "seeded": {
+          "businessHours": true,
+          "pricingCatalog": true,
+          "contact": true,
+          "estimate": true,
+          "offer": true,
+          "serviceJob": true
+        },
+        "idempotent": false
+      },
+      "curlExit": 0
+    },
+    {
+      "status": 200,
+      "seconds": 0.9,
+      "body": {
+        "tenantId": "8b3bd07d-9f24-47f8-bf9f-739d8222ad9b",
+        "slug": "qa-rep1-261218",
+        "leadId": "c754d6cc-5d19-4b71-bec1-cbfc03f5bdb2",
+        "jobId": "16712e83-7d00-4b07-aed8-ca9109c3413b",
+        "estimateQuoteId": "1ab5256e-f219-458c-ac99-d70ee246ef42",
+        "offerQuoteId": "40a7d2a3-697a-4cbb-8ad5-e1fd2935f35c",
+        "offerPath": "/offer/eyJ0ZW5hbnRJZCI6IjhiM2JkMDdkLTlmMjQtNDdmOC1iZjlmLTczOWQ4MjIyYWQ5YiIsImNvbnRhY3RJZCI6ImM3NTRkNmNjLTVkMTktNGI3MS1iZWMxLWNiZmMwM2Y1YmRiMiIsInF1b3RlSWQiOiI0MGE3ZDJhMy02OTdhLTRjYmItOGFkNS1lMWZkMjkzNWYzNWMiLCJ2ZXJzaW9uTnVtYmVyIjoyLCJleHAiOjE4MDAyMTQ1NzB9.8d630595f0c523521b63c6fa279c73f3",
+        "reviewPath": "/review/eyJ0ZW5hbnRJZCI6IjhiM2JkMDdkLTlmMjQtNDdmOC1iZjlmLTczOWQ4MjIyYWQ5YiIsImNvbnRhY3RJZCI6ImM3NTRkNmNjLTVkMTktNGI3MS1iZWMxLWNiZmMwM2Y1YmRiMiIsImpvYklkIjoiMTY3MTJlODMtN2QwMC00YjA3LWFlZDgtY2E5MTA5YzM0MTNiIiwiZXhwIjoxODAwMjE0NTcyfQ.0168c46a4a5a236df8a294c682719772",
+        "demoUrl": "https://34.53.211.94.sslip.io/api/demo/qa-rep1-261218?next=/portal",
+        "showcaseUrl": "https://34.53.211.94.sslip.io/showcase/qa-rep1-261218",
+        "seeded": {
+          "businessHours": false,
+          "pricingCatalog": false,
+          "contact": false,
+          "estimate": false,
+          "offer": false,
+          "serviceJob": false
+        },
+        "idempotent": true
+      },
+      "curlExit": 0
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+Using private SSH key [/Users/gaganrajput11/.ssh/google_compute_engine] to log in.
+        t        | count 
+-----------------+-------
+ messages        |    52
+ knowledge_items |    31
+ contacts        |     4
+(3 rows)
+

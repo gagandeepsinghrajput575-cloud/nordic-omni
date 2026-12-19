@@ -92,6 +92,12 @@ def slugify_danish(text):
     return value[:60].rstrip('-')
 
 
+def youtube_credentials_missing(env):
+    """The YouTube keys the publish stage needs before it may upload."""
+    return [key for key in ('YOUTUBE_CLIENT_ID', 'YOUTUBE_CLIENT_SECRET', 'YOUTUBE_REFRESH_TOKEN')
+            if not env.get(key)]
+
+
 def read_env():
     env = dict(os.environ)
     if ENV_FILE.is_file():
@@ -688,11 +694,18 @@ class Runner:
         command = [self._python(), KIT / 'youtube_stage.py', '--video', movie,
                    '--company', lead['company'], '--demo-link', link, '--result', result,
                    '--privacy', self.config.get('youtubePrivacy') or 'unlisted']
+        youtube_missing = youtube_credentials_missing(read_env())
+        if youtube_missing:
+            command.append('--dry-run')
+            self._log(slug, 'YouTube credentials missing (' + ', '.join(youtube_missing)
+                      + '); publish runs as a DRY RUN - nothing is uploaded.')
         self._command(slug, command, KIT, self.config['publishTimeoutSeconds'])
         if not result.is_file():
             raise StageError('The publish stage produced no result.')
         data = json.loads(result.read_text(encoding='utf-8'))
         url = data.get('watch_url') or ''
+        if data.get('dry_run'):
+            self._log(slug, 'Publish dry run finished; no YouTube URL was produced.')
         self.store.update(slug, lambda item: item.__setitem__('youtube_url', url))
 
 

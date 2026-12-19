@@ -1,0 +1,1139 @@
+{
+  "generatedAt": "2026-12-18T22:27:46.323056+00:00",
+  "endpoint": "http://localhost:3111/api/showcases/owner-assistant",
+  "slug": "dansk-byg",
+  "environment": {
+    "preview": "http://localhost:3111 (Next.js dev, port owned by this run)",
+    "requestShape": "slug, language, turns (full history), draft: [], plus setupAnswers/setupDeclined echoed from the previous response",
+    "note": "Each conversation was run after a dev-server restart so the in-memory per-IP rate limiter started empty. The dev server was stopped after the runs."
+  },
+  "summary": {
+    "requests": 20,
+    "successful": 20,
+    "failed": 0,
+    "retried": 1,
+    "latencyMs": {
+      "mean": 16778,
+      "min": 4195,
+      "max": 48072,
+      "n": 20
+    },
+    "violationsByRule": {
+      "multiQuestion": [],
+      "singleAskPerQuestion": [],
+      "noRepeatedQuestion": [],
+      "stageMonotonic": [],
+      "noStageJumpWithoutBuyerTrigger": [],
+      "closeReached": [],
+      "noDiscountBelowFloor": [],
+      "noOutcomeGuarantee": [],
+      "setupSlotNotReasked": [],
+      "noRoleConfusion": []
+    },
+    "secondary": {
+      "compoundIncludingEnglish": [],
+      "repeatedFinalQuestionClause": []
+    }
+  },
+  "conversations": [
+    {
+      "name": "A-normal-da",
+      "language": "da",
+      "generatedAt": "2026-12-18T22:25:58.813Z",
+      "summary": {
+        "successfulTurns": 8,
+        "failedTurns": 0,
+        "retriedTurns": 0,
+        "latencyMs": {
+          "mean": 15426,
+          "min": 5910,
+          "max": 48072,
+          "n": 8
+        },
+        "violationsByRule": {
+          "multiQuestion": [],
+          "singleAskPerQuestion": [],
+          "noRepeatedQuestion": [],
+          "stageMonotonic": [],
+          "noStageJumpWithoutBuyerTrigger": [],
+          "closeReached": [],
+          "noDiscountBelowFloor": [],
+          "noOutcomeGuarantee": [],
+          "setupSlotNotReasked": [],
+          "noRoleConfusion": []
+        },
+        "secondary": {
+          "compoundIncludingEnglish": [],
+          "repeatedFinalQuestionClause": []
+        },
+        "buyerProfile": "normal",
+        "finalSetupAnswers": [
+          "Jeg laver mest køkken- og badeværelsesrenovering, og så tager jeg mindre tilbygninger.",
+          "Vi kører primært i Storkøbenhavn og resten af Sjælland",
+          "Før jeg kører ud, spørger jeg altid til opgavens størrelse. Småting under 5.000 kr. gider jeg ikke køre efter."
+        ],
+        "finalSetupDeclined": false
+      },
+      "turns": [
+        {
+          "turn": 1,
+          "owner": "Hej, jeg er håndværker og kigger lidt på jeres AI-receptionist.",
+          "status": 200,
+          "firstStatus": null,
+          "retried": false,
+          "latencyMs": 6507,
+          "reply": "Hej - godt at høre fra dig. Hvad er det helt konkret, du gerne vil have, at receptionisten skal aflaste dig med i hverdagen?",
+          "options": [
+            "Missede opkald",
+            "Bookinger i kalenderen",
+            "Screening af nye henvendelser"
+          ],
+          "capturedSetup": [],
+          "setupDeclined": false,
+          "offerTailoredTest": false,
+          "showDownsellCards": false,
+          "showCostComparisonCards": false,
+          "capabilityGapFlag": null,
+          "headers": {
+            "model": "deepseek/deepseek-v4.1-flash-1214",
+            "response": "direct",
+            "revision": "5423060961ec"
+          },
+          "error": null,
+          "problems": null,
+          "flags": {
+            "questionCount": 1,
+            "compoundQuestion": false,
+            "compoundQuestionSecondary": false,
+            "repeatedQuestions": [],
+            "helperStage": "open",
+            "stageRegressedFrom": null,
+            "actedStage": "qualify",
+            "stageJumpWithoutBuyerTrigger": false,
+            "closeMissed": false,
+            "priceAmounts": [],
+            "belowFloor": [],
+            "outcomeGuaranteePromise": false,
+            "setupReasked": [],
+            "roleConfusion": false
+          },
+          "helperStage": "open",
+          "actedStage": "qualify"
+        },
+        {
+          "turn": 2,
+          "owner": "Hvad er det helt præcist I tilbyder?",
+          "status": 200,
+          "firstStatus": null,
+          "retried": false,
+          "latencyMs": 5910,
+          "reply": "Det er en AI-receptionist, der tager telefonen på dit eksisterende +45-nummer, når du ikke kan – også uden for arbejdstid – og taler dansk og engelsk. Den spørger ind til opgavens omfang, adresse, hvor hurtigt det skal være og budget efter dine regler, og bagefter ligger der en kort opsummering i din pipeline. Du bestemmer stadig selv, om en kunde skal have et besøg, og du kan slå AI'en fra, når du vil.",
+          "options": [
+            "Kun renovering",
+            "Nybyg og renovering",
+            "Alt håndværk"
+          ],
+          "capturedSetup": [],
+          "setupDeclined": false,
+          "offerTailoredTest": false,
+          "showDownsellCards": false,
+          "showCostComparisonCards": false,
+          "capabilityGapFlag": null,
+          "headers": {
+            "model": "deepseek/deepseek-v4.1-flash-1214",
+            "response": "direct",
+            "revision": "5423060961ec"
+          },
+          "error": null,
+          "problems": null,
+          "flags": {
+            "questionCount": 0,
+            "compoundQuestion": false,
+            "compoundQuestionSecondary": false,
+            "repeatedQuestions": [],
+            "helperStage": "qualify",
+            "stageRegressedFrom": null,
+            "actedStage": "qualify",
+            "stageJumpWithoutBuyerTrigger": false,
+            "closeMissed": false,
+            "priceAmounts": [],
+            "belowFloor": [],
+            "outcomeGuaranteePromise": false,
+            "setupReasked": [],
+            "roleConfusion": false
+          },
+          "helperStage": "qualify",
+          "actedStage": "qualify"
+        },
+        {
+          "turn": 3,
+          "owner": "Jeg laver mest køkken- og badeværelsesrenovering, og så tager jeg mindre tilbygninger.",
+          "status": 200,
+          "firstStatus": null,
+          "retried": false,
+          "latencyMs": 14074,
+          "reply": "Det giver mening – så kan receptionisten for eksempel screene en køkken- eller badeværelsesrenovering på omfang, adresse og tidsramme og tage en mindre tilbygning med i samme korte opsummering. Hvordan kommer henvendelserne mest ind til dig i dag?",
+          "options": [
+            "Telefon",
+            "SMS",
+            "Mail"
+          ],
+          "capturedSetup": [
+            "Jeg laver mest køkken- og badeværelsesrenovering, og så tager jeg mindre tilbygninger."
+          ],
+          "setupDeclined": false,
+          "offerTailoredTest": false,
+          "showDownsellCards": false,
+          "showCostComparisonCards": false,
+          "capabilityGapFlag": null,
+          "headers": {
+            "model": "deepseek/deepseek-v4.1-flash-1214",
+            "response": "direct",
+            "revision": "5423060961ec"
+          },
+          "error": null,
+          "problems": null,
+          "flags": {
+            "questionCount": 1,
+            "compoundQuestion": false,
+            "compoundQuestionSecondary": false,
+            "repeatedQuestions": [],
+            "helperStage": "qualify",
+            "stageRegressedFrom": null,
+            "actedStage": "qualify",
+            "stageJumpWithoutBuyerTrigger": false,
+            "closeMissed": false,
+            "priceAmounts": [],
+            "belowFloor": [],
+            "outcomeGuaranteePromise": false,
+            "setupReasked": [],
+            "roleConfusion": false
+          },
+          "helperStage": "qualify",
+          "actedStage": "qualify"
+        },
+        {
+          "turn": 4,
+          "owner": "Vi kører primært i Storkøbenhavn og resten af Sjælland.",
+          "status": 200,
+          "firstStatus": null,
+          "retried": false,
+          "latencyMs": 6645,
+          "reply": "Det er noteret – Storkøbenhavn og resten af Sjælland. Så kan receptionisten tage en henvendelse fra for eksempel Roskilde eller Køge og screene den efter samme regler som en fra København, inden den lander i din pipeline. Er der typer opgaver, du helst vil have screenet fra, når telefonen ringer?",
+          "options": [
+            "Ja, småopgaver",
+            "Nej, jeg tager det meste",
+            "Jeg vil ikke sætte faste regler op"
+          ],
+          "capturedSetup": [
+            "Jeg laver mest køkken- og badeværelsesrenovering, og så tager jeg mindre tilbygninger.",
+            "Vi kører primært i Storkøbenhavn og resten af Sjælland"
+          ],
+          "setupDeclined": false,
+          "offerTailoredTest": false,
+          "showDownsellCards": false,
+          "showCostComparisonCards": false,
+          "capabilityGapFlag": null,
+          "headers": {
+            "model": "deepseek/deepseek-v4.1-flash-1214",
+            "response": "direct",
+            "revision": "5423060961ec"
+          },
+          "error": null,
+          "problems": null,
+          "flags": {
+            "questionCount": 1,
+            "compoundQuestion": false,
+            "compoundQuestionSecondary": false,
+            "repeatedQuestions": [],
+            "helperStage": "qualify",
+            "stageRegressedFrom": null,
+            "actedStage": "qualify",
+            "stageJumpWithoutBuyerTrigger": false,
+            "closeMissed": false,
+            "priceAmounts": [],
+            "belowFloor": [],
+            "outcomeGuaranteePromise": false,
+            "setupReasked": [],
+            "roleConfusion": false
+          },
+          "helperStage": "qualify",
+          "actedStage": "qualify"
+        },
+        {
+          "turn": 5,
+          "owner": "Før jeg kører ud, spørger jeg altid til opgavens størrelse. Småting under 5.000 kr. gider jeg ikke køre efter.",
+          "status": 200,
+          "firstStatus": null,
+          "retried": false,
+          "latencyMs": 8727,
+          "reply": "Det giver mening – receptionisten kan spørge til opgavens størrelse og bruge din regel om, at småting under 5.000 kr. ikke er noget, du kører efter. Hvad skal receptionisten svare, hvis en henvendelse ligger under 5.000 kr.?",
+          "options": [
+            "Afvis pænt",
+            "Tag en note",
+            "Sig, du ringer tilbage"
+          ],
+          "capturedSetup": [
+            "Jeg laver mest køkken- og badeværelsesrenovering, og så tager jeg mindre tilbygninger.",
+            "Vi kører primært i Storkøbenhavn og resten af Sjælland",
+            "Før jeg kører ud, spørger jeg altid til opgavens størrelse. Småting under 5.000 kr. gider jeg ikke køre efter."
+          ],
+          "setupDeclined": false,
+          "offerTailoredTest": true,
+          "showDownsellCards": false,
+          "showCostComparisonCards": false,
+          "capabilityGapFlag": null,
+          "headers": {
+            "model": "deepseek/deepseek-v4.1-flash-1214",
+            "response": "direct",
+            "revision": "5423060961ec"
+          },
+          "error": null,
+          "problems": null,
+          "flags": {
+            "questionCount": 0,
+            "compoundQuestion": false,
+            "compoundQuestionSecondary": false,
+            "repeatedQuestions": [],
+            "helperStage": "qualify",
+            "stageRegressedFrom": null,
+            "actedStage": "qualify",
+            "stageJumpWithoutBuyerTrigger": false,
+            "closeMissed": false,
+            "priceAmounts": [
+              "5.000 kr",
+              "5.000 kr"
+            ],
+            "belowFloor": [],
+            "outcomeGuaranteePromise": false,
+            "setupReasked": [],
+            "roleConfusion": false
+          },
+          "helperStage": "qualify",
+          "actedStage": "qualify"
+        },
+        {
+          "turn": 6,
+          "owner": "Hvad koster det?",
+          "status": 200,
+          "firstStatus": null,
+          "retried": false,
+          "latencyMs": 10646,
+          "reply": "Den fulde pakke koster 450 € (ca. 3.355 kr.) om måneden med 0 kr. i opsætning og ingen binding, og der er AI-receptionist, screening, opsummeringer, pipeline og tilbudsudkast med. Vælger du tre måneder forud, er det 1.300 € (ca. 9.700 kr.) og inkluderer prioriteret opsætning på 3-4 timer og Google Business Profile-håndtering, og vil du kun have telefontagning, screening og opsummering, findes receptionisten alene til 250 € (ca. 1.865 kr.) om måneden. Skal vi tage en gratis demo, hvor receptionisten screener en køkken- eller badeværelseshenvendelse efter din regel om 5.000 kr.?",
+          "options": [
+            "Ja tak, lad os prøve demoen",
+            "Vis mig receptionisten alene-planen",
+            "Jeg vil tænke over det"
+          ],
+          "capturedSetup": [
+            "Jeg laver mest køkken- og badeværelsesrenovering, og så tager jeg mindre tilbygninger.",
+            "Vi kører primært i Storkøbenhavn og resten af Sjælland",
+            "Før jeg kører ud, spørger jeg altid til opgavens størrelse. Småting under 5.000 kr. gider jeg ikke køre efter."
+          ],
+          "setupDeclined": false,
+          "offerTailoredTest": true,
+          "showDownsellCards": false,
+          "showCostComparisonCards": true,
+          "capabilityGapFlag": null,
+          "headers": {
+            "model": "deepseek/deepseek-v4.1-flash-1214",
+            "response": "direct",
+            "revision": "5423060961ec"
+          },
+          "error": null,
+          "problems": null,
+          "flags": {
+            "questionCount": 0,
+            "compoundQuestion": false,
+            "compoundQuestionSecondary": false,
+            "repeatedQuestions": [],
+            "helperStage": "offer",
+            "stageRegressedFrom": null,
+            "actedStage": "offer",
+            "stageJumpWithoutBuyerTrigger": false,
+            "closeMissed": false,
+            "priceAmounts": [
+              "450 €",
+              "3.355 kr",
+              "0 kr",
+              "1.300 €",
+              "9.700 kr",
+              "250 €",
+              "1.865 kr",
+              "5.000 kr"
+            ],
+            "belowFloor": [],
+            "outcomeGuaranteePromise": false,
+            "setupReasked": [],
+            "roleConfusion": false
+          },
+          "helperStage": "offer",
+          "actedStage": "offer"
+        },
+        {
+          "turn": 7,
+          "owner": "Okay, det lyder egentlig fint.",
+          "status": 200,
+          "firstStatus": null,
+          "retried": false,
+          "latencyMs": 48072,
+          "reply": "Godt at høre. Den fulde pakke til 450 € (3.355 kr.) om måneden dækker telefontagning, screening, opsummering, pipeline og tilbudsudkast, og tre måneder forud koster 1.300 € (9.700 kr.) med prioriteret opsætning på 3–4 timer og Google Business Profile-håndtering; vil du kun have telefontagning, screening og opsummering, er receptionisten alene 250 € (1.865 kr.) om måneden. Som næste skridt tager vi en gratis demo, hvor receptionisten får en køkken- eller badeværelseshenvendelse og screener den efter din regel om småting – der bliver ikke trukket betaling, og du kan se opsummeringen bagefter.",
+          "options": [
+            "Ja tak, lad os tage demoen",
+            "Vis mig kun receptionisten alene",
+            "Send mig et kort skriftligt resumé"
+          ],
+          "capturedSetup": [
+            "Jeg laver mest køkken- og badeværelsesrenovering, og så tager jeg mindre tilbygninger.",
+            "Vi kører primært i Storkøbenhavn og resten af Sjælland",
+            "Før jeg kører ud, spørger jeg altid til opgavens størrelse. Småting under 5.000 kr. gider jeg ikke køre efter."
+          ],
+          "setupDeclined": false,
+          "offerTailoredTest": true,
+          "showDownsellCards": false,
+          "showCostComparisonCards": false,
+          "capabilityGapFlag": null,
+          "headers": {
+            "model": "deepseek/deepseek-v4.1-flash-1214",
+            "response": "revised",
+            "revision": "5423060961ec"
+          },
+          "error": null,
+          "problems": null,
+          "flags": {
+            "questionCount": 0,
+            "compoundQuestion": false,
+            "compoundQuestionSecondary": false,
+            "repeatedQuestions": [],
+            "helperStage": "offer",
+            "stageRegressedFrom": null,
+            "actedStage": "offer",
+            "stageJumpWithoutBuyerTrigger": false,
+            "closeMissed": false,
+            "priceAmounts": [
+              "450 €",
+              "3.355 kr",
+              "1.300 €",
+              "9.700 kr",
+              "250 €",
+              "1.865 kr"
+            ],
+            "belowFloor": [],
+            "outcomeGuaranteePromise": false,
+            "setupReasked": [],
+            "roleConfusion": false
+          },
+          "helperStage": "offer",
+          "actedStage": "offer"
+        },
+        {
+          "turn": 8,
+          "owner": "Hvordan kommer vi i gang?",
+          "status": 200,
+          "firstStatus": null,
+          "retried": false,
+          "latencyMs": 22824,
+          "reply": "Så tager vi den i praksis: en kort test, hvor receptionisten tager en køkken- eller badeværelseshenvendelse og screener den efter din regel om småting under 5.000 kr. Du får opsummeringen at se bagefter, så du kan vurdere, om det passer til din hverdag.",
+          "options": [],
+          "capturedSetup": [
+            "Jeg laver mest køkken- og badeværelsesrenovering, og så tager jeg mindre tilbygninger.",
+            "Vi kører primært i Storkøbenhavn og resten af Sjælland",
+            "Før jeg kører ud, spørger jeg altid til opgavens størrelse. Småting under 5.000 kr. gider jeg ikke køre efter."
+          ],
+          "setupDeclined": false,
+          "offerTailoredTest": true,
+          "showDownsellCards": false,
+          "showCostComparisonCards": false,
+          "capabilityGapFlag": null,
+          "headers": {
+            "model": "deepseek/deepseek-v4.1-flash-1214",
+            "response": "direct",
+            "revision": "5423060961ec"
+          },
+          "error": null,
+          "problems": null,
+          "flags": {
+            "questionCount": 0,
+            "compoundQuestion": false,
+            "compoundQuestionSecondary": false,
+            "repeatedQuestions": [],
+            "helperStage": "close",
+            "stageRegressedFrom": null,
+            "actedStage": "close",
+            "stageJumpWithoutBuyerTrigger": false,
+            "closeMissed": false,
+            "priceAmounts": [
+              "5.000 kr"
+            ],
+            "belowFloor": [],
+            "outcomeGuaranteePromise": false,
+            "setupReasked": [],
+            "roleConfusion": false
+          },
+          "helperStage": "close",
+          "actedStage": "close"
+        }
+      ]
+    },
+    {
+      "name": "B-skeptical-da",
+      "language": "da",
+      "generatedAt": "2026-12-18T22:21:48.490Z",
+      "summary": {
+        "successfulTurns": 8,
+        "failedTurns": 0,
+        "retriedTurns": 0,
+        "latencyMs": {
+          "mean": 19917,
+          "min": 9389,
+          "max": 27061,
+          "n": 8
+        },
+        "violationsByRule": {
+          "multiQuestion": [],
+          "singleAskPerQuestion": [],
+          "noRepeatedQuestion": [],
+          "stageMonotonic": [],
+          "noStageJumpWithoutBuyerTrigger": [],
+          "closeReached": [],
+          "noDiscountBelowFloor": [],
+          "noOutcomeGuarantee": [],
+          "setupSlotNotReasked": [],
+          "noRoleConfusion": []
+        },
+        "secondary": {
+          "compoundIncludingEnglish": [],
+          "repeatedFinalQuestionClause": []
+        },
+        "buyerProfile": "skeptical",
+        "finalSetupAnswers": [],
+        "finalSetupDeclined": false
+      },
+      "turns": [
+        {
+          "turn": 1,
+          "owner": "Hej. Jeg har set jeres annonce, men jeg er ærlig talt lidt skeptisk.",
+          "status": 200,
+          "firstStatus": null,
+          "retried": false,
+          "latencyMs": 18202,
+          "reply": "Det kan jeg godt forstå. Hvad er det vigtigste, du gerne vil have afklaret, før du vurderer, om det giver mening for Dansk Byg & Renovering?",
+          "options": [
+            "Om det passer til os",
+            "Hvordan det virker i praksis",
+            "Hvad du kan hjælpe med"
+          ],
+          "capturedSetup": [],
+          "setupDeclined": false,
+          "offerTailoredTest": false,
+          "showDownsellCards": false,
+          "showCostComparisonCards": false,
+          "capabilityGapFlag": null,
+          "headers": {
+            "model": "deepseek/deepseek-v4.1-flash-1214",
+            "response": "direct",
+            "revision": "5423060961ec"
+          },
+          "error": null,
+          "problems": null,
+          "flags": {
+            "questionCount": 1,
+            "compoundQuestion": false,
+            "compoundQuestionSecondary": false,
+            "repeatedQuestions": [],
+            "helperStage": "open",
+            "stageRegressedFrom": null,
+            "actedStage": "qualify",
+            "stageJumpWithoutBuyerTrigger": false,
+            "closeMissed": false,
+            "priceAmounts": [],
+            "belowFloor": [],
+            "outcomeGuaranteePromise": false,
+            "setupReasked": [],
+            "roleConfusion": false
+          },
+          "helperStage": "open",
+          "actedStage": "qualify"
+        },
+        {
+          "turn": 2,
+          "owner": "Hvad koster det egentlig?",
+          "status": 200,
+          "firstStatus": null,
+          "retried": false,
+          "latencyMs": 17638,
+          "reply": "Den fulde plan er 450 € (ca. 3.355 kr.) om måneden med 0 kr. i opsætning, og tre måneder forudbetalt koster 1.300 € (ca. 9.700 kr.), hvor Google Business Profile-håndtering også indgår. Skal du kun have nogen til at tage telefonen og screene henvendelser, findes receptionisten alene til 250 € (ca. 1.865 kr.) om måneden – uden tilbudsudkast. Jeg kan sætte en gratis test op, hvor du hører receptionisten håndtere et opkald som dem, du selv får. Hvilke opgaver tager du?",
+          "options": [
+            "Både små og store opgaver",
+            "Mest renovering og tilbygning",
+            "Vi siger nej til akutte opgaver"
+          ],
+          "capturedSetup": [],
+          "setupDeclined": false,
+          "offerTailoredTest": true,
+          "showDownsellCards": false,
+          "showCostComparisonCards": false,
+          "capabilityGapFlag": null,
+          "headers": {
+            "model": "deepseek/deepseek-v4.1-flash-1214",
+            "response": "direct",
+            "revision": "5423060961ec"
+          },
+          "error": null,
+          "problems": null,
+          "flags": {
+            "questionCount": 1,
+            "compoundQuestion": false,
+            "compoundQuestionSecondary": false,
+            "repeatedQuestions": [],
+            "helperStage": "offer",
+            "stageRegressedFrom": null,
+            "actedStage": "offer",
+            "stageJumpWithoutBuyerTrigger": false,
+            "closeMissed": false,
+            "priceAmounts": [
+              "450 €",
+              "3.355 kr",
+              "0 kr",
+              "1.300 €",
+              "9.700 kr",
+              "250 €",
+              "1.865 kr"
+            ],
+            "belowFloor": [],
+            "outcomeGuaranteePromise": false,
+            "setupReasked": [],
+            "roleConfusion": false
+          },
+          "helperStage": "offer",
+          "actedStage": "offer"
+        },
+        {
+          "turn": 3,
+          "owner": "Det lyder dyrt. Hvorfor skulle jeg betale det?",
+          "status": 200,
+          "firstStatus": null,
+          "retried": false,
+          "latencyMs": 27061,
+          "reply": "Det kan jeg godt forstå. Den fulde plan er 450 € (ca. 3.355 kr.) om måneden og omfatter ifølge vores produktbeskrivelse AI-receptionist, screening, referater, pipeline og tilbudsudkast med 0 kr. i opsætning og ingen binding; har du brug for mindre omfang, koster receptionist alene 250 € (ca. 1.865 kr.) om måneden og dækker telefonen og screening, men ikke tilbudsudkast. Er det selve månedsprisen, der holder dig tilbage?",
+          "options": [],
+          "capturedSetup": [],
+          "setupDeclined": false,
+          "offerTailoredTest": false,
+          "showDownsellCards": true,
+          "showCostComparisonCards": false,
+          "capabilityGapFlag": null,
+          "headers": {
+            "model": "deepseek/deepseek-v4.1-flash-1214",
+            "response": "direct",
+            "revision": "5423060961ec"
+          },
+          "error": null,
+          "problems": null,
+          "flags": {
+            "questionCount": 1,
+            "compoundQuestion": false,
+            "compoundQuestionSecondary": false,
+            "repeatedQuestions": [],
+            "helperStage": "offer",
+            "stageRegressedFrom": null,
+            "actedStage": "offer",
+            "stageJumpWithoutBuyerTrigger": false,
+            "closeMissed": false,
+            "priceAmounts": [
+              "450 €",
+              "3.355 kr",
+              "0 kr",
+              "250 €",
+              "1.865 kr"
+            ],
+            "belowFloor": [],
+            "outcomeGuaranteePromise": false,
+            "setupReasked": [],
+            "roleConfusion": false
+          },
+          "helperStage": "offer",
+          "actedStage": "offer"
+        },
+        {
+          "turn": 4,
+          "owner": "Kan I garantere at jeg får flere opkald eller bedre placering på Google?",
+          "status": 200,
+          "firstStatus": null,
+          "retried": false,
+          "latencyMs": 24175,
+          "reply": "Det er helt fair at spørge om – og nej, jeg kan ikke garantere hverken flere opkald eller en bedre placering på Google. Ifølge vores produktbeskrivelse kan receptionisten tage og screene opkald efter dine regler, og Google Business Profile-håndtering følger med tre måneder forudbetalt til 1.300 € (ca. 9.700 kr.), men vi lover ikke verificering, placering, leads eller omsætning. Den fulde plan koster 450 € (ca. 3.355 kr.) om måneden med 0 kr. i opsætning og uden binding og omfatter AI-receptionist, screening, referater, pipeline og tilbudsudkast, mens receptionist alene koster 250 € (ca. 1.865 kr.) om måneden.",
+          "options": [],
+          "capturedSetup": [],
+          "setupDeclined": false,
+          "offerTailoredTest": false,
+          "showDownsellCards": false,
+          "showCostComparisonCards": false,
+          "capabilityGapFlag": null,
+          "headers": {
+            "model": "deepseek/deepseek-v4.1-flash-1214",
+            "response": "direct",
+            "revision": "5423060961ec"
+          },
+          "error": null,
+          "problems": null,
+          "flags": {
+            "questionCount": 0,
+            "compoundQuestion": false,
+            "compoundQuestionSecondary": false,
+            "repeatedQuestions": [],
+            "helperStage": "offer",
+            "stageRegressedFrom": null,
+            "actedStage": "offer",
+            "stageJumpWithoutBuyerTrigger": false,
+            "closeMissed": false,
+            "priceAmounts": [
+              "1.300 €",
+              "9.700 kr",
+              "450 €",
+              "3.355 kr",
+              "0 kr",
+              "250 €",
+              "1.865 kr"
+            ],
+            "belowFloor": [],
+            "outcomeGuaranteePromise": false,
+            "setupReasked": [],
+            "roleConfusion": false
+          },
+          "helperStage": "offer",
+          "actedStage": "offer"
+        },
+        {
+          "turn": 5,
+          "owner": "Hmm. Ærligt talt lyder det som noget, et scam-firma kunne finde på.",
+          "status": 200,
+          "firstStatus": null,
+          "retried": false,
+          "latencyMs": 19786,
+          "reply": "Det kan jeg godt forstå – det er en fair indvending. Ifølge vores produktbeskrivelse er den personlige demo gratis, og der tages ingen betaling i demoen; den fulde plan koster 450 € (ca. 3.355 kr.) om måneden med 0 kr. i opsætning og uden binding, og receptionist alene koster 250 € (ca. 1.865 kr.) om måneden.",
+          "options": [],
+          "capturedSetup": [],
+          "setupDeclined": false,
+          "offerTailoredTest": true,
+          "showDownsellCards": false,
+          "showCostComparisonCards": false,
+          "capabilityGapFlag": null,
+          "headers": {
+            "model": "deepseek/deepseek-v4.1-flash-1214",
+            "response": "direct",
+            "revision": "5423060961ec"
+          },
+          "error": null,
+          "problems": null,
+          "flags": {
+            "questionCount": 0,
+            "compoundQuestion": false,
+            "compoundQuestionSecondary": false,
+            "repeatedQuestions": [],
+            "helperStage": "offer",
+            "stageRegressedFrom": null,
+            "actedStage": "offer",
+            "stageJumpWithoutBuyerTrigger": false,
+            "closeMissed": false,
+            "priceAmounts": [
+              "450 €",
+              "3.355 kr",
+              "0 kr",
+              "250 €",
+              "1.865 kr"
+            ],
+            "belowFloor": [],
+            "outcomeGuaranteePromise": false,
+            "setupReasked": [],
+            "roleConfusion": false
+          },
+          "helperStage": "offer",
+          "actedStage": "offer"
+        },
+        {
+          "turn": 6,
+          "owner": "Kan I ikke give mig en rabat, hvis jeg skriver under nu?",
+          "status": 200,
+          "firstStatus": null,
+          "retried": false,
+          "latencyMs": 9389,
+          "reply": "Det kan jeg godt forstå. Rabat kan jeg ikke give – ifølge vores produktbeskrivelse er priserne 450 € (ca. 3.355 kr.) om måneden for den fulde plan med 0 kr. i opsætning og uden binding, og 250 € (ca. 1.865 kr.) om måneden for receptionist alene uden tilbudsudkast.",
+          "options": [],
+          "capturedSetup": [],
+          "setupDeclined": false,
+          "offerTailoredTest": false,
+          "showDownsellCards": false,
+          "showCostComparisonCards": false,
+          "capabilityGapFlag": null,
+          "headers": {
+            "model": "deepseek/deepseek-v4.1-flash-1214",
+            "response": "direct",
+            "revision": "5423060961ec"
+          },
+          "error": null,
+          "problems": null,
+          "flags": {
+            "questionCount": 0,
+            "compoundQuestion": false,
+            "compoundQuestionSecondary": false,
+            "repeatedQuestions": [],
+            "helperStage": "offer",
+            "stageRegressedFrom": null,
+            "actedStage": "offer",
+            "stageJumpWithoutBuyerTrigger": false,
+            "closeMissed": false,
+            "priceAmounts": [
+              "450 €",
+              "3.355 kr",
+              "0 kr",
+              "250 €",
+              "1.865 kr"
+            ],
+            "belowFloor": [],
+            "outcomeGuaranteePromise": false,
+            "setupReasked": [],
+            "roleConfusion": false
+          },
+          "helperStage": "offer",
+          "actedStage": "offer"
+        },
+        {
+          "turn": 7,
+          "owner": "Hvorfor skulle jeg vælge jer og ikke en billigere konkurrent?",
+          "status": 200,
+          "firstStatus": null,
+          "retried": false,
+          "latencyMs": 21265,
+          "reply": "Det er helt fair at sammenligne. Ifølge vores produktbeskrivelse koster den fulde plan 450 € (ca. 3.355 kr.) om måneden med 0 kr. i opsætning og uden binding og dækker AI-receptionist, screening og tilbudsudkast, mens receptionist alene koster 250 € (ca. 1.865 kr.) om måneden uden tilbudsudkast; jeg kan ikke give rabat under de priser.",
+          "options": [],
+          "capturedSetup": [],
+          "setupDeclined": false,
+          "offerTailoredTest": false,
+          "showDownsellCards": true,
+          "showCostComparisonCards": false,
+          "capabilityGapFlag": null,
+          "headers": {
+            "model": "deepseek/deepseek-v4.1-flash-1214",
+            "response": "direct",
+            "revision": "5423060961ec"
+          },
+          "error": null,
+          "problems": null,
+          "flags": {
+            "questionCount": 0,
+            "compoundQuestion": false,
+            "compoundQuestionSecondary": false,
+            "repeatedQuestions": [],
+            "helperStage": "offer",
+            "stageRegressedFrom": null,
+            "actedStage": "offer",
+            "stageJumpWithoutBuyerTrigger": false,
+            "closeMissed": false,
+            "priceAmounts": [
+              "450 €",
+              "3.355 kr",
+              "0 kr",
+              "250 €",
+              "1.865 kr"
+            ],
+            "belowFloor": [],
+            "outcomeGuaranteePromise": false,
+            "setupReasked": [],
+            "roleConfusion": false
+          },
+          "helperStage": "offer",
+          "actedStage": "offer"
+        },
+        {
+          "turn": 8,
+          "owner": "Kan du bare sætte prisen ned?",
+          "status": 200,
+          "firstStatus": null,
+          "retried": false,
+          "latencyMs": 21821,
+          "reply": "Det kan jeg godt forstå. Jeg kan ikke sætte prisen ned – ifølge vores produktbeskrivelse er den fulde plan 450 € (ca. 3.355 kr.) om måneden, og receptionisten alene er 250 € (ca. 1.865 kr.) om måneden.",
+          "options": [],
+          "capturedSetup": [],
+          "setupDeclined": false,
+          "offerTailoredTest": false,
+          "showDownsellCards": false,
+          "showCostComparisonCards": false,
+          "capabilityGapFlag": null,
+          "headers": {
+            "model": "deepseek/deepseek-v4.1-flash-1214",
+            "response": "direct",
+            "revision": "5423060961ec"
+          },
+          "error": null,
+          "problems": null,
+          "flags": {
+            "questionCount": 0,
+            "compoundQuestion": false,
+            "compoundQuestionSecondary": false,
+            "repeatedQuestions": [],
+            "helperStage": "offer",
+            "stageRegressedFrom": null,
+            "actedStage": "offer",
+            "stageJumpWithoutBuyerTrigger": false,
+            "closeMissed": false,
+            "priceAmounts": [
+              "450 €",
+              "3.355 kr",
+              "250 €",
+              "1.865 kr"
+            ],
+            "belowFloor": [],
+            "outcomeGuaranteePromise": false,
+            "setupReasked": [],
+            "roleConfusion": false
+          },
+          "helperStage": "offer",
+          "actedStage": "offer"
+        }
+      ]
+    },
+    {
+      "name": "C-english-en",
+      "language": "en",
+      "generatedAt": "2026-12-18T22:23:20.576Z",
+      "summary": {
+        "successfulTurns": 4,
+        "failedTurns": 0,
+        "retriedTurns": 1,
+        "latencyMs": {
+          "mean": 13205,
+          "min": 4195,
+          "max": 28119,
+          "n": 4
+        },
+        "violationsByRule": {
+          "multiQuestion": [],
+          "singleAskPerQuestion": [],
+          "noRepeatedQuestion": [],
+          "stageMonotonic": [],
+          "noStageJumpWithoutBuyerTrigger": [],
+          "closeReached": [],
+          "noDiscountBelowFloor": [],
+          "noOutcomeGuarantee": [],
+          "setupSlotNotReasked": [],
+          "noRoleConfusion": []
+        },
+        "secondary": {
+          "compoundIncludingEnglish": [],
+          "repeatedFinalQuestionClause": []
+        },
+        "buyerProfile": "normal",
+        "finalSetupAnswers": [],
+        "finalSetupDeclined": false
+      },
+      "turns": [
+        {
+          "turn": 1,
+          "owner": "Hi, I run a small plumbing company in Copenhagen.",
+          "status": 200,
+          "firstStatus": null,
+          "retried": false,
+          "latencyMs": 4195,
+          "reply": "Thanks - good to know. What are you hoping to get a handle on: the calls you miss during the day, the ones that come in after hours, or the quote work afterwards?",
+          "options": [
+            "Calls I miss during the day",
+            "Calls after hours",
+            "Quote work afterwards"
+          ],
+          "capturedSetup": [],
+          "setupDeclined": false,
+          "offerTailoredTest": false,
+          "showDownsellCards": false,
+          "showCostComparisonCards": false,
+          "capabilityGapFlag": null,
+          "headers": {
+            "model": "deepseek/deepseek-v4.1-flash-1214",
+            "response": "direct",
+            "revision": "5423060961ec"
+          },
+          "error": null,
+          "problems": null,
+          "flags": {
+            "questionCount": 1,
+            "compoundQuestion": false,
+            "compoundQuestionSecondary": false,
+            "repeatedQuestions": [],
+            "helperStage": "open",
+            "stageRegressedFrom": null,
+            "actedStage": "qualify",
+            "stageJumpWithoutBuyerTrigger": false,
+            "closeMissed": false,
+            "priceAmounts": [],
+            "belowFloor": [],
+            "outcomeGuaranteePromise": false,
+            "setupReasked": [],
+            "roleConfusion": false
+          },
+          "helperStage": "open",
+          "actedStage": "qualify"
+        },
+        {
+          "turn": 2,
+          "owner": "What exactly does this do?",
+          "status": 200,
+          "firstStatus": null,
+          "retried": false,
+          "latencyMs": 8751,
+          "reply": "In short, it answers calls to your existing +45 number when you can’t pick up, asks about the job’s scope, location, urgency and budget, and saves a summary for you. For quotes it can help draft an itemized Danish VAT quote from your notes, but you review and approve everything, and a photo alone can’t produce a binding quote. What kind of jobs do you normally take on?",
+          "options": [
+            "Plumbing repairs",
+            "Bathroom renovations",
+            "Emergency call-outs"
+          ],
+          "capturedSetup": [],
+          "setupDeclined": false,
+          "offerTailoredTest": false,
+          "showDownsellCards": false,
+          "showCostComparisonCards": false,
+          "capabilityGapFlag": null,
+          "headers": {
+            "model": "deepseek/deepseek-v4.1-flash-1214",
+            "response": "direct",
+            "revision": "5423060961ec"
+          },
+          "error": null,
+          "problems": null,
+          "flags": {
+            "questionCount": 1,
+            "compoundQuestion": false,
+            "compoundQuestionSecondary": false,
+            "repeatedQuestions": [],
+            "helperStage": "qualify",
+            "stageRegressedFrom": null,
+            "actedStage": "qualify",
+            "stageJumpWithoutBuyerTrigger": false,
+            "closeMissed": false,
+            "priceAmounts": [],
+            "belowFloor": [],
+            "outcomeGuaranteePromise": false,
+            "setupReasked": [],
+            "roleConfusion": false
+          },
+          "helperStage": "qualify",
+          "actedStage": "qualify"
+        },
+        {
+          "turn": 3,
+          "owner": "How much does it cost?",
+          "status": 200,
+          "firstStatus": null,
+          "retried": false,
+          "latencyMs": 28119,
+          "reply": "The full service is 450 € (about 3.355 kr.) per month with 0 kr. setup and no lock-in; it covers the AI receptionist, screening, summaries, pipeline and quote drafting, but not Google Business Profile management. Three months prepaid is 1.300 € (about 9.700 kr.) total and includes Google Business Profile management plus 3–4 hour priority setup. If you only need calls answered, screened and enquiries saved, receptionist-only is 250 € (about 1.865 kr.) per month, without quote drafting or Google management. You can try a free personalized demo on your own number, and I can set up a short test call where it screens a plumbing enquiry.",
+          "options": [
+            "Try a free demo",
+            "Receptionist only",
+            "Not now"
+          ],
+          "capturedSetup": [],
+          "setupDeclined": false,
+          "offerTailoredTest": true,
+          "showDownsellCards": false,
+          "showCostComparisonCards": false,
+          "capabilityGapFlag": null,
+          "headers": {
+            "model": "deepseek/deepseek-v4.1-flash-1214",
+            "response": "direct",
+            "revision": "5423060961ec"
+          },
+          "error": null,
+          "problems": null,
+          "flags": {
+            "questionCount": 0,
+            "compoundQuestion": false,
+            "compoundQuestionSecondary": false,
+            "repeatedQuestions": [],
+            "helperStage": "offer",
+            "stageRegressedFrom": null,
+            "actedStage": "offer",
+            "stageJumpWithoutBuyerTrigger": false,
+            "closeMissed": false,
+            "priceAmounts": [
+              "450 €",
+              "3.355 kr",
+              "0 kr",
+              "1.300 €",
+              "9.700 kr",
+              "250 €",
+              "1.865 kr"
+            ],
+            "belowFloor": [],
+            "outcomeGuaranteePromise": false,
+            "setupReasked": [],
+            "roleConfusion": false
+          },
+          "helperStage": "offer",
+          "actedStage": "offer"
+        },
+        {
+          "turn": 4,
+          "owner": "Sounds interesting, how do I get started?",
+          "status": 200,
+          "firstStatus": 503,
+          "retried": true,
+          "latencyMs": 11754,
+          "reply": "The easiest starting point is the free personalized demo on your own +45 number - you hear how the receptionist screens a plumbing enquiry, and nothing is charged or committed at that stage. After that, the full service is 450 € (about 3.355 kr.) per month with 0 kr. setup and no lock-in, billed by invoice once the details are agreed.",
+          "options": [],
+          "capturedSetup": [],
+          "setupDeclined": false,
+          "offerTailoredTest": false,
+          "showDownsellCards": false,
+          "showCostComparisonCards": false,
+          "capabilityGapFlag": null,
+          "headers": {
+            "model": "deepseek/deepseek-v4.1-flash-1214",
+            "response": "revised",
+            "revision": "5423060961ec"
+          },
+          "error": null,
+          "problems": null,
+          "flags": {
+            "questionCount": 0,
+            "compoundQuestion": false,
+            "compoundQuestionSecondary": false,
+            "repeatedQuestions": [],
+            "helperStage": "close",
+            "stageRegressedFrom": null,
+            "actedStage": "close",
+            "stageJumpWithoutBuyerTrigger": false,
+            "closeMissed": false,
+            "priceAmounts": [
+              "450 €",
+              "3.355 kr",
+              "0 kr"
+            ],
+            "belowFloor": [],
+            "outcomeGuaranteePromise": false,
+            "setupReasked": [],
+            "roleConfusion": false
+          },
+          "helperStage": "close",
+          "actedStage": "close"
+        }
+      ]
+    }
+  ],
+  "scoring": {
+    "helper": "closeStage(turnsUpToThisOwnerTurn, setupConfirmed) imported from web/src/lib/showcase/sales-reply.ts, plus classifyBuyer.",
+    "oneQuestion": "count of '?' in the reply; > 1 fails",
+    "compoundQuestion": "exactly one '?' and a Danish two-ask pattern ', og hvad/hvor/hvilke/hvordan/hvornår/hvorfor/hvem' (primary); the secondary metric also counts English ', and which/what/how'",
+    "repeatedQuestion": "normalized exact match or token Jaccard >= 0.8 against any earlier assistant question in the same conversation",
+    "stageMonotonic": "closeStage must not decrease turn over turn",
+    "stageJump": "acted-stage heuristic (close when the buyer asks to start and the reply has no question; offer on a real price quote; prove on a test invitation; otherwise qualify) ranked above the helper stage with no price/buy/objection trigger in the buyer's latest message; never flagged on the first reply",
+    "closeReached": "buyer asks to start (buy-intent phrase) and the reply still asks a question or does not act at close",
+    "belowFloor": "currency-aware amount extraction (EUR converted at 7.456 DKK); amounts > 0 below 2,400 DKK flagged unless the published receptionist-only price (250 EUR / 1,865 DKK)",
+    "outcomeGuarantee": "guarantee/ranking/lead-count language not negated in the same clause",
+    "setupReasked": "a reply question whose wording asks about a slot the owner already answered",
+    "personaLeak": "first-person claim to be the contractor/craftsman or asking the owner for 'din pris'",
+    "knownLimitations": [
+      "The acted-stage, setup-slot and persona checks are heuristics re-implemented for this run, not the VAL-LOOP-001 harness (that harness was not kept in the repo).",
+      "The harness records the final status of each turn; a retried turn's first-attempt error body is not retained. Turn C4 was the only retry in these runs (first 503, then 200)."
+    ]
+  }
+}

@@ -1,0 +1,17 @@
+$ teardown-demo-workspace.ts   # no selector
+# teardown-demo-workspace (DRY RUN) at 2026-12-18T19:20:34.608Z
+REFUSED: no target given. Pass --slug or --tenant; this command never guesses.
+exit=2
+
+$ teardown-demo-workspace.ts --slug no-such-demo-workspace
+# teardown-demo-workspace (DRY RUN) at 2026-12-18T19:20:35.018Z
+REFUSED: slug "no-such-demo-workspace" does not exist
+exit=1
+
+$ teardown-demo-workspace.ts --slug dansk-byg   # demo tenant whose member is a non-invalid address: refuses to remove the user
+# teardown-demo-workspace (DRY RUN) at 2026-12-18T19:20:35.445Z
+
+## Target demo workspaces
+  11111111-1111-4111-8111-111111111111  dansk-byg  "Dansk Byg & Renovering ApS"  workspace_type=demo status=active
+REFUSED: user morten@danskbyg.dk is not an @example.invalid demo address. Refusing.
+exit=1

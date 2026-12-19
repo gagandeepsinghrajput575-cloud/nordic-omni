@@ -1,0 +1,9 @@
+tenants|1
+contacts_total|2
+contacts_seeded_named|1
+contacts_anonymous_quiz|1
+quotes_total|2
+estimate_draft|1
+offer_published|1
+jobs_total|1
+job_completed|1

@@ -21,7 +21,7 @@ const CreateSchema = z.object({
 
 const PatchSchema = z.object({
   slug: z.string().trim().min(1).max(120),
-  setupAnswers: z.array(z.string().trim().min(1).max(400)).max(3).optional(),
+  setupAnswers: z.array(z.string().trim().max(400)).max(3).optional(),
   prospectName: z.string().trim().max(120).optional().nullable(),
   lastAction: z.string().trim().max(120).optional().nullable(),
   unresolvedQuestion: z.string().trim().max(400).optional().nullable(),

@@ -1,0 +1,25 @@
+{
+  "status": 200,
+  "seconds": 0.9,
+  "body": {
+    "tenantId": "d83d26a7-4112-4290-9b1a-b3e0173a4075",
+    "slug": "qa-rep2-261218",
+    "leadId": "a2d1be0f-9ae2-45d9-a363-d6fe1f22b4d6",
+    "jobId": "a9ebae4f-2533-4388-b72f-5279eb51675e",
+    "estimateQuoteId": "c67a8348-1a52-481d-9209-c057d92c022b",
+    "offerQuoteId": "03d81e75-91ec-4d8f-b022-218babd2da70",
+    "offerPath": "/offer/eyJ0ZW5hbnRJZCI6ImQ4M2QyNmE3LTQxMTItNDI5MC05YjFhLWIzZTAxNzNhNDA3NSIsImNvbnRhY3RJZCI6ImEyZDFiZTBmLTlhZTItNDVkOS1hMzYzLWQ2ZmUxZjIyYjRkNiIsInF1b3RlSWQiOiIwM2Q4MWU3NS05MWVjLTRkOGYtYjAyMi0yMThiYWJkMmRhNzAiLCJ2ZXJzaW9uTnVtYmVyIjoyLCJleHAiOjE4MDAyMTU0OTR9.1eee9ad1c6c51df8a4ba717a4de1a670",
+    "reviewPath": "/review/eyJ0ZW5hbnRJZCI6ImQ4M2QyNmE3LTQxMTItNDI5MC05YjFhLWIzZTAxNzNhNDA3NSIsImNvbnRhY3RJZCI6ImEyZDFiZTBmLTlhZTItNDVkOS1hMzYzLWQ2ZmUxZjIyYjRkNiIsImpvYklkIjoiYTllYmFlNGYtMjUzMy00Mzg4LWI3MmYtNTI3OWViNTE2NzVlIiwiZXhwIjoxODAwMjE1NTAzfQ.8defa06651f9fe090290433943ada050",
+    "demoUrl": "https://34.53.211.94.sslip.io/api/demo/qa-rep2-261218?next=/portal",
+    "showcaseUrl": "https://34.53.211.94.sslip.io/showcase/qa-rep2-261218",
+    "seeded": {
+      "businessHours": false,
+      "pricingCatalog": false,
+      "contact": false,
+      "estimate": false,
+      "offer": false,
+      "serviceJob": false
+    },
+    "idempotent": true
+  }
+}

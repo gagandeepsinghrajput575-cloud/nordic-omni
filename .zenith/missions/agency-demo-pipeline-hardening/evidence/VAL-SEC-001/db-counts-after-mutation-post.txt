@@ -1,0 +1,9 @@
+          t           | count 
+----------------------+-------
+ messages             |    56
+ knowledge_items      |    31
+ contacts             |     4
+ probe_message_rows   |     0
+ probe_knowledge_rows |     0
+(5 rows)
+

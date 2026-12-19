@@ -21,6 +21,7 @@ import {
   tryCalculateTenantUnitEconomics,
   type MunicipalAccessInput,
 } from '@/lib/quotes/unit-economics-engine';
+import { formatRateCardForAi, parseRateCard } from '@/lib/pricing/rate-card';
 
 export interface BallparkQuoteInput {
   tenantId: string;
@@ -43,6 +44,8 @@ export interface BallparkQuoteInput {
   access?: MunicipalAccessInput | null;
   finishTier?: 'budget' | 'standard' | 'premium' | null;
   materialsSuppliedBy?: 'contractor' | 'customer' | null;
+  /** Tenant hourly rate, when the caller has it; feeds the authoritative rate card. */
+  hourlyRateDkk?: number | null;
 }
 
 export interface BallparkQuoteResult {
@@ -77,6 +80,8 @@ export interface BallparkQuoteResult {
   photoBasisDa?: string[];
   /** Photo ids that were not found on this contact (foreign or unknown). */
   ignoredPhotoIds?: string[];
+  /** Authoritative price block built from the tenant rate card, when available. */
+  rateCard?: string;
 }
 
 /**
@@ -225,6 +230,7 @@ export async function generateBallparkQuote(
   let maxDkkWithVat: number;
   let midpointWithVat: number;
   let resolvedScope: number | null = squareMeters ?? null;
+  let rateCardText: string | undefined;
 
   if (unitEconomics) {
     // Unit-economics engine already applied 25% VAT once when computing sellPriceIncVat*.
@@ -256,6 +262,12 @@ export async function generateBallparkQuote(
     maxDkkWithVat = applyDanishVatOnce(estimate.maximum, estimate.vatIncluded);
     midpointWithVat = applyDanishVatOnce(estimate.midpoint, estimate.vatIncluded);
     resolvedScope = estimate.squareMeters;
+    // The same structured numbers every other AI reads, attached to this tool
+    // result so the quote agent can cite them instead of free-text notes.
+    rateCardText = formatRateCardForAi(
+      parseRateCard(catalogRaw, input.hourlyRateDkk ?? null),
+      'da',
+    );
   }
 
   const templateA = buildTemplateAIndication({
@@ -358,5 +370,6 @@ export async function generateBallparkQuote(
       : {}),
     ...(photoBasis.length > 0 ? { photoBasisDa: photoBasis } : {}),
     ...(ignoredPhotoIds.length > 0 ? { ignoredPhotoIds } : {}),
+    ...(rateCardText ? { rateCard: rateCardText } : {}),
   });
 }

@@ -1,4 +1,5 @@
 import { relevantCatalog, selectCustomerFacts } from './retrieval';
+import { formatRateCardForAi, findRateCardConflicts, parseRateCard } from '@/lib/pricing/rate-card';
 import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
@@ -588,6 +589,20 @@ export function buildChatPrompt(
       } inkl. 25 % moms | ${item.unit ?? ''}`;
     })
     .join('\n');
+  const hourlyRateDkk =
+    (context.tenant as { hourly_rate_dkk?: number | null }).hourly_rate_dkk ?? null;
+  const rateCard = parseRateCard(context.tenant.pricing_catalog, hourlyRateDkk);
+  const rateCardText = formatRateCardForAi(rateCard, danish ? 'da' : 'en');
+  const rateCardConflicts = findRateCardConflicts(rateCard, knowledge);
+  const rateCardConflictNote = rateCardConflicts.length
+    ? `\nCONFLICTS (free-text knowledge below contradicts the rate card; ignore the knowledge number):\n${rateCardConflicts
+        .slice(0, 3)
+        .map(
+          (conflict) =>
+            `- ${conflict.kind}: rate card ${conflict.rateCardValue} vs knowledge ${conflict.knowledgeValue} ("${neutralizeUntrustedText(conflict.line, 160)}")`,
+        )
+        .join('\n')}`
+    : '';
 
   const system = `${SYSTEM_RULES}
 
@@ -618,6 +633,10 @@ ${context.contact.shared_memory_summary ? neutralizeMemoryNotes(context.contact.
 CURRENT CRM STATE
 Stage: ${context.contact.pipeline_stage}
 Lead score: ${context.contact.lead_score}
+
+RATE CARD (authoritative price source)
+${rateCardText || 'No rate card configured. Do not quote a price from free text.'}
+Free-text knowledge may explain a price, but it may NEVER override or contradict a number from the rate card. If they disagree, the rate card wins; if a service is missing from it, say a colleague must confirm the price.${rateCardConflictNote}
 
 PRICE CATALOG (only these items may be estimated; all amounts incl. 25% VAT)
 ${pricing || 'No catalog configured. Do not quote a price.'}${

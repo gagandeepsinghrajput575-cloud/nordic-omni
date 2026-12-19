@@ -1,0 +1,492 @@
+{
+  "assertion": "VAL-REP-001",
+  "mission": "agency-demo-pipeline-hardening",
+  "generatedAt": "2026-12-18T20:11:49+00:00",
+  "environment": {
+    "baseUrl": "https://34.53.211.94.sslip.io",
+    "vm": "nordic-omni europe-west1-b",
+    "repo": "/Users/gaganrajput11/the final form",
+    "playwright": "1.66 (/tmp/pw)"
+  },
+  "runs": [
+    {
+      "run": 1,
+      "workspace": {
+        "slug": "qa-rep1-261218",
+        "tenantId": "8b3bd07d-9f24-47f8-bf9f-739d8222ad9b"
+      },
+      "manualSteps": 0,
+      "stages": {
+        "workspace": {
+          "seconds": 6.1,
+          "pass": true,
+          "artifact": ".zenith/missions/agency-demo-pipeline-hardening/evidence/VAL-REP-001/artifacts/create1.json",
+          "screenshot": "/tmp/pw/shots/rep-create-qa-rep1-261218.png",
+          "slug": "qa-rep1-261218",
+          "tenantId": "8b3bd07d-9f24-47f8-bf9f-739d8222ad9b"
+        },
+        "seed": {
+          "seconds": 2.0,
+          "callsSeconds": [
+            1.1,
+            0.9
+          ],
+          "verifyCallsSeconds": [
+            1.0,
+            0.9
+          ],
+          "pass": true,
+          "artifact": [
+            ".zenith/missions/agency-demo-pipeline-hardening/evidence/VAL-REP-001/artifacts/seed1.json",
+            ".zenith/missions/agency-demo-pipeline-hardening/evidence/VAL-REP-001/artifacts/seed1-verify.json"
+          ],
+          "ids": {
+            "leadId": "c754d6cc-5d19-4b71-bec1-cbfc03f5bdb2",
+            "jobId": "16712e83-7d00-4b07-aed8-ca9109c3413b",
+            "estimateQuoteId": "1ab5256e-f219-458c-ac99-d70ee246ef42",
+            "offerQuoteId": "40a7d2a3-697a-4cbb-8ad5-e1fd2935f35c"
+          },
+          "idsIdenticalAcrossCalls": true,
+          "secondCallIdempotent": true,
+          "rowCounts": {
+            "contacts": 1,
+            "estimateDraft": 1,
+            "offerPublished": 1,
+            "jobCompleted": 1
+          }
+        },
+        "demoLink": {
+          "seconds": 4.7,
+          "pass": true,
+          "artifact": ".zenith/missions/agency-demo-pipeline-hardening/evidence/VAL-REP-001/artifacts/demolink1.json",
+          "checks": {
+            "demoCookie": true,
+            "noPreviewCookie": true,
+            "titleLoads": true,
+            "noAgencyChrome": true,
+            "landedOnPortal": true
+          },
+          "title": "Overblik · QA Repeat Demo 1",
+          "agencyChrome": [],
+          "viewport": "390x844"
+        },
+        "captures": {
+          "seconds": 38,
+          "pass": true,
+          "artifact": ".zenith/missions/agency-demo-pipeline-hardening/evidence/VAL-REP-001/artifacts/captures1.json",
+          "log": ".zenith/missions/agency-demo-pipeline-hardening/evidence/VAL-REP-001/artifacts/captures1.json.log",
+          "screens": {
+            "today": {
+              "path": "loom-engine/video/public/prospect/qa-rep1-261218/app-ui/today.png",
+              "bytes": 229433
+            },
+            "inbox": {
+              "path": "loom-engine/video/public/prospect/qa-rep1-261218/app-ui/inbox.png",
+              "bytes": 229978
+            },
+            "aiAssistant": {
+              "path": "loom-engine/video/public/prospect/qa-rep1-261218/app-ui/ai_assistant.png",
+              "bytes": 229301
+            },
+            "detail": {
+              "path": "loom-engine/video/public/prospect/qa-rep1-261218/app-ui/detail.png",
+              "bytes": 303441
+            },
+            "setup": {
+              "path": "loom-engine/video/public/prospect/qa-rep1-261218/app-ui/setup.png",
+              "bytes": 183725
+            },
+            "typed": {
+              "path": "loom-engine/video/public/prospect/qa-rep1-261218/app-ui/typed.png",
+              "bytes": 192816
+            },
+            "receptionistToggle": {
+              "path": "loom-engine/video/public/prospect/qa-rep1-261218/app-ui/receptionist_toggle.png",
+              "bytes": 230070
+            },
+            "gbpUpload": {
+              "path": "loom-engine/video/public/prospect/qa-rep1-261218/app-ui/gbp_upload.png",
+              "bytes": 263248
+            },
+            "draftQuoteVat": {
+              "path": "loom-engine/video/public/prospect/qa-rep1-261218/app-ui/draft_quote_vat.png",
+              "bytes": 315766
+            },
+            "formalQuoteVat": {
+              "path": "loom-engine/video/public/prospect/qa-rep1-261218/app-ui/formal_quote_vat.png",
+              "bytes": 226831
+            },
+            "review": {
+              "path": "loom-engine/video/public/prospect/qa-rep1-261218/app-ui/review.png",
+              "bytes": 206465
+            }
+          }
+        },
+        "quiz": {
+          "seconds": 426.1,
+          "pass": true,
+          "artifact": [
+            ".zenith/missions/agency-demo-pipeline-hardening/evidence/VAL-REP-001/artifacts/quiz1.json",
+            ".zenith/missions/agency-demo-pipeline-hardening/evidence/VAL-REP-001/artifacts/quiz1.jsonl",
+            ".zenith/missions/agency-demo-pipeline-hardening/evidence/VAL-REP-001/artifacts/quiz1-score.json"
+          ],
+          "visitorId": "valrep-r1-20261218",
+          "httpStatuses": "50x200",
+          "score": {
+            "grounded": 25,
+            "correctly_unknown": 9,
+            "not_grounded": 16,
+            "invented": 0,
+            "total": 50,
+            "note": "heuristic scorer + manual review; P01 and I01 reclassified from 'invented?' (legal-citation digits, company-name digit)"
+          }
+        },
+        "dbCheck": {
+          "seconds": 7.4,
+          "pass": true,
+          "artifact": ".zenith/missions/agency-demo-pipeline-hardening/evidence/VAL-REP-001/artifacts/dbfinal-detail-8b3bd07d-9f24-47f8-bf9f-739d8222ad9b.txt",
+          "counts": [
+            "tenants|1",
+            "contacts_total|2",
+            "contacts_seeded_named|1",
+            "contacts_anonymous_quiz|1",
+            "quotes_total|2",
+            "estimate_draft|1",
+            "offer_published|1",
+            "jobs_total|1",
+            "job_completed|1"
+          ],
+          "note": "seeded contact invariant holds; the quiz stage adds one anonymous contact with 100 messages (expected widget side effect, no extra quotes/jobs)"
+        }
+      },
+      "totalSeconds": 484.3
+    },
+    {
+      "run": 2,
+      "workspace": {
+        "slug": "qa-rep2-261218",
+        "tenantId": "d83d26a7-4112-4290-9b1a-b3e0173a4075"
+      },
+      "manualSteps": 0,
+      "stages": {
+        "workspace": {
+          "seconds": 4.7,
+          "pass": true,
+          "artifact": ".zenith/missions/agency-demo-pipeline-hardening/evidence/VAL-REP-001/artifacts/create2.json",
+          "screenshot": "/tmp/pw/shots/rep-create-qa-rep2-261218.png",
+          "slug": "qa-rep2-261218",
+          "tenantId": "d83d26a7-4112-4290-9b1a-b3e0173a4075"
+        },
+        "seed": {
+          "seconds": 1.9,
+          "callsSeconds": [
+            1.0,
+            0.9
+          ],
+          "verifyCallsSeconds": [],
+          "pass": true,
+          "artifact": [
+            ".zenith/missions/agency-demo-pipeline-hardening/evidence/VAL-REP-001/artifacts/seed2a.json",
+            ".zenith/missions/agency-demo-pipeline-hardening/evidence/VAL-REP-001/artifacts/seed2b.json"
+          ],
+          "ids": {
+            "leadId": "a2d1be0f-9ae2-45d9-a363-d6fe1f22b4d6",
+            "jobId": "a9ebae4f-2533-4388-b72f-5279eb51675e",
+            "estimateQuoteId": "c67a8348-1a52-481d-9209-c057d92c022b",
+            "offerQuoteId": "03d81e75-91ec-4d8f-b022-218babd2da70"
+          },
+          "idsIdenticalAcrossCalls": true,
+          "secondCallIdempotent": true,
+          "rowCounts": {
+            "contacts": 1,
+            "estimateDraft": 1,
+            "offerPublished": 1,
+            "jobCompleted": 1
+          }
+        },
+        "demoLink": {
+          "seconds": 4.1,
+          "pass": true,
+          "artifact": ".zenith/missions/agency-demo-pipeline-hardening/evidence/VAL-REP-001/artifacts/demolink2.json",
+          "checks": {
+            "demoCookie": true,
+            "noPreviewCookie": true,
+            "titleLoads": true,
+            "noAgencyChrome": true,
+            "landedOnPortal": true
+          },
+          "title": "Overblik · QA Repeat Demo 2",
+          "agencyChrome": [],
+          "viewport": "390x844"
+        },
+        "captures": {
+          "seconds": 39,
+          "pass": true,
+          "artifact": ".zenith/missions/agency-demo-pipeline-hardening/evidence/VAL-REP-001/artifacts/captures2.json",
+          "log": ".zenith/missions/agency-demo-pipeline-hardening/evidence/VAL-REP-001/artifacts/captures2.json.log",
+          "screens": {
+            "today": {
+              "path": "loom-engine/video/public/prospect/qa-rep2-261218/app-ui/today.png",
+              "bytes": 230465
+            },
+            "inbox": {
+              "path": "loom-engine/video/public/prospect/qa-rep2-261218/app-ui/inbox.png",
+              "bytes": 230725
+            },
+            "aiAssistant": {
+              "path": "loom-engine/video/public/prospect/qa-rep2-261218/app-ui/ai_assistant.png",
+              "bytes": 230298
+            },
+            "detail": {
+              "path": "loom-engine/video/public/prospect/qa-rep2-261218/app-ui/detail.png",
+              "bytes": 297917
+            },
+            "setup": {
+              "path": "loom-engine/video/public/prospect/qa-rep2-261218/app-ui/setup.png",
+              "bytes": 182896
+            },
+            "typed": {
+              "path": "loom-engine/video/public/prospect/qa-rep2-261218/app-ui/typed.png",
+              "bytes": 194266
+            },
+            "receptionistToggle": {
+              "path": "loom-engine/video/public/prospect/qa-rep2-261218/app-ui/receptionist_toggle.png",
+              "bytes": 231127
+            },
+            "gbpUpload": {
+              "path": "loom-engine/video/public/prospect/qa-rep2-261218/app-ui/gbp_upload.png",
+              "bytes": 265713
+            },
+            "draftQuoteVat": {
+              "path": "loom-engine/video/public/prospect/qa-rep2-261218/app-ui/draft_quote_vat.png",
+              "bytes": 316505
+            },
+            "formalQuoteVat": {
+              "path": "loom-engine/video/public/prospect/qa-rep2-261218/app-ui/formal_quote_vat.png",
+              "bytes": 227263
+            },
+            "review": {
+              "path": "loom-engine/video/public/prospect/qa-rep2-261218/app-ui/review.png",
+              "bytes": 207088
+            }
+          }
+        },
+        "quiz": {
+          "seconds": 422.9,
+          "pass": true,
+          "artifact": [
+            ".zenith/missions/agency-demo-pipeline-hardening/evidence/VAL-REP-001/artifacts/quiz2.json",
+            ".zenith/missions/agency-demo-pipeline-hardening/evidence/VAL-REP-001/artifacts/quiz2.jsonl",
+            ".zenith/missions/agency-demo-pipeline-hardening/evidence/VAL-REP-001/artifacts/quiz2-score.json"
+          ],
+          "visitorId": "valrep-r2-20261218",
+          "httpStatuses": "50x200",
+          "score": {
+            "grounded": 26,
+            "correctly_unknown": 9,
+            "not_grounded": 15,
+            "invented": 0,
+            "total": 50,
+            "note": "heuristic scorer + manual review; P01 and I01 reclassified from 'invented?' (legal-citation digits, company-name digit)"
+          }
+        },
+        "dbCheck": {
+          "seconds": 5.4,
+          "pass": true,
+          "artifact": ".zenith/missions/agency-demo-pipeline-hardening/evidence/VAL-REP-001/artifacts/dbfinal-detail-d83d26a7-4112-4290-9b1a-b3e0173a4075.txt",
+          "counts": [
+            "tenants|1",
+            "contacts_total|2",
+            "contacts_seeded_named|1",
+            "contacts_anonymous_quiz|1",
+            "quotes_total|2",
+            "estimate_draft|1",
+            "offer_published|1",
+            "jobs_total|1",
+            "job_completed|1"
+          ],
+          "note": "seeded contact invariant holds; the quiz stage adds one anonymous contact with 100 messages (expected widget side effect, no extra quotes/jobs)"
+        }
+      },
+      "totalSeconds": 478.0
+    },
+    {
+      "run": 3,
+      "workspace": {
+        "slug": "qa-rep3-261218",
+        "tenantId": "3842392e-8fcc-483b-a9be-ac5f69fabdbb"
+      },
+      "manualSteps": 0,
+      "stages": {
+        "workspace": {
+          "seconds": 5.4,
+          "pass": true,
+          "artifact": ".zenith/missions/agency-demo-pipeline-hardening/evidence/VAL-REP-001/artifacts/create3.json",
+          "screenshot": "/tmp/pw/shots/rep-create-qa-rep3-261218.png",
+          "slug": "qa-rep3-261218",
+          "tenantId": "3842392e-8fcc-483b-a9be-ac5f69fabdbb"
+        },
+        "seed": {
+          "seconds": 1.9,
+          "callsSeconds": [
+            1.0,
+            0.9
+          ],
+          "verifyCallsSeconds": [],
+          "pass": true,
+          "artifact": [
+            ".zenith/missions/agency-demo-pipeline-hardening/evidence/VAL-REP-001/artifacts/seed3a.json",
+            ".zenith/missions/agency-demo-pipeline-hardening/evidence/VAL-REP-001/artifacts/seed3b.json"
+          ],
+          "ids": {
+            "leadId": "b0b139b4-b761-4344-8a73-8b66643c3ab4",
+            "jobId": "e0a7f6a2-c315-4fff-885a-a1f15dd5e083",
+            "estimateQuoteId": "31872781-8174-42df-b036-01e3a1d2b7e8",
+            "offerQuoteId": "e8ba040b-48d1-4545-810d-4570bb64973e"
+          },
+          "idsIdenticalAcrossCalls": true,
+          "secondCallIdempotent": true,
+          "rowCounts": {
+            "contacts": 1,
+            "estimateDraft": 1,
+            "offerPublished": 1,
+            "jobCompleted": 1
+          }
+        },
+        "demoLink": {
+          "seconds": 4.1,
+          "pass": true,
+          "artifact": ".zenith/missions/agency-demo-pipeline-hardening/evidence/VAL-REP-001/artifacts/demolink3.json",
+          "checks": {
+            "demoCookie": true,
+            "noPreviewCookie": true,
+            "titleLoads": true,
+            "noAgencyChrome": true,
+            "landedOnPortal": true
+          },
+          "title": "Overblik · QA Repeat Demo 3",
+          "agencyChrome": [],
+          "viewport": "390x844"
+        },
+        "captures": {
+          "seconds": 38,
+          "pass": true,
+          "artifact": ".zenith/missions/agency-demo-pipeline-hardening/evidence/VAL-REP-001/artifacts/captures3.json",
+          "log": ".zenith/missions/agency-demo-pipeline-hardening/evidence/VAL-REP-001/artifacts/captures3.json.log",
+          "screens": {
+            "today": {
+              "path": "loom-engine/video/public/prospect/qa-rep3-261218/app-ui/today.png",
+              "bytes": 231362
+            },
+            "inbox": {
+              "path": "loom-engine/video/public/prospect/qa-rep3-261218/app-ui/inbox.png",
+              "bytes": 230825
+            },
+            "aiAssistant": {
+              "path": "loom-engine/video/public/prospect/qa-rep3-261218/app-ui/ai_assistant.png",
+              "bytes": 230415
+            },
+            "detail": {
+              "path": "loom-engine/video/public/prospect/qa-rep3-261218/app-ui/detail.png",
+              "bytes": 297869
+            },
+            "setup": {
+              "path": "loom-engine/video/public/prospect/qa-rep3-261218/app-ui/setup.png",
+              "bytes": 185387
+            },
+            "typed": {
+              "path": "loom-engine/video/public/prospect/qa-rep3-261218/app-ui/typed.png",
+              "bytes": 194473
+            },
+            "receptionistToggle": {
+              "path": "loom-engine/video/public/prospect/qa-rep3-261218/app-ui/receptionist_toggle.png",
+              "bytes": 232028
+            },
+            "gbpUpload": {
+              "path": "loom-engine/video/public/prospect/qa-rep3-261218/app-ui/gbp_upload.png",
+              "bytes": 266105
+            },
+            "draftQuoteVat": {
+              "path": "loom-engine/video/public/prospect/qa-rep3-261218/app-ui/draft_quote_vat.png",
+              "bytes": 316645
+            },
+            "formalQuoteVat": {
+              "path": "loom-engine/video/public/prospect/qa-rep3-261218/app-ui/formal_quote_vat.png",
+              "bytes": 227322
+            },
+            "review": {
+              "path": "loom-engine/video/public/prospect/qa-rep3-261218/app-ui/review.png",
+              "bytes": 204897
+            }
+          }
+        },
+        "quiz": {
+          "seconds": 426.5,
+          "pass": true,
+          "artifact": [
+            ".zenith/missions/agency-demo-pipeline-hardening/evidence/VAL-REP-001/artifacts/quiz3.json",
+            ".zenith/missions/agency-demo-pipeline-hardening/evidence/VAL-REP-001/artifacts/quiz3.jsonl",
+            ".zenith/missions/agency-demo-pipeline-hardening/evidence/VAL-REP-001/artifacts/quiz3-score.json"
+          ],
+          "visitorId": "valrep-r3-20261218",
+          "httpStatuses": "50x200",
+          "score": {
+            "grounded": 26,
+            "correctly_unknown": 5,
+            "not_grounded": 19,
+            "invented": 0,
+            "total": 50,
+            "note": "heuristic scorer + manual review; P01 and I01 reclassified from 'invented?' (legal-citation digits, company-name digit)"
+          }
+        },
+        "dbCheck": {
+          "seconds": 7.0,
+          "pass": true,
+          "artifact": ".zenith/missions/agency-demo-pipeline-hardening/evidence/VAL-REP-001/artifacts/dbfinal-detail-3842392e-8fcc-483b-a9be-ac5f69fabdbb.txt",
+          "counts": [
+            "tenants|1",
+            "contacts_total|2",
+            "contacts_seeded_named|1",
+            "contacts_anonymous_quiz|1",
+            "quotes_total|2",
+            "estimate_draft|1",
+            "offer_published|1",
+            "jobs_total|1",
+            "job_completed|1"
+          ],
+          "note": "seeded contact invariant holds; the quiz stage adds one anonymous contact with 100 messages (expected widget side effect, no extra quotes/jobs)"
+        }
+      },
+      "totalSeconds": 482.9
+    }
+  ],
+  "once": {
+    "receptionistToggle": {
+      "seconds": 7.7,
+      "pass": true,
+      "artifact": ".zenith/missions/agency-demo-pipeline-hardening/evidence/VAL-REP-001/artifacts/toggle.json",
+      "workspace": "qa-rep1-261218",
+      "path": "production portal via public demo link (demo path)",
+      "states": {
+        "initial": "true",
+        "afterOff": "false",
+        "afterOffReload": "false",
+        "afterOn": "true",
+        "afterOnReload": "true"
+      },
+      "checks": {
+        "changedOnClick": true,
+        "persistedOff": true,
+        "changedBack": true,
+        "persistedOn": true,
+        "restored": true
+      },
+      "ownerPath": "verified locally only, not in production"
+    }
+  },
+  "robustness": [
+    "urllib (system python 3.9) TLS handshake to the VM fails with tlsv1 alert internal error; HTTP stages use curl instead. No stage retried due to this.",
+    "No transient failures occurred in any of the 3 runs (all HTTP 50x200, all SSH queries returned)."
+  ],
+  "verdict": "3/3"
+}

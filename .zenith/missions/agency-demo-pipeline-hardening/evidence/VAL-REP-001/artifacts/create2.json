@@ -1,0 +1,27 @@
+{
+  "stage": "workspace",
+  "startedAt": "2026-12-18T19:51:03.960Z",
+  "steps": [
+    {
+      "label": "open new-client page",
+      "atMs": 1698,
+      "status": 200
+    },
+    {
+      "label": "form filled",
+      "atMs": 1772
+    },
+    {
+      "label": "submitted",
+      "atMs": 4631,
+      "finalUrl": "https://34.53.211.94.sslip.io/agency/clients/d83d26a7-4112-4290-9b1a-b3e0173a4075"
+    }
+  ],
+  "finalUrl": "https://34.53.211.94.sslip.io/agency/clients/d83d26a7-4112-4290-9b1a-b3e0173a4075",
+  "bodyText": "Skip to content\nNordic Omni\nVoice-led business\nAgency\n\nAgency console\n\nManagement\n\nPortfolio\nClients\nAppearance\nNordic\nStudio\nLight\nAgency administrator\n\ngaganscalix@gmail.com\n\nSign out\nAgency console\nClients\nClient Viewer\nSecurity\nCommand\n⌘K\ngaganscalix@gmail.com\nEN\nDA\n\nDemo workspace\n\nQA Repeat Demo 2\n\n/qa-rep2-261218 · Danish reception · Full agency control\n\nPreview client app\nWeb Voice Showcase\nDemo\nactive\nAll workspaces\nCallers\n0\n\nIn this workspace\n\nPipeline\n0\nDKK\n\nEstimated caller value\n\nCalls\n0\n\nRecorded sessions\n\nUrgent escalations\n0\n\nOpen emergency cases\n\nOverview\nCall & transfer\nTeam & access\nBusiness hours\nCalendar booking\nClient chat\nPricing\nKnowledge\nPrompt studio\nWebhooks\nClient portal handoff & live sync\n\nGive your client their login credentials — they only ever see their own private portal.\n\nLive RLS Sync\n\nCLIENT SIGN-IN URL\n\nhttps://34.53.211.94.sslip.io/c/qa-rep2-261218\n\nCopy login URL\nCopy invite text\nPreview client app\nOpen voice demo\nStrict separation\n\nSigning in with a client email routes straight to /portal. Visiting /agency is automatically blocked and redirected back to /portal.\n\nReal-time agency visibility\n\nBoth screens share the same RLS-scoped PostgreSQL workspace. Any hours, pricing, lead stage, or chat update the client makes appears here immediately.\n\nAssigned client login(s):\nqa-rep2@example.invalid\nWorkspace controls\n\nAgency-only lifecycle and reception policy.\n\nAgency only\nWorkspace type\nDemo — preview & pitch\nClient — live paying customer\nWo",
+  "alerts": [
+    ""
+  ],
+  "ok": true,
+  "seconds": 4.7
+}

@@ -77,6 +77,16 @@ function repeatedQuestion(question: string, previous: string[]) {
 const questionPattern = /(?:[^.!?\n]|\.(?=\d))+\?/g;
 const bookingClaim = /\b(?:aftaler?|booker?|booke|bekræfter?|arrange[s]?|schedule[s]?|confirm[s]?|book[s]?)\s+(?:(?:selv|automatisk|autonomously|automatically|a|an|the|dit|et|en|site|customer|your|kundens|jeres|din)\s+)*(?:møde|tid|besøg|besigtigelse|appointment|visit|inspection)s?\b/i;
 
+const unsupportedPromise = /\b(?:automatically (?:books|sends quotes|accepts quotes)|booker automatisk|sender automatisk tilbud)\b/i;
+const guaranteeWord = /\bgarant\w*\b|\bguarantee\w*\b/i;
+const countPromise = /\b(?:får|få|giver|giver dig|sikrer|skaber|genererer|you(?:[’']ll| will)? get|delivers?|generates?)\b[^.!?]{0,48}?\b(?:flere|\d+)\s+(?:ekstra\s+)?(?:opkald|calls?|leads?|kunder|customers?)\b/i;
+// "ikke garanteret", "ingen garanti", "ikke flere opkald" and "no guarantee"
+// are honest boundaries, the same way "ikke bindende" is a real product fact.
+const withoutNegatedClaims = (text: string) =>
+  text
+    .replace(/\b(?:ikke|ingen|uden|no|not|cannot|can[’']t)\s+(?:\w+\s+){0,3}(?:garant\w*|guarantee\w*)\b/gi, ' ')
+    .replace(/\b(?:ikke|ingen|uden|no|not|cannot|can[’']t)\s+(?:\w+\s+){0,3}(?:flere|\d+)\s+(?:ekstra\s+)?(?:opkald|calls?|leads?|kunder|customers?)\b/gi, ' ');
+
 const staffing = /human receptionist|fysisk receptionist|kontorassistent|salary|løn|ansætte|hiring|hire (?:a|an)|staffing|real receptionist|receptionist salary/i;
 const headcount = /headcount|per (?:employee|seat|user)|pr\.? (?:medarbejder|bruger)|antal(?:let af)? (?:folk|ansatte|medarbejdere|brugere)|(?:how many|number of) (?:people|employees|staff|users|seats)|hvor mange (?:ansatte|brugere|medarbejdere|er i)|team size|teamstørrelse|how big is your team/i;
 const commitment = /\bbinding(?:stid|speriode|en)?\b|lock[ -]?in|cancellation terms|minimum term|contract length|opsigelsesvarsel/i;
@@ -101,7 +111,7 @@ function danishWording(text: string) {
     .replace(/\bsvaring\b/gi, 'besvarelse');
 }
 
-function completeObjection(owner: string, reply: string, da: boolean, small: boolean) {
+function completeObjection(owner: string, reply: string, da: boolean, small: boolean, priorQuestions: string[] = []) {
   const t = (d: string, e: string) => da ? d : e;
   const extra: string[] = [];
   if (commitment.test(owner) && !/bindende tilbud|binding (?:quote|offer|estimate)/i.test(owner)) {
@@ -121,15 +131,90 @@ function completeObjection(owner: string, reply: string, da: boolean, small: boo
     extra.push(t('Scalix Elite leverer systemet. Du godkender selv tilbuddet. Det juridiske ansvar afhænger af aftalen.',
       'Scalix Elite provides the system. You approve the quote. Legal responsibility depends on the agreement.'));
   }
-  if (budgetRequest(owner) && !small && !reply.includes('?') && !/værdi|tid spart|sparer|value|worth|time saved|missed calls|mistede opkald/i.test(reply))
-    extra.push(/tilbud|quot/i.test(owner)
+  if (budgetRequest(owner) && !small && !reply.includes('?') && !/værdi|tid spart|sparer|value|worth|time saved|missed calls|mistede opkald/i.test(reply)) {
+    const followUp = /tilbud|quot/i.test(owner)
       ? t('Hvor lang tid bruger du på et tilbud efter et besøg?', 'How long does one quote take you after a site visit?')
-      : t('Er det selve månedsprisen, eller er du i tvivl om, hvor meget tid det sparer dig?',
-        'Is the monthly fee the issue, or are you unsure how much time it would save you?'));
+      : t('Er det selve månedsprisen, der holder dig tilbage?', 'Is the monthly fee what’s holding you back?');
+    if (!repeatedQuestion(followUp, priorQuestions)) extra.push(followUp);
+  }
   return [reply,...extra].join(' ').trim();
 }
 
 // Validate the generated response. Conversation strategy belongs in the playbook.
+export type BuyerProfile = 'normal' | 'skeptical';
+
+/**
+ * Deterministic read of how the prospect behaves, not what they claim about
+ * themselves. Skeptical/haggling signals raise it; plainly testing the product
+ * lowers it. Cheap on purpose: it runs on every turn and is shown to the model.
+ */
+export function classifyBuyer(turns: ProspectTurn[]): BuyerProfile {
+  const owner = turns
+    .filter((turn) => turn.role === 'owner')
+    .map((turn) => turn.text.toLowerCase())
+    .join(' ');
+  const signals = [
+    { re: /(for dyr|too expensive|\bdyr(?:t)?\b|\bexpensive\b|billigere|cheaper|rabat|discount|nedsæt|lower the price)/, weight: 2 },
+    { re: /(garanti|guarantee|bevis|proof|hvordan ved|how do i know|snyder|scam|fusker|tvivler|doubt)/, weight: 1 },
+    { re: /(hvorfor skal|why should|endnu en|yet another|alle siger|everyone says|hvis jeg nu bare)/, weight: 1 },
+    { re: /(prøv|test|vis mig|show me|hvordan virker|how does it work)/, weight: -1 },
+  ];
+  // A test request may lower the temperature, but it never cancels an unresolved
+  // trust or price concern: those keep the buyer at least skeptical.
+  const hasConcern = signals.some((signal) => signal.weight > 0 && signal.re.test(owner));
+  const score = signals.reduce((total, signal) => total + (signal.re.test(owner) ? signal.weight : 0), 0);
+  return hasConcern || score >= 1 ? 'skeptical' : 'normal';
+}
+
+// A request to narrow scope is a downsell to the smaller plan, never a close.
+const scopeNarrowing = /\b(?:receptionisten? alene|kun receptionist(?:en)?|receptionist[ -]only|only (?:the |your )?receptionist|uden tilbud)\b/i;
+const buyIntent = /\b(?:jeg|vi)\s+(?:vil|ønsker|er klar til)\s+(?:gerne\s+)?(?:købe|bestille|tegne|gå videre|komme i gang)|(?:i want|i[’']d like|i would like|ready)\s+to\s+(?:buy|order|start|get started)|how do (?:i|we) get started|lad os (?:komme i gang|gøre det)|\bkom(?:mer)?(?:\s+(?:vi|du|jeg|man))?\s+i gang\b|hvordan starter vi|\bsign(?:ing)? up\b|sign me up|let[’']?s do it|i(?:[’']ll| will) take it|send (?:me )?(?:an?|the) invoice|faktura tak|hvor (?:kan|do) (?:jeg|vi) (?:købe|bestille|tegne)|how do (?:i|we) (?:buy|order|sign up)/i;
+const priceIntent = /\b(?:hvad koster|hvor meget koster|hvad er prisen|pris(?:en|er)?|koster det|what does it cost|how much|prices?|pricing)\b/i;
+
+export type CloseStage = 'open' | 'qualify' | 'prove' | 'offer' | 'close';
+
+const stageRank: Record<CloseStage, number> = { open: 0, qualify: 1, prove: 2, offer: 3, close: 4 };
+
+// Proof is a real test affordance, not any mention of the word "test".
+const testAffordance = /\b(?:testopkald|test call|prøv at ringe|ring til os|testede|prøv(?:e)? testen|try the test)\b/i;
+
+/**
+ * Deterministic position in the close ladder for this turn. The playbook turns
+ * the stage into one action; the model never has to guess how far to push.
+ * Monotonic: every owner turn is scored and the highest stage reached wins, so
+ * a price turn is never followed by a fall back to qualifying.
+ */
+export function closeStage(turns: ProspectTurn[], setupConfirmed: number): CloseStage {
+  if (!turns.some((turn) => turn.role === 'owner')) return 'open';
+  const proofShown = turns.some((turn) => turn.role === 'assistant' && testAffordance.test(turn.text));
+  let stage: CloseStage = 'open';
+  let sawAssistant = false;
+  for (const turn of turns) {
+    if (turn.role === 'assistant') {
+      sawAssistant = true;
+      continue;
+    }
+    let reached: CloseStage;
+    if (scopeNarrowing.test(turn.text)) reached = 'offer';
+    else if (buyIntent.test(turn.text)) reached = 'close';
+    else if (priceIntent.test(turn.text)) reached = 'offer';
+    else if (setupConfirmed >= 3) reached = proofShown ? 'offer' : 'prove';
+    // The route only receives owner-last turns, so "open" is the first reply:
+    // no assistant turn has happened yet.
+    else if (!sawAssistant) reached = 'open';
+    else reached = 'qualify';
+    if (stageRank[reached] > stageRank[stage]) stage = reached;
+  }
+  return stage;
+}
+
+/** What the closer should do differently for each profile. */
+export function buyerGuidance(profile: BuyerProfile): string {
+  return profile === 'skeptical'
+    ? 'The prospect is testing or haggling. Use only verified facts, name where each claim comes from, never discount below the hard floor, never promise rankings or results, and prefer one concrete proof (the tailored test) over more persuasion.'
+    : 'The prospect is engaging normally. Answer the question first, keep the calm colleague tone, and move one small step toward a concrete next action.';
+}
+
 export function prepareSalesReply(turns: ProspectTurn[], language: Language, raw: string, options: string[], suggestedDownsell: boolean, suggestedComparison = false) {
   const owner = turns.at(-1)?.text ?? '';
   const prior = turns.filter(t => t.role === 'assistant').map(t => t.text);
@@ -174,7 +259,7 @@ export function prepareSalesReply(turns: ProspectTurn[], language: Language, raw
     const split = pivot && reply.endsWith(pivot) ? reply.length - pivot.length : reply.length;
     reply = [reply.slice(0, split).trim(), prepaid, reply.slice(split).trim()].filter(Boolean).join(' ');
   }
-  reply = completeObjection(owner, reply, language === 'da', explicitSmall || cheaperPrice.test(owner));
+  reply = completeObjection(owner, reply, language === 'da', explicitSmall || cheaperPrice.test(owner), questions);
   const key = questionKey(reply);
   const pricingMention = new RegExp(
     `${standardPrice.source}|${prepaidPrice.source}|abonnement|om måneden|per month|human receptionist|fysisk receptionist|løn|salary|\\broi\\b`,
@@ -195,7 +280,7 @@ export function prepareSalesReply(turns: ProspectTurn[], language: Language, raw
   const problems: string[] = [];
   if (asksAboutTeamSize(owner) && /\b(?:unlimited (?:seats|users)|ubegrænset antal|(?:we have|vi er|op til|up to) \d+ (?:users|employees|people|medarbejdere|ansatte|brugere)|per employee at no cost)\b/i.test(reply))
     problems.push('Remove the unsupported employee count or seat policy. Offer team verification.');
-  if (/\b(?:automatically (?:books|sends quotes|accepts quotes)|booker automatisk|sender automatisk tilbud|guaranteed (?:savings|ranking|leads)|garanteret placering)\b/i.test(reply))
+  if (unsupportedPromise.test(reply) || guaranteeWord.test(withoutNegatedClaims(reply)) || countPromise.test(withoutNegatedClaims(reply)))
     problems.push('Remove the unsupported promise and explain the actual approval or configuration requirement.');
   const terms = /ingen binding|uden binding|samme opsætning|gratis opsætning|0 kr\.? (?:i )?opsætning|free setup|no (?:setup fee|lock.in|commitment)|same setup/i;
   if ((smaller || explicitSmall || cheaperPrice.test(reply) || /demo/i.test(reply)) && sentences(reply).some(line =>
@@ -219,8 +304,11 @@ export function prepareSalesReply(turns: ProspectTurn[], language: Language, raw
       (key.length > 60 && questionKey(text).startsWith(key.slice(0, Math.floor(key.length * .85))))))
     problems.push('Your answer repeated an earlier answer. Address the unresolved detail with a different concrete example.');
   const asked = reply.match(questionPattern) ?? [];
-  if (asked.length > 1 || asked.some(q => repeatedQuestion(q, questions)))
-    problems.push('Remove repeated or extra follow-ups. It is fine to end without a question.');
+  const repeatedAsked = asked.filter(q => repeatedQuestion(q, questions));
+  if (asked.length > 1 || repeatedAsked.length)
+    problems.push(`Remove repeated or extra follow-ups (${asked.length > 1
+      ? `you asked ${asked.length} questions`
+      : `you repeated "${repeatedAsked[0]?.trim()}"`}). Keep at most one question and never repeat one already asked. It is fine to end without a question.`);
   if (bookingClaim.test(reply.replace(/(?:cannot|can't|does not|doesn’t|ikke)\s+(?:book|confirm|schedule|booke|bekræfte)/gi, '')))
     problems.push('Only offer screening or a booking link. The contractor decides on visits.');
   if (full && (!standardPrice.test(reply) || !/tilbud|quot/i.test(reply) || !/reception|opkald|telefon|calls?/i.test(reply)))
@@ -232,14 +320,26 @@ export function prepareSalesReply(turns: ProspectTurn[], language: Language, raw
   if (/internalStrategy|doctor frame|Hormozi|\bS[0-5]\b|Svarservice/i.test([reply,...chips].join(' ')))
     problems.push('Remove private fields, sales terminology and competitor names.');
   const visible = [reply, ...chips].join(' ');
-  const amounts = [...visible.matchAll(/\b(\d{1,3}(?:[. ,\u00a0]\d{3})+|\d+)\s*(?:kr\b|DKK\b)/gi)];
-  const euroAmounts = [...visible.matchAll(/\b(\d{1,3}(?:[. ,\u00a0]\d{3})*|\d+)\s*(?:€|EUR\b)/gi)];
-  const approved = new Set([...APPROVED_DKK_AMOUNTS, 24000, 33000, 35700, 47400, 3000, 6000, 1500, 2500]);
+  const dkkAmountPattern = /\b(\d{1,3}(?:[. ,\u00a0]\d{3})+|\d+)\s*(?:kr\b|DKK\b)/gi;
+  const eurAmountPattern = /\b(\d{1,3}(?:[. ,\u00a0]\d{3})*|\d+)\s*(?:€|EUR\b)/gi;
+  const approvedDkk = new Set([...APPROVED_DKK_AMOUNTS, 24000, 33000, 35700, 47400, 3000, 6000, 1500, 2500]);
+  // Only amounts inside a sentence that actually makes a price claim are
+  // checked. The owner's own screening threshold ("småting under 5.000 kr.")
+  // repeated back is their rule, not a subscription amount.
+  const priceContext = /\b(?:pris\w*|koster|kost\w*|costs?|pricing|price\w*|måned\w*|month\w*|abonnement|subscription|plan(?:en|er)?|pakke\w*|package)\b/i;
+  const stripAmounts = (text: string) => text.replace(dkkAmountPattern, ' ').replace(eurAmountPattern, ' ');
+  const priceClaim = sentences(visible).filter(sentence => priceContext.test(stripAmounts(sentence))).join(' ');
+  const unapprovedDkk = [...priceClaim.matchAll(dkkAmountPattern)]
+    .filter(m => !approvedDkk.has(Number(m[1].replace(/\D/g, '')))).map(m => m[0].trim());
+  const unapprovedEur = [...priceClaim.matchAll(eurAmountPattern)]
+    .filter(m => !APPROVED_EUR_AMOUNTS.has(Number(m[1].replace(/\D/g, '')))).map(m => m[0].trim());
   if ((comparison || mentionsPlan || /abonnement|per month|om måneden|kr\.\s*\/md|€\s*\/md/i.test(visible)) &&
-      (amounts.some(m => !approved.has(Number(m[1].replace(/\D/g,'')))) ||
-       euroAmounts.some(m => !APPROVED_EUR_AMOUNTS.has(Number(m[1].replace(/\D/g,'')))) ||
-       /\$|\bUSD\b/i.test(visible)))
-    problems.push('Use only verified subscription amounts (EUR, or the derived Danish kr.). Leave calculations to the estimate card.');
+      (unapprovedDkk.length || unapprovedEur.length || /\$|\bUSD\b/i.test(visible))) {
+    const wrong = [...new Set([...unapprovedEur, ...unapprovedDkk])].join(', ');
+    problems.push('Use only verified subscription amounts (450 € / 3.355 kr., 1.300 € / 9.700 kr., 250 € / 1.865 kr.).' +
+      (wrong ? ` Remove or correct ${wrong}: it is not a published price.` : ' Remove the dollar amount.') +
+      ' Leave calculations to the estimate card.');
+  }
   if (/google|gbp/i.test(reply) && /styring|administr|drift af|passer (?:din|jeres)|manag|opdaterer/i.test(reply)
       && !/forud|prepa|upfront|tre måneder|three months|ikke med|exclud|not included/i.test(reply))
     problems.push('Clarify the prepaid condition for Google profile management.');
@@ -254,7 +354,14 @@ export function prepareSalesReply(turns: ProspectTurn[], language: Language, raw
 // A server-side check keeps setup evidence separate from the assistant's narrative.
 export function confirmedRule(value: string | null, sources: string[]) {
   const rule = value?.trim();
-  if (!rule || /\b(?:S[0-5]|internalStrategy|ApS|A\/S|Ltd|GmbH|DKK|kr)\b|@human|https?:/i.test(rule)) return null;
+  if (!rule) return null;
+  if (/internalStrategy|@human|https?:/i.test(rule)) return null;
+  // A bare yes/no is a preference, never an operating rule.
+  if (/^(?:ja|nej|yes|no|ok(?:ay)?|sure|gerne|maybe|måske|yep|nope|ja tak|nej tak|yes please|no thanks)[.!?\s]*$/i.test(rule)) return null;
+  // Currency and stage tokens are only suspicious in a short label. A real
+  // rule such as "småting under 5.000 kr." is legitimate and must be captured.
+  const substantive = rule.length > 12;
+  if (!substantive && /\b(?:S[0-5]|ApS|A\/S|Ltd|GmbH|DKK|kr)\b/i.test(rule)) return null;
   return sources.some(source => source.toLowerCase().includes(rule.toLowerCase()) &&
     !source.trim().endsWith('?')) ? rule : null;
 }

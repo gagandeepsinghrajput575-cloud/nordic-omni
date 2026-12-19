@@ -1,0 +1,31 @@
+95	policy	Guardrail 1	Forbliv høflig under pres.
+95	policy	Guardrail 2	Argumentér aldrig med kunden.
+95	policy	Guardrail 3	Anerkend kundens frustration.
+95	policy	Guardrail 4	Indrøm usikkerhed hvis svaret ikke findes i kilderne.
+95	policy	Guardrail 5	Lov aldrig en menneskelig overførsel (transfer).
+95	policy	Guardrail 6	Lov aldrig en bekræftet booking eller aftale.
+95	policy	Guardrail 7	Lov aldrig en fast pris, en bestemt ankomsttid eller en garanti uden kontorets bekræftelse.
+92	policy	Eskaleringsord	Vrede kunder (sendes videre til Morten)., Vandskade eller oversvømmelse., Tagskade eller stormskade., Nedstyrtningsfare.
+90	general	AI-kompileret virksomhedsprofil	Dansk Byg & Renovering ApS, ejet af Morten Bondo, er en virksomhed baseret i Glostrup, der tilbyder renovering og byggeri i Storkøbenhavn og Nordsjælland.
+85	pricing	Overslagsregel 1	Markér altid priser som ikke-bindende vejledende overslag.
+85	pricing	Overslagsregel 2	Henvis til gratis uforpligtende besigtigelse for endelig pris.
+80	policy	Retningslinje 1	Alle priser er vejledende overslag og ikke bindende tilbud.
+80	policy	Retningslinje 2	Gratis uforpligtende besigtigelse anbefales før prisbekræftelse.
+80	policy	Retningslinje 3	Man-Tors 07.00-17.00, Fre 07.00-15.30, Lør-Søn lukket.
+75	general	Tone og formulering	Professionel, hjælpsom og lyttende. Undgå konflikter og vær ydmyg omkring prisestimater.
+70	service	Ydelse: Akut udrykning	Hjælp ved vandskade, tagskade eller storm
+70	service	Ydelse: Badeværelser	Komplet nyt badeværelse med vådrumssikring
+70	service	Ydelse: Køkkener	Køkkenmontering og tilpasning
+70	service	Ydelse: Tagarbejde	Nyt tag med tegl eller betontagsten inkl. undertag
+70	service	Ydelse: Tilbygninger og udestuer	Opførelse af tilbygning eller udestue
+60	policy	Betalingsbetingelser & Fakturering	Al betaling foregår via bankoverførsel eller fremsendt faktura i henhold til aftalte milepæle (f.eks. ved opstart, råhus og aflevering). Vi modtager aldrig betaling i appen eller over telefonen.
+60	faq	Hvad koster et nyt badeværelse?	Et komplet nyt badeværelse med vådrumssikring koster typisk mellem 95.000 og 165.000 kr. som vejledende overslag.
+60	faq	Hvor arbejder I?	Vi arbejder i Storkøbenhavn og Nordsjælland.
+60	faq	Hvornår har I åbent?	Vi har åbent mandag til torsdag fra 07.00-17.00 og fredag fra 07.00-15.30.
+60	faq	Kan jeg få et bindende tilbud med det samme?	Vores priser er vejledende overslag. Vi anbefaler en gratis og uforpligtende besigtigelse, før prisen kan bekræftes.
+55	policy	Vådrumssikring & Bygningsreglementet BR18	Alle badeværelser og vådrum etableres strengt efter Bygningsreglementet BR18 og SBI-anvisning 252 med MK-godkendt vådrumsmembran, lovpligtigt fald mod gulvafløb og autoriseret VVS- og el-tilslutning.
+50	service	Gratis Uforpligtende Besigtigelse	Vi tilbyder altid gratis og uforpligtende besigtigelse i hele Storkøbenhavn og Nordsjælland, hvor Morten Bondo personligt besigtiger forholdene og udarbejder et fast, specificeret tilbud.
+9	pricing	Opdateret pris: Tømrer & Bygningssnedker Timetakst, Murer & Flisearbejde Timetakst, Akut Udrykning (Vandskade / Tagskade / Storm)	Tømrer & Bygningssnedker Timetakst, Murer & Flisearbejde Timetakst, Akut Udrykning (Vandskade / Tagskade / Storm): 725 DKK (change hourly rate to 725 kr)
+8	general	Julelukning	Tilføj en FAQ: Vi holder lukket mellem jul og nytår
+8	general	Sommerlukning i juli	Tilføj en FAQ: Vi holder lukket i juli
+6	general	Onboarding-fil: IMG_20261218_181348.jpg	Uploadet referencebillede: IMG_20261218_181348.jpg (216 KB)

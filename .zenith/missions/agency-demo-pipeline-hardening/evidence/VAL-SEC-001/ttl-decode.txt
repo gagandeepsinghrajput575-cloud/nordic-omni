@@ -1,0 +1,5 @@
+set-cookie Date header epoch : 1797620933
+payload exp                 : 1797635333
+exp - issued (seconds)      : 14400 = 4 hours
+Max-Age attribute           : 14400 = 4 hours
+payload                     : {"t":"a22bf36a-52b7-4494-b848-1a95cfedfd84","exp":1797635333}

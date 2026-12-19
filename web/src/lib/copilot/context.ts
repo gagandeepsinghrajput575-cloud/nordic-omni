@@ -15,6 +15,7 @@ import {
   listOpenEscalations,
 } from '@/lib/db/queries';
 import type { CopilotContext, GroundedCatalogItem } from '@/lib/copilot/engine';
+import { formatRateCardForAi, parseRateCard, servicePrice } from '@/lib/pricing/rate-card';
 
 function toCatalog(
   rows: ReadonlyArray<{ id: string; service: string; price_dkk?: number | null; unit?: string | null }> | null | undefined,
@@ -33,11 +34,19 @@ function nullable(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
+/**
+ * The co-pilot context plus the authoritative, formatted rate card. The extra
+ * field is additive: every consumer typed against `CopilotContext` still works,
+ * and prompt assembly can cite the same structured numbers as the other AIs
+ * instead of free text.
+ */
+export type CopilotContextWithRateCard = CopilotContext & { rateCard: string };
+
 export async function buildCopilotContext(
   userId: string,
   tenantId: string,
   language: 'da-DK' | 'en-US',
-): Promise<CopilotContext | null> {
+): Promise<CopilotContextWithRateCard | null> {
   const tenant = await getTenantFacts(userId, tenantId);
   if (!tenant) return null;
 
@@ -47,6 +56,16 @@ export async function buildCopilotContext(
   ]);
 
   const hours = tenant.business_hours ?? null;
+  const hourlyRateDkk =
+    (tenant as { hourly_rate_dkk?: number | null }).hourly_rate_dkk ?? null;
+  const rateCard = parseRateCard(tenant.pricing_catalog, hourlyRateDkk);
+  const rateCardText = formatRateCardForAi(rateCard, language === 'da-DK' ? 'da' : 'en');
+  // The rate card is authoritative: when it knows a service's price, that price
+  // replaces the raw catalog value the co-pilot would otherwise quote.
+  const catalog = toCatalog(tenant.pricing_catalog).map((row) => {
+    const authoritative = servicePrice(rateCard, row.id) ?? servicePrice(rateCard, row.service);
+    return authoritative === null ? row : { ...row, price_dkk: authoritative };
+  });
   const normalizedHours: CopilotContext['businessHours'] = hours
     ? Object.fromEntries(
         Object.entries(hours).map(([day, value]) => [
@@ -69,11 +88,12 @@ export async function buildCopilotContext(
       pipelineDkk: nullable(overview?.pipeline_dkk),
       openEscalations: escalations ? escalations.length : null,
     },
-    catalog: toCatalog(tenant.pricing_catalog),
+    catalog,
     businessHours: normalizedHours,
     ownerPhone: tenant.owner_phone ?? null,
     ownerEmail: tenant.owner_email ?? null,
     activeBroadcast: tenant.active_broadcast_message ?? null,
+    rateCard: rateCardText,
   };
 }
 

@@ -51,10 +51,10 @@ export function AgencyAiDock() {
           aria-label="Ask anything with the Agency AI"
           aria-haspopup="dialog"
           title="Ask anything"
-          className="fixed right-5 z-40 inline-flex h-12 w-12 items-center justify-center rounded-full border border-[var(--accent-line)] bg-[var(--accent-primary)] text-[var(--accent-contrast)] shadow-lg transition-transform hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)]"
+          className="fixed right-5 z-40 inline-flex h-14 w-14 items-center justify-center rounded-full border border-[var(--accent-line)] bg-[var(--accent-primary)] text-[var(--accent-contrast)] shadow-lg transition-transform hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)]"
           style={{ bottom: 'max(20px, env(safe-area-inset-bottom))' }}
         >
-          <Sparkles size={20} strokeWidth={1.85} aria-hidden />
+          <Sparkles size={24} strokeWidth={1.85} aria-hidden />
         </button>
       ) : null}
     </>

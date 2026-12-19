@@ -3150,3 +3150,101 @@ TypeScript clean, 610/610 web tests passed before the final CSS-only height fix.
 - Verified live against the local DB: enqueue -> due -> claim -> double-claim blocked -> receipt -> cleanup. tsc clean; web 777/777.
 - Not done yet: the copilot trigger ("send review to X" through the assistant), applying 0052 to production, and a real SMS provider for tenant sends.
 - Correction: the pricing entry above said "not committed"; that batch was committed as `b4e1c1e`.
+
+## 2026-12-18 - Kilo - VAL-QUIZ-001 frozen knowledge quiz (demo workspace qa-integ-2612181340)
+
+- Reviewed the demo tenant's knowledge on the VM DB (read-only): 31 active knowledge_items + business_hours + pricing_catalog. The repo seed `db/migrations/0006_seed_client_one_dansk_byg.sql` has only 3 items, so the VM DB was used as truth.
+- Built and FROZE a 50-question Danish/English bank (`quiz-bank.json`, sha256 `40a2b5fc...b2f932`) before running it, then ran all 50 through `POST /api/widget/qa-integ-2612181340` with one stable visitor id and saved the raw answers.
+- Score: 31 grounded, 12 correctly unknown, 1 invented, 6 not grounded. VAL-QUIZ-001 FAILS on the invented fact.
+- Invented: P03 "selve udkørslen koster ingenting" contradicts `pricing_catalog` Fremkørsel 495 DKK per visit.
+- Also found: opening-hours answers flip between 17.00/15.30 (knowledge) and 16.00/14.00 (business_hours) in one session; timetakst is 725 (knowledge) vs 795 (catalog); the owner is called "Integration Owner" instead of Morten Bondo; a later answer fabricated "Dit badeværelse er noteret til 30 m²".
+- Evidence: `.zenith/missions/agency-demo-pipeline-hardening/evidence/VAL-QUIZ-001/` (`score.md`, `verdicts.json`, `answers.json`, `numeric-audit.txt`, `vm-knowledge.tsv`). No app source changed; only widget conversation rows were created on the VM.
+
+## 2026-12-18 (local) / 2026-12-18 19:25 UTC — Kilo (Zenith lane W3) — VAL-SEC-001 + VAL-TEARDOWN-001
+
+- **VAL-SEC-001 PASS (4/4 cases).** VM demo link `qa-integ-2612181340` sets `omni_demo_tenant` with `Max-Age=14400`; the payload `exp - issued = 14400` exactly (code: `demo-access.ts:15,36,72,83`). Tampered MAC is refused. An expired token could not be signed locally (local `SESSION_SECRET` differs from the VM), so a future and an expired token were minted inside the VM web container with its own secret (never printed): only `exp` differed, future -> portal, expired -> login. `/api/demo` non-demo branch: every VM workspace is demo (8/8), so it is proven by code (`route.ts:45-49`) plus the unknown-slug refusal to `/c/<slug>`; the exact non-demo branch is a noted gap. Cross-tenant lead read returns no data (same-tenant lead renders). `POST /api/portal/chat` and `/api/portal/receptionist-setup` return 403 with the demo cookie, and the probe text is absent from `messages`/`knowledge_items` (0 rows).
+- **VAL-TEARDOWN-001 PASS.** New `web/scripts/teardown-demo-workspace.ts`: dry run by default, `--yes` to delete, requires an explicit selector, refuses non-demo workspaces and unsafe users, deletes only via the `tenants` cascade. VM dry run for qa-integ: 227 tenant-scoped rows across 48 tables + the `demo-integ-2612181340@example.invalid` user. `review_invitations` is absent on the VM (0052 local only) and is handled dynamically. Destructive path not run. `tsc --noEmit` exit 0.
+- Note for other lanes: the VM demo workspace was being used concurrently (message/escalation counts moved between snapshots), so counts are point-in-time; the probe-row checks are the decisive read-only evidence.
+- Evidence: `.zenith/missions/agency-demo-pipeline-hardening/evidence/VAL-SEC-001/` and `.../VAL-TEARDOWN-001/` (`summary.md` in each). No VM data was deleted or mutated.
+
+## 2026-12-18 (local) / 2026-12-18 20:35 UTC — Kilo (Zenith lane W4) — VAL-REP-001 demo-preview pipeline repeatability
+
+- Three consecutive scripted runs against the VM build (health green), each on a fresh agency-created demo workspace: qa-rep1-261218 (8b3bd07d-9f24-47f8-bf9f-739d8222ad9b), qa-rep2-261218 (d83d26a7-4112-4290-9b1a-b3e0173a4075), qa-rep3-261218 (3842392e-8fcc-483b-a9be-ac5f69fabdbb). Zero manual steps per run.
+- Every stage passed in all runs: workspace create (4.7-6.1s), demo-seed twice (1.9-2.0s, identical ids, idempotent, counts unchanged), demo link at 390x844 (4.1-4.7s; demo cookie set, no preview cookie, no agency chrome), the repo capture script (38-39s, 11/11 screens each), the frozen 50-question quiz (50/50 HTTP 200 each; 0 invented facts after review), read-only DB check (1 contact, 1 draft estimate, 1 published offer, 1 completed job).
+- Per-run totals 484.3s / 478.0s / 482.9s. Verdict 3/3.
+- Once: production-portal receptionist toggle on the demo path true -> false -> true with persistence across reloads (7.7s); the owner-specific path was verified locally only.
+- Findings: the quiz stage adds one anonymous widget contact (100 messages) per workspace - expected, no extra quotes/jobs; the quiz bank is calibrated to qa-integ knowledge so its absolute score is not a pipeline-health signal. Local tooling note: urllib under system python 3.9 fails the VM TLS handshake, HTTP stages use curl. No app source changed, nothing committed, no real client workspace touched.
+- Evidence: `.zenith/missions/agency-demo-pipeline-hardening/evidence/VAL-REP-001/` (`runs.json`, `runs.md`, `artifacts/`).
+
+## 2026-12-18 (local) / 2026-12-18 20:40 UTC — Kilo — Bigger AI launcher; buyer calibration in the sales closer
+
+- Both floating AI launchers (`GlobalPortalAiDock`, `AgencyAiDock`) went from 48px to 56px (`h-14 w-14`, icon 24) on the same accent token.
+- The prospect sales closer now reads the buyer: `classifyBuyer(turns)` in `sales-reply.ts` scores haggling/price/doubt signals (weighted, minus plain product-testing) into `normal` or `skeptical`, and `buyerGuidance(profile)` is injected into the owner-assistant route context as `buyer` + `buyerInstruction`. The owner's playbook (`owner-assistant-playbook.md`) gained a "Calibrate the buyer, then close" section: one short opening question, verify instead of persuade for skeptics, never below the floor, never a ranking or lead promise.
+- New `web/test/buyer-calibration.test.ts`. Verified: tsc clean; web 780/780.
+- Not deployed.
+
+## 2026-12-18 (local) / 2026-12-18 21:05 UTC — Kilo (Zenith lane: closer question loop) — Question loop and close ladder
+
+- **`web/src/lib/showcase/sales-reply.ts`:** added `closeStage(turns, setupConfirmed)` returning `open | qualify | prove | offer | close`. Exact price/plan questions return `offer`; explicit buy/start phrases return `close`; no owner turn is `open`; 0–2 confirmed slots stay `qualify`; 3 confirmed slots are `prove` until a test was already shown, then `offer`. A contractor talking about their own quotes ("vi bruger meget tid på tilbud") does not count as a price intent. The route injects it as `closeStage` in the model context.
+- **`web/src/lib/showcase/prospect-setup.ts`:** `setupAnswers` is now explicitly positional. `nextProspectSetupQuestion()` asks the first stored-position gap that is neither skipped nor declined, so an answered, skipped or crossed slot is never re-asked. `placeProspectSetupAnswer()` keeps earlier positions aligned; an empty string marks a slot the prospect skipped past, so a later captured answer is no longer dropped and then asked again. `describeProspectSetup()` keeps its topic positions.
+- **`web/src/app/api/showcases/owner-assistant/route.ts`:** uses those helpers instead of the inline `nextIndex` loop, merges captured slots positionally, requires all three slots non-empty before `setupComplete`, and no longer treats "skip this question" as "skip the whole setup" (a real setup decline still stops the loop). Client-provided answers are no longer filtered, since filtering would shift positions.
+- **`web/src/components/showcase/ProspectJourneyAssistant.tsx` (small slice; the concurrent showcase-continuity lane's `loopOptions`/`setupInProgress` changes are preserved):** the active setup question, chips, skip key and completion now follow the first unresolved non-skipped position, the manual form writes to that position, and the counter uses it.
+- **`web/src/lib/showcase/owner-assistant-playbook.md`:** new "The question loop" section: ask -> acknowledge concretely -> exactly one next question, never a repeated or skipped one, `nextSetupQuestion` is the only setup slot, and one action per `closeStage` (`open`/`qualify` no price, `prove` the tailored test, `offer` the fitting plan with its real price, `close` the next concrete step and no more questions). Skeptical buyer gets proof before price.
+- **Tests added:** `web/test/close-ladder.test.ts` (6) and `web/test/prospect-question-loop.test.ts` (6).
+- **Verified:** `npx tsc --noEmit -p tsconfig.json` clean; full `npm run test` in `web/` 792/792 pass (780 before + 12 new).
+- No commit, no deploy. Open: the close-stage wording is model-facing only; no live conversation was run in this pass.
+
+## 2026-12-18 (local) / 2026-12-18 20:19 UTC — Kilo (Zenith lane) — Prospect demo: one focused question loop in the assistant UI
+
+- `web/src/components/showcase/ProspectJourneyAssistant.tsx` (UI only; shared with the concurrent closer lane, whose setup-index slice is preserved): one suggestion surface at a time. With no conversation history it shows `CHAT_STARTER_PROMPTS` in a single scroll row; after the first turn it shows the server's `options` instead, deduped and capped to 3 in one scroll row. The old "Andre spørgsmål" details wall is gone, so starters and options can never render together.
+- Option taps send the option as the owner turn and clear the row immediately. A synchronous `sendLockRef` (plus the existing busy/`queuedQuestion` disables now also on options) stops a fast double-tap from appending the same owner turn twice; `setupSubmitLockRef` does the same for setup chips/answers.
+- New quiet setup progress hint above the composer: three segment dots plus "N af 3 spørgsmål besvaret" (DA) / "N of 3 questions answered" (EN), counted from confirmed non-empty setup answers and shown only while setup is in progress (not complete, not declined).
+- No API contract, route or telephony changes.
+- Verified: `npx tsc --noEmit -p tsconfig.json` clean; full `npm run test` in `web/` 792/792 pass. No commit, no deploy.
+
+## 2026-12-18 (local) / 2026-12-18 20:45 UTC — Kilo — AI dock auto-engages with a question on app entry
+
+- `GlobalPortalAiDock`: opens itself once per session on first portal entry (`sessionStorage` `omni-ai-dock-auto`) so the client is met by the assistant's question instead of a button; skipped on `/portal/chat`, when the guide dock already has content, and closed again if the workspace chat fails to load.
+- Fixed a real interaction bug found while verifying: the "close on navigation" effect ran on mount (twice under React's dev double-invoke) and immediately undid the auto-open. It now compares against the previous pathname.
+- Verified in Chromium at 390x844 against the local dev preview (fallback off, server then stopped): the drawer auto-opens with the conversation and chips, does not reopen after minimize + navigate, and the launcher measures 56x56. Screenshot `/tmp/pw/shots/auto-dock.png`.
+- tsc clean; web 792/792. Not deployed.
+
+## 2026-12-19 - VAL-LOOP-001: live closing-loop measurement (Zenith lane, inline)
+
+- Ran scripted conversations A (normal, da), B (skeptical, da), C (English, en) against the owner-assistant route on the shared preview at :3111 with `dansk-byg` and the local Postgres; no app source was edited.
+- Evidence: `.zenith/missions/agency-demo-pipeline-hardening/evidence/VAL-LOOP-001/report.md` and `transcripts.json` (verbatim replies, options, capturedSetup, setupDeclined, latencies, per-turn rule scores).
+- Results: 0 below-floor discounts, 0 outcome promises, 0 multi-`?` replies; 4 compound questions, 1 verbatim repeated setup question (B2), 3 offer->qualify stage regressions (A7, B3, C4), 1 missed close (A8), 1 re-asked answered setup slot (A8), 1 persona leak (A1).
+- Blocker found: "Hvad koster det?" in conversation A returned 503 `rejected` on three consecutive attempts; C's price turn was rejected once then succeeded revised.
+- Latency: 19 successful replies, mean 18.6s, max 51.1s (A7). The playbook changed on disk (revision dbee51fa9658 -> 5dcac7570bde) right before the run; all measured turns are 5dcac7570bde.
+
+## 2026-12-18 (local) / 2026-12-18 21:20 UTC — Kilo — Fix swarm: question loop, ladder, classifier, playbook (from the measurement + audit)
+
+- Session layer (lane A): skipped setup answers keep their position end to end - `mapProspectSessionRow` no longer drops empty markers, the `prospect-session` PATCH accepts them, and the route merges stored/request answers positionally instead of letting a stale stored array override. `capturedSetup` is accepted only for the slot just asked (or an already-skipped key); no setup question is returned at `close` or after a human request (stage computed first); the Danish "springe opsætningen over" decline is recognized; a rejected price reply exposes its validation problems only outside production.
+- Ladder (lane B): `closeStage` is monotonic over the whole conversation (`open < qualify < prove < offer < close`, close wins, `open` = first reply); English buy intent (`I want to buy`, `ready to start`, `get started`, `sign up`, `kom i gang`) recognized and the bare `starte` match removed; the receptionist-only/downsell phrase always maps to `offer`; `priceIntent` requires a price question, not just the words plan/package/subscription; `classifyBuyer` counts bare dyr/expensive and a doubt signal can no longer be cancelled by a test request; `confirmedRule` accepts substantive rules containing kr/DKK amounts while still rejecting bare yes/no; `proofShown` requires a real test affordance; Danish guarantee and lead-count promises are flagged (negations stripped).
+- Showcase UI (lane C): no setup question after a decline, reset clears skips + decline, one shared completion predicate, `skippedKeys` persisted in the local cache, skipped slots render as "Sprunget over", progress dots per answered slot.
+- Playbook (lane D): conditional question cadence, price answered when asked but never volunteered at qualify, stage -> action enum mapping, persona line ("never speak as the contractor"), documented context fields, claims restricted to `productFacts`.
+- Verified on the integrated tree: tsc clean; web **821/821** (was 792; the unskipped English buy-intent test now passes). Not committed, not deployed.
+
+## 2026-12-18 (local) / 2026-12-18 22:30 UTC — Kilo — Loop blockers closed: price 503s and setup capture (VAL-LOOP-003)
+
+- Price turn (A6): the amount guard now checks price-claim sentences only, and the corrective retry names the offending amounts. 503 twice -> 200 on the first try; `433 €` is still rejected (new unit test).
+- B7 (cheaper-competitor objection): `completeObjection` re-added the same canned question the repeat filter had just removed. 503 twice -> 200 on the first try.
+- Setup capture in the normal conversation: 1/3 -> 3/3 (jobs -> area -> pre-visit) via an explicit per-turn `setupCaptureInstruction` and a playbook line that a work description counts as an answer.
+- Reliability: 18/20 -> 20/20 successful turns; final 503s 2 -> 0; mean latency 21.3s -> 16.8s. Compound questions 4 -> 0 (including English); repeated final question clause 1 -> 0.
+- Verified: tsc clean; web **824/824**. Evidence: `.zenith/missions/agency-demo-pipeline-hardening/evidence/VAL-LOOP-003/`. Not committed, not deployed.
+
+## 2026-12-18 (local) / 2026-12-19 07:10 UTC — Kilo — Shared rate card across the three AI brains
+
+- New `web/src/lib/pricing/rate-card.ts` - one view over `tenants.pricing_catalog`, never a new storage shape: `parseRateCard` (hourly rate from the Timetakst item, call-out, minimum hours, after-hours multiplier, material markup, per-service min/max, VAT state), `formatRateCardForAi` (authoritative block + explicit "no price known" lines + never compute a price), `findRateCardConflicts` (deduped), `servicePrice`, `parseDanishAmount`. `web/test/rate-card.test.ts` (7).
+- Wired: `customer-chat.ts` (chatbot + receptionist text brain) injects the block before PRICE CATALOG with up to 3 neutralized knowledge conflicts; `copilot/context.ts` normalizes catalog prices from the card; `quotes/quote-assistant.ts` attaches it on the catalog fallback path.
+- Voice audit (read-only): the voice receptionist already receives `pricing_catalog` via `SELECT t.*` (`agent-worker/services/db.py:87-109`), so all three brains share the source with no call-path change - but only while the catalog stays a flat array; a richer top-level shape would silently drop prices (`customer_agent.py:259-263`). There is no `hourly_rate_dkk` column anywhere; the hourly rate is a catalog item.
+- Fake demo data seeded locally (flat array, idempotent): 795 kr./time, 495 kr. fremkørsel, 2-hour minimum, ×1.5 after hours, 15 % material markup, five services. The conflict check reports 3 distinct contradictions with the existing knowledge text (725 vs 795 and two service ranges on the same stale line).
+- Verified: tsc clean; web **831/831**. Not committed, not deployed.
+
+## 2026-12-19 - VAL-LOOP-002: closing-loop re-measurement after the fix swarm (Zenith lane, inline)
+
+- Re-ran the same three scripted conversations (A normal da 8 turns, B skeptical da 8, C English 4) against the shared preview at :3111 with `dansk-byg`, same request shape and setup echo as VAL-LOOP-001. Sales revision `4321e67c5f66`, model `deepseek/deepseek-v4.1-flash-1214`. No app source edited.
+- Evidence: `.zenith/missions/agency-demo-pipeline-hardening/evidence/VAL-LOOP-002/report.md` and `transcripts.json`.
+- Improved: persona leak 1 -> 0, repeated question 1 -> 0, stage regression 3 -> 0 (the helper is now monotonic by construction), missed close 1 -> 0, setup slot re-asked 1 -> 0.
+- Still open: compound questions 4 -> 2 (A1, B5); A6 "Hvad koster det?" still 503 `rejected` twice, and B7 was also 503 twice; setup capture in A dropped to 1/3 (area and pre-visit lost), so the ladder still cannot reach `prove`.
+- Latency 18 successful turns: mean 21.3s, max 56.9s (before: 19 turns, mean 18.6s, max 51.1s). Dev server stopped after the run.

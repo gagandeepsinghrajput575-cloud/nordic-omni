@@ -1,0 +1,20 @@
+{
+  "stage": "receptionist-toggle",
+  "slug": "qa-rep1-261218",
+  "states": {
+    "initial": "true",
+    "afterOff": "false",
+    "afterOffReload": "false",
+    "afterOn": "true",
+    "afterOnReload": "true"
+  },
+  "checks": {
+    "changedOnClick": true,
+    "persistedOff": true,
+    "changedBack": true,
+    "persistedOn": true,
+    "restored": true
+  },
+  "ok": true,
+  "seconds": 7.7
+}

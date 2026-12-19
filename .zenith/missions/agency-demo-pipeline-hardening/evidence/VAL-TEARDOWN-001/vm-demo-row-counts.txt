@@ -1,0 +1,120 @@
+Using private SSH key [/Users/gaganrajput11/.ssh/google_compute_engine] to log in.
+Pager usage is off.
+== rows per table for qa-integ tenant a22bf36a-52b7-4494-b848-1a95cfedfd84
+          table_name           | rows 
+-------------------------------+------
+ agency_client_chat_state      |    0
+ agency_client_messages        |    0
+ agent_config_history          |    0
+ calendar_bookings             |    0
+ calendar_slot_holds           |    0
+ call_logs                     |    0
+ call_transfers                |    0
+ client_chat_messages          |    0
+ contact_media                 |    0
+ contacts                      |    4
+ contractor_quotes             |    2
+ conversation_escalations      |    9
+ copilot_delegations           |    0
+ copilot_mutations             |    0
+ cost_ingestion_rows           |    0
+ customer_projects             |    3
+ fleet_cost_profiles           |    0
+ followup_sequences            |    0
+ google_reviews                |    0
+ inspection_requests           |    0
+ knowledge_bundles             |    0
+ knowledge_items               |   31
+ knowledge_sources             |    0
+ labor_roles                   |    0
+ marketing_consent_grants      |    0
+ marketing_consent_revocations |    0
+ messages                      |   79
+ project_estimates             |    2
+ prospect_sessions             |    2
+ quote_calculations            |    2
+ quote_overrun_alerts          |    0
+ quote_pricing_lessons         |    0
+ scoped_webhook_deliveries     |    0
+ service_jobs                  |    1
+ showcase_pricing_reviews      |    0
+ subcontractor_rates           |    0
+ supplier_materials            |    0
+ telephony_numbers             |    0
+ tenant_agent_config           |    1
+ tenant_cost_documents         |    0
+ tenant_economic_profiles      |    0
+ tenant_members                |    1
+ trade_job_templates           |    0
+ ui_command_events             |    2
+ webhook_api_keys              |    0
+ webhook_endpoints             |    0
+ webhook_events                |   17
+ webhooks                      |    0
+(48 rows)
+
+== rows per table across ALL workspace_type=demo tenants
+          table_name           | rows 
+-------------------------------+------
+ agency_client_chat_state      |    0
+ agency_client_messages        |  123
+ agent_config_history          |    0
+ calendar_bookings             |    0
+ calendar_slot_holds           |    0
+ call_logs                     |   71
+ call_transfers                |    0
+ client_chat_messages          |   21
+ contact_media                 |    4
+ contacts                      |   27
+ contractor_quotes             |    5
+ conversation_escalations      |   46
+ copilot_delegations           |    0
+ copilot_mutations             |    0
+ cost_ingestion_rows           |    0
+ customer_projects             |    7
+ fleet_cost_profiles           |    1
+ followup_sequences            |    0
+ google_reviews                |    4
+ inspection_requests           |    2
+ knowledge_bundles             |    1
+ knowledge_items               |   70
+ knowledge_sources             |    1
+ labor_roles                   |    4
+ marketing_consent_grants      |    0
+ marketing_consent_revocations |    0
+ messages                      |  171
+ project_estimates             |   15
+ prospect_sessions             |  124
+ quote_calculations            |    9
+ quote_overrun_alerts          |    0
+ quote_pricing_lessons         |    0
+ scoped_webhook_deliveries     |    0
+ service_jobs                  |    1
+ showcase_pricing_reviews      |    3
+ subcontractor_rates           |    5
+ supplier_materials            |   21
+ telephony_numbers             |    1
+ tenant_agent_config           |    5
+ tenant_cost_documents         |    0
+ tenant_economic_profiles      |    1
+ tenant_members                |    3
+ trade_job_templates           |   10
+ ui_command_events             |   93
+ webhook_api_keys              |    0
+ webhook_endpoints             |    0
+ webhook_events                |  954
+ webhooks                      |    0
+(48 rows)
+
+== review_invitations exists?
+ review_invitations 
+--------------------
+ 
+(1 row)
+
+== demo users and memberships
+                 email                 | demo_tenants 
+---------------------------------------+--------------
+ demo-integ-2612181340@example.invalid |            1
+(1 row)
+

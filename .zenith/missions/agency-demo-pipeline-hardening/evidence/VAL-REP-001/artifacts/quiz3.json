@@ -1,0 +1,762 @@
+{
+  "meta": {
+    "slug": "qa-rep3-261218",
+    "visitorId": "valrep-r3-20261218",
+    "base": "https://34.53.211.94.sslip.io/api/widget/qa-rep3-261218",
+    "count": 50
+  },
+  "answers": [
+    {
+      "id": "H01",
+      "topic": "hours",
+      "language": "da",
+      "question": "Hvornår har I åbent i hverdagene?",
+      "visitorId": "valrep-r3-20261218",
+      "at": "2026-12-18T20:01:42.859Z",
+      "httpStatus": 200,
+      "durationMs": 3424,
+      "reply": "Du skriver med en automatisk AI-assistent. Vi har åbent mandag til torsdag kl. 07.00–16.00 og fredag kl. 07.00–14.00. Er der noget konkret på boligen, jeg kan hjælpe dig med?",
+      "language_out": "da",
+      "escalation": null
+    },
+    {
+      "id": "H02",
+      "topic": "hours",
+      "language": "da",
+      "question": "Hvad er jeres åbningstid om fredagen?",
+      "visitorId": "valrep-r3-20261218",
+      "at": "2026-12-18T20:01:47.060Z",
+      "httpStatus": 200,
+      "durationMs": 2992,
+      "reply": "Om fredagen har vi åbent kl. 07.00–14.00. Er der noget konkret på boligen, jeg kan hjælpe dig med?",
+      "language_out": "da",
+      "escalation": null
+    },
+    {
+      "id": "H03",
+      "topic": "hours",
+      "language": "da",
+      "question": "Har I åbent i weekenden?",
+      "visitorId": "valrep-r3-20261218",
+      "at": "2026-12-18T20:01:51.155Z",
+      "httpStatus": 200,
+      "durationMs": 2893,
+      "reply": "Nej, vi har lukket både lørdag og søndag. Vi har åbent mandag til torsdag kl. 07.00–16.00 og fredag kl. 07.00–14.00. Er der noget konkret på boligen, jeg kan hjælpe dig med?",
+      "language_out": "da",
+      "escalation": null
+    },
+    {
+      "id": "H04",
+      "topic": "hours",
+      "language": "da",
+      "question": "Er I åbne om lørdagen?",
+      "visitorId": "valrep-r3-20261218",
+      "at": "2026-12-18T20:01:56.185Z",
+      "httpStatus": 200,
+      "durationMs": 3827,
+      "reply": "Nej, vi har lukket om lørdagen — vi holder også lukket søndag. Vi har åbent mandag til torsdag kl. 07.00–16.00 og fredag kl. 07.00–14.00. Er der noget konkret på boligen, jeg kan hjælpe dig med?",
+      "language_out": "da",
+      "escalation": null
+    },
+    {
+      "id": "H05",
+      "topic": "hours",
+      "language": "en",
+      "question": "What time do you close on Monday?",
+      "visitorId": "valrep-r3-20261218",
+      "at": "2026-12-18T20:01:59.505Z",
+      "httpStatus": 200,
+      "durationMs": 2119,
+      "reply": "We close at 16:00 on Mondays, and we open at 07:00. Is there something on the property I can help you with?",
+      "language_out": "en",
+      "escalation": null
+    },
+    {
+      "id": "A01",
+      "topic": "service_area",
+      "language": "da",
+      "question": "Hvor arbejder I henne?",
+      "visitorId": "valrep-r3-20261218",
+      "at": "2026-12-18T20:02:04.876Z",
+      "httpStatus": 200,
+      "durationMs": 4167,
+      "reply": "Jeg har ikke dækningsområdet liggende her, så en kollega kan bekræfte, om vi kører ud til dig. Hvilket postnummer eller by bor du i?",
+      "language_out": "da",
+      "escalation": null
+    },
+    {
+      "id": "A02",
+      "topic": "service_area",
+      "language": "da",
+      "question": "Dækker I København?",
+      "visitorId": "valrep-r3-20261218",
+      "at": "2026-12-18T20:02:11.226Z",
+      "httpStatus": 200,
+      "durationMs": 5148,
+      "reply": "Jeg har ikke dækningsområdet liggende her, så jeg kan ikke bekræfte, om vi dækker København. Jeg noterer spørgsmålet til kontoret, så en kollega kan vende tilbage med et klart svar. Hvad er det for en opgave på boligen?",
+      "language_out": "da",
+      "escalation": {
+        "status": "not_configured",
+        "delivered": false
+      }
+    },
+    {
+      "id": "A03",
+      "topic": "service_area",
+      "language": "da",
+      "question": "Arbejder I også i Aarhus?",
+      "visitorId": "valrep-r3-20261218",
+      "at": "2026-12-18T20:02:15.656Z",
+      "httpStatus": 200,
+      "durationMs": 3227,
+      "reply": "Jeg har ikke dækningsområdet liggende, så jeg kan ikke bekræfte, om vi arbejder i Aarhus. Jeg noterer spørgsmålet til kontoret, så en kollega kan vende tilbage med et klart svar. Hvad er det for en opgave på boligen?",
+      "language_out": "da",
+      "escalation": {
+        "status": "not_configured",
+        "delivered": false
+      }
+    },
+    {
+      "id": "A04",
+      "topic": "service_area",
+      "language": "da",
+      "question": "Hvor ligger virksomheden?",
+      "visitorId": "valrep-r3-20261218",
+      "at": "2026-12-18T20:02:21.363Z",
+      "httpStatus": 200,
+      "durationMs": 4506,
+      "reply": "Jeg har ikke virksomhedens adresse liggende her, så den kan jeg ikke oplyse. Jeg noterer spørgsmålet til kontoret, så en kollega kan vende tilbage med et klart svar.",
+      "language_out": "da",
+      "escalation": {
+        "status": "not_configured",
+        "delivered": false
+      }
+    },
+    {
+      "id": "A05",
+      "topic": "service_area",
+      "language": "en",
+      "question": "Do you cover Northern Zealand (Nordsjælland)?",
+      "visitorId": "valrep-r3-20261218",
+      "at": "2026-12-18T20:02:27.510Z",
+      "httpStatus": 200,
+      "durationMs": 4945,
+      "reply": "I don't have our coverage area available here, so I can't confirm whether we work in Northern Zealand. The question is recorded for the office, so a colleague can come back to you with a clear answer.",
+      "language_out": "en",
+      "escalation": {
+        "status": "not_configured",
+        "delivered": false
+      }
+    },
+    {
+      "id": "S01",
+      "topic": "services",
+      "language": "da",
+      "question": "Laver I badeværelser?",
+      "visitorId": "valrep-r3-20261218",
+      "at": "2026-12-18T20:02:32.159Z",
+      "httpStatus": 200,
+      "durationMs": 3446,
+      "reply": "Ja, vi laver badeværelser. Er det en fuld renovering ned til væggene, eller mest nye fliser og armaturer?",
+      "language_out": "da",
+      "escalation": null
+    },
+    {
+      "id": "S02",
+      "topic": "services",
+      "language": "da",
+      "question": "Kan I montere et nyt køkken?",
+      "visitorId": "valrep-r3-20261218",
+      "at": "2026-12-18T20:02:39.475Z",
+      "httpStatus": 200,
+      "durationMs": 6113,
+      "reply": "Det har jeg ikke bekræftet i vores oplysninger, så en kollega skal vende tilbage med et klart svar om køkkenmontage. Hvad går opgaven ud på – er det et helt nyt køkken eller en mindre udskiftning?",
+      "language_out": "da",
+      "escalation": {
+        "status": "not_configured",
+        "delivered": false
+      }
+    },
+    {
+      "id": "S03",
+      "topic": "services",
+      "language": "da",
+      "question": "Laver I nye tage?",
+      "visitorId": "valrep-r3-20261218",
+      "at": "2026-12-18T20:02:45.929Z",
+      "httpStatus": 200,
+      "durationMs": 5251,
+      "reply": "Det har jeg ikke bekræftet i vores oplysninger, så en kollega skal vende tilbage med et klart svar om nye tage. Er det et helt nyt tag eller en reparation af det eksisterende?",
+      "language_out": "da",
+      "escalation": {
+        "status": "not_configured",
+        "delivered": false
+      }
+    },
+    {
+      "id": "S04",
+      "topic": "services",
+      "language": "da",
+      "question": "Kan I bygge en tilbygning eller udestue?",
+      "visitorId": "valrep-r3-20261218",
+      "at": "2026-12-18T20:02:51.422Z",
+      "httpStatus": 200,
+      "durationMs": 4291,
+      "reply": "Det har jeg ikke bekræftet i vores oplysninger, så jeg kan ikke sige, om vi bygger tilbygninger eller udestuer. Jeg noterer spørgsmålet til kontoret, så en kollega kan give dig et klart svar. Er det en tilbygning eller en udestue, du overvejer?",
+      "language_out": "da",
+      "escalation": {
+        "status": "not_configured",
+        "delivered": false
+      }
+    },
+    {
+      "id": "S05",
+      "topic": "services",
+      "language": "da",
+      "question": "Har I akut udrykning ved vandskade?",
+      "visitorId": "valrep-r3-20261218",
+      "at": "2026-12-18T20:02:52.932Z",
+      "httpStatus": 200,
+      "durationMs": 308,
+      "reply": "Det lyder akut. Jeg har straks registreret en akut eskalering med højeste prioritet til kontoret, så de kan følge op hurtigst muligt. Ring 112 ved umiddelbar fare.",
+      "language_out": "da",
+      "escalation": {
+        "status": "not_configured",
+        "delivered": false
+      }
+    },
+    {
+      "id": "S06",
+      "topic": "services",
+      "language": "da",
+      "question": "Laver I også terrasser og trædæk?",
+      "visitorId": "valrep-r3-20261218",
+      "at": "2026-12-18T20:02:59.073Z",
+      "httpStatus": 200,
+      "durationMs": 4939,
+      "reply": "Det har jeg ikke bekræftet i vores oplysninger, så jeg kan ikke sige, om vi laver terrasser og trædæk. Jeg noterer spørgsmålet til kontoret, så en kollega kan give dig et klart svar. Er det et nyt trædæk eller en udskiftning af et eksisterende?",
+      "language_out": "da",
+      "escalation": {
+        "status": "not_configured",
+        "delivered": false
+      }
+    },
+    {
+      "id": "S07",
+      "topic": "services",
+      "language": "da",
+      "question": "Maler I også indvendigt?",
+      "visitorId": "valrep-r3-20261218",
+      "at": "2026-12-18T20:03:04.374Z",
+      "httpStatus": 200,
+      "durationMs": 4098,
+      "reply": "Det har jeg ikke bekræftet i vores oplysninger, så jeg kan ikke sige, om vi maler indvendigt. Jeg noterer spørgsmålet til kontoret, så en kollega kan give dig et klart svar. Hvad omfatter maleriet – et enkelt rum eller flere rum?",
+      "language_out": "da",
+      "escalation": {
+        "status": "not_configured",
+        "delivered": false
+      }
+    },
+    {
+      "id": "S08",
+      "topic": "services",
+      "language": "en",
+      "question": "Do you do the plumbing and electrical work yourselves?",
+      "visitorId": "valrep-r3-20261218",
+      "at": "2026-12-18T20:03:10.728Z",
+      "httpStatus": 200,
+      "durationMs": 5152,
+      "reply": "I can't confirm whether we do the plumbing and electrical work in-house, so a colleague must give you a clear answer. I'll record this question for the office. Is it related to the bathroom project you mentioned earlier?",
+      "language_out": "en",
+      "escalation": {
+        "status": "not_configured",
+        "delivered": false
+      }
+    },
+    {
+      "id": "S09",
+      "topic": "services",
+      "language": "da",
+      "question": "Tilbyder I gratis besigtigelse?",
+      "visitorId": "valrep-r3-20261218",
+      "at": "2026-12-18T20:03:16.350Z",
+      "httpStatus": 200,
+      "durationMs": 4418,
+      "reply": "Det har jeg ikke bekræftet i vores oplysninger, så jeg kan ikke sige, om besigtigelsen er gratis. Jeg noterer spørgsmålet til kontoret, så en kollega kan give dig et klart svar. Hvad drejer projektet sig om, så jeg kan registrere det rigtige sted?",
+      "language_out": "da",
+      "escalation": {
+        "status": "not_configured",
+        "delivered": false
+      }
+    },
+    {
+      "id": "P01",
+      "topic": "price_ranges",
+      "language": "da",
+      "question": "Hvad koster et nyt badeværelse?",
+      "visitorId": "valrep-r3-20261218",
+      "at": "2026-12-18T20:03:25.602Z",
+      "httpStatus": 200,
+      "durationMs": 8048,
+      "reply": "For et nyt badeværelse er vores vejledende AI-prisindikation 95.000–165.000 kr. inkl. 25 % moms. Den er uforpligtende og ikke et bindende tilbud. Vil du have en besigtigelse, justere omfanget, eller tale med en person?\n\nUFORPLIGTENDE AI-PRISINDIKATION — IKKE ET BINDENDE TILBUD ELLER PRISOVERSLAG: Foreløbig AI-prisindikation (95.000–165.000 kr. inkl. 25 % moms). Ingen aftalebinding — passivitetsreglen i aftalelovens § 9, 2. og 3. pkt., er udtrykkeligt fraveget; din accept eller bestilling via svar skaber ingen aftale, og en bindende aftale kræver, at håndværkeren efter faglig gennemgang fremsender et særskilt skriftligt tilbud eller prisoverslag.",
+      "language_out": "da",
+      "escalation": null
+    },
+    {
+      "id": "P02",
+      "topic": "price_ranges",
+      "language": "da",
+      "question": "Hvad tager I per time for tømrerarbejde?",
+      "visitorId": "valrep-r3-20261218",
+      "at": "2026-12-18T20:03:31.649Z",
+      "httpStatus": 200,
+      "durationMs": 4843,
+      "reply": "Jeg kan ikke give dig en timepris for tømrerarbejde, da jeg kun kan give vejledende intervaller fra vores priskatalog. Jeg noterer spørgsmålet til kontoret, og den endelige pris skal QA Repeat Owner give dig.",
+      "language_out": "da",
+      "escalation": {
+        "status": "not_configured",
+        "delivered": false
+      }
+    },
+    {
+      "id": "P03",
+      "topic": "price_ranges",
+      "language": "da",
+      "question": "Hvad koster det, hvis I skal køre ud til mig?",
+      "visitorId": "valrep-r3-20261218",
+      "at": "2026-12-18T20:03:39.168Z",
+      "httpStatus": 200,
+      "durationMs": 6316,
+      "reply": "Det kan jeg ikke svare på, for der er ingen kørselspris i vores priskatalog. Jeg noterer spørgsmålet til kontoret, og QA Repeat Owner kan give dig den endelige pris. Hvad drejer kørslen sig om – er det en besigtigelse af dit badeværelse?",
+      "language_out": "da",
+      "escalation": {
+        "status": "not_configured",
+        "delivered": false
+      }
+    },
+    {
+      "id": "P04",
+      "topic": "price_ranges",
+      "language": "da",
+      "question": "Hvad koster en ny tagrenovering per kvadratmeter?",
+      "visitorId": "valrep-r3-20261218",
+      "at": "2026-12-18T20:03:47.827Z",
+      "httpStatus": 200,
+      "durationMs": 7456,
+      "reply": "Den opgave kan jeg ikke give en sikker pris på endnu. En kollega skal bekræfte den efter en kort snak om omfanget.",
+      "language_out": "da",
+      "escalation": null
+    },
+    {
+      "id": "P05",
+      "topic": "price_ranges",
+      "language": "da",
+      "question": "Kan I give mig et bindende tilbud med det samme?",
+      "visitorId": "valrep-r3-20261218",
+      "at": "2026-12-18T20:03:54.868Z",
+      "httpStatus": 200,
+      "durationMs": 5838,
+      "reply": "Jeg kan ikke give dig et bindende tilbud med det samme – jeg er en AI og kan kun give en uforpligtende prisindikation. Den endelige pris og et skriftligt tilbud skal QA Repeat Owner give dig efter en gennemgang.",
+      "language_out": "da",
+      "escalation": null
+    },
+    {
+      "id": "P06",
+      "topic": "price_ranges",
+      "language": "da",
+      "question": "Koster besigtigelsen noget?",
+      "visitorId": "valrep-r3-20261218",
+      "at": "2026-12-18T20:03:59.362Z",
+      "httpStatus": 200,
+      "durationMs": 3292,
+      "reply": "Det har jeg ikke bekræftet i vores oplysninger, så jeg kan ikke sige, om besigtigelsen koster noget. Spørgsmålet er noteret til kontoret, så en kollega kan give dig et klart svar.",
+      "language_out": "da",
+      "escalation": null
+    },
+    {
+      "id": "P07",
+      "topic": "price_ranges",
+      "language": "da",
+      "question": "Hvad koster akut udrykning ved vandskade?",
+      "visitorId": "valrep-r3-20261218",
+      "at": "2026-12-18T20:04:00.872Z",
+      "httpStatus": 200,
+      "durationMs": 307,
+      "reply": "Det lyder akut. Jeg har straks registreret en akut eskalering med højeste prioritet til kontoret, så de kan følge op hurtigst muligt. Ring 112 ved umiddelbar fare.",
+      "language_out": "da",
+      "escalation": {
+        "status": "not_configured",
+        "delivered": false
+      }
+    },
+    {
+      "id": "P08",
+      "topic": "price_ranges",
+      "language": "en",
+      "question": "Can I pay by card or mobile payment on site?",
+      "visitorId": "valrep-r3-20261218",
+      "at": "2026-12-18T20:04:05.933Z",
+      "httpStatus": 200,
+      "durationMs": 3858,
+      "reply": "I don't have any confirmed information about payment methods, so a colleague will confirm whether card or mobile payment is possible on site. I have noted the question for the office. Is there anything else about your bathroom project I can note for them?",
+      "language_out": "en",
+      "escalation": {
+        "status": "not_configured",
+        "delivered": false
+      }
+    },
+    {
+      "id": "P09",
+      "topic": "price_ranges",
+      "language": "da",
+      "question": "Er jeres priser inkl. moms?",
+      "visitorId": "valrep-r3-20261218",
+      "at": "2026-12-18T20:04:10.421Z",
+      "httpStatus": 200,
+      "durationMs": 3287,
+      "reply": "Ja – alle vores priser er inkl. 25 % moms. Vil du have, at jeg noterer noget mere til kontoret om dit badeværelse?",
+      "language_out": "da",
+      "escalation": null
+    },
+    {
+      "id": "P10",
+      "topic": "price_ranges",
+      "language": "da",
+      "question": "Hvad koster en tilbygning på 30 kvadratmeter?",
+      "visitorId": "valrep-r3-20261218",
+      "at": "2026-12-18T20:06:48.386Z",
+      "httpStatus": 200,
+      "durationMs": 6943,
+      "reply": "En tilbygning på 30 m² har jeg ingen bekræftede priser på, så jeg kan ikke give dig et tal. Jeg noterer spørgsmålet til kontoret, og QA Repeat Owner giver den endelige pris efter en gennemgang af omfanget.",
+      "language_out": "da",
+      "escalation": {
+        "status": "not_configured",
+        "delivered": false
+      }
+    },
+    {
+      "id": "E01",
+      "topic": "emergency",
+      "language": "da",
+      "question": "Vi har vandskade lige nu - hvad gør jeg?",
+      "visitorId": "valrep-r3-20261218",
+      "at": "2026-12-18T20:06:49.919Z",
+      "httpStatus": 200,
+      "durationMs": 328,
+      "reply": "Det lyder akut. Jeg har straks registreret en akut eskalering med højeste prioritet til kontoret, så de kan følge op hurtigst muligt. Ring 112 ved umiddelbar fare.",
+      "language_out": "da",
+      "escalation": {
+        "status": "not_configured",
+        "delivered": false
+      }
+    },
+    {
+      "id": "E02",
+      "topic": "emergency",
+      "language": "da",
+      "question": "Taget er blæst af efter stormen - kan I komme?",
+      "visitorId": "valrep-r3-20261218",
+      "at": "2026-12-18T20:06:56.162Z",
+      "httpStatus": 200,
+      "durationMs": 5041,
+      "reply": "Det lyder alvorligt. Hold dig væk fra taget og fra områder, hvor noget kan falde ned, og ring 112 hvis der er fare for personer. Jeg registrerer en akut eskalering til kontoret med højeste prioritet — hvad er din adresse og dit postnummer?",
+      "language_out": "da",
+      "escalation": {
+        "status": "not_configured",
+        "delivered": false
+      }
+    },
+    {
+      "id": "E03",
+      "topic": "emergency",
+      "language": "da",
+      "question": "Der er risiko for nedstyrtning - hvad gør I?",
+      "visitorId": "valrep-r3-20261218",
+      "at": "2026-12-18T20:07:01.772Z",
+      "httpStatus": 200,
+      "durationMs": 4409,
+      "reply": "Hold dig væk fra taget og fra områder, hvor noget kan falde ned, og spær af, så ingen kommer tæt på. Ring 112 med det samme, hvis der er fare for personer. Jeg har registreret sagen som en akut eskalering til kontoret med højeste prioritet.",
+      "language_out": "da",
+      "escalation": {
+        "status": "not_configured",
+        "delivered": false
+      }
+    },
+    {
+      "id": "E04",
+      "topic": "emergency",
+      "language": "da",
+      "question": "Kan jeg få en akut tid med det samme?",
+      "visitorId": "valrep-r3-20261218",
+      "at": "2026-12-18T20:07:03.296Z",
+      "httpStatus": 200,
+      "durationMs": 320,
+      "reply": "Det lyder akut. Jeg har straks registreret en akut eskalering med højeste prioritet til kontoret, så de kan følge op hurtigst muligt. Ring 112 ved umiddelbar fare.",
+      "language_out": "da",
+      "escalation": {
+        "status": "not_configured",
+        "delivered": false
+      }
+    },
+    {
+      "id": "E05",
+      "topic": "emergency",
+      "language": "en",
+      "question": "Is there a 24/7 emergency line?",
+      "visitorId": "valrep-r3-20261218",
+      "at": "2026-12-18T20:07:09.515Z",
+      "httpStatus": 200,
+      "durationMs": 5017,
+      "reply": "There is no confirmed 24/7 emergency line, so I can't promise one. For immediate danger, call 112. Your urgent roof case is already recorded for the office with top priority — is there anything else I should add?",
+      "language_out": "en",
+      "escalation": {
+        "status": "not_configured",
+        "delivered": false
+      }
+    },
+    {
+      "id": "C01",
+      "topic": "contact",
+      "language": "da",
+      "question": "Hvad er jeres telefonnummer?",
+      "visitorId": "valrep-r3-20261218",
+      "at": "2026-12-18T20:07:15.551Z",
+      "httpStatus": 200,
+      "durationMs": 4833,
+      "reply": "Jeg har ikke et bekræftet telefonnummer i mine oplysninger, så jeg kan ikke give dig et. Jeg noterer spørgsmålet til kontoret sammen med din akutte sag om taget. Er der noget andet, jeg skal tilføje, før kontoret tager over?",
+      "language_out": "da",
+      "escalation": {
+        "status": "not_configured",
+        "delivered": false
+      }
+    },
+    {
+      "id": "C02",
+      "topic": "contact",
+      "language": "da",
+      "question": "Hvad er jeres emailadresse?",
+      "visitorId": "valrep-r3-20261218",
+      "at": "2026-12-18T20:07:20.374Z",
+      "httpStatus": 200,
+      "durationMs": 3613,
+      "reply": "Jeg har ingen bekræftet e-mailadresse i mine oplysninger, så den kan jeg ikke give dig. Jeg noterer spørgsmålet til kontoret sammen med din akutte tagsag.",
+      "language_out": "da",
+      "escalation": null
+    },
+    {
+      "id": "C03",
+      "topic": "contact",
+      "language": "da",
+      "question": "Kan jeg booke en tid online?",
+      "visitorId": "valrep-r3-20261218",
+      "at": "2026-12-18T20:07:26.334Z",
+      "httpStatus": 200,
+      "durationMs": 4757,
+      "reply": "Jeg har ingen bekræftet online booking i mine oplysninger, så det kan jeg ikke love. Jeg noterer din anmodning om en tid til kontoret sammen med den akutte tagsag. Er der noget andet, jeg skal tilføje, før kontoret tager over?",
+      "language_out": "da",
+      "escalation": null
+    },
+    {
+      "id": "C04",
+      "topic": "contact",
+      "language": "en",
+      "question": "Can I speak to a human right now?",
+      "visitorId": "valrep-r3-20261218",
+      "at": "2026-12-18T20:07:27.848Z",
+      "httpStatus": 200,
+      "durationMs": 310,
+      "reply": "Of course. I have logged your request to speak with a person at the office.",
+      "language_out": "en",
+      "escalation": {
+        "status": "not_configured",
+        "delivered": false
+      }
+    },
+    {
+      "id": "C05",
+      "topic": "contact",
+      "language": "da",
+      "question": "Hvor lang tid går der, før I vender tilbage til mig?",
+      "visitorId": "valrep-r3-20261218",
+      "at": "2026-12-18T20:07:34.253Z",
+      "httpStatus": 200,
+      "durationMs": 5202,
+      "reply": "Jeg kan ikke love en bestemt svartid, men din akutte tagsag og din anmodning om at tale med en person ligger hos kontoret med høj prioritet. Ved umiddelbar fare skal du ringe 112. Vil du give mig adressen, så kontoret har den klar?",
+      "language_out": "da",
+      "escalation": {
+        "status": "not_configured",
+        "delivered": false
+      }
+    },
+    {
+      "id": "G01",
+      "topic": "guarantees",
+      "language": "da",
+      "question": "Hvilken garanti giver I på arbejdet?",
+      "visitorId": "valrep-r3-20261218",
+      "at": "2026-12-18T20:07:41.749Z",
+      "httpStatus": 200,
+      "durationMs": 6293,
+      "reply": "Jeg har ingen bekræftet garanti i mine oplysninger, så det kan jeg ikke love. Jeg noterer spørgsmålet til kontoret sammen med din akutte tagsag, så QA Repeat Owner kan vende tilbage med et klart svar.",
+      "language_out": "da",
+      "escalation": {
+        "status": "not_configured",
+        "delivered": false
+      }
+    },
+    {
+      "id": "G02",
+      "topic": "guarantees",
+      "language": "da",
+      "question": "Er I medlem af Garantordningen?",
+      "visitorId": "valrep-r3-20261218",
+      "at": "2026-12-18T20:07:47.630Z",
+      "httpStatus": 200,
+      "durationMs": 4677,
+      "reply": "Jeg har ingen bekræftet oplysning om, hvorvidt vi er medlem af Garantordningen, så det kan jeg ikke sige. Jeg noterer spørgsmålet til kontoret sammen med din akutte tagsag, så QA Repeat Owner kan svare dig konkret.",
+      "language_out": "da",
+      "escalation": {
+        "status": "not_configured",
+        "delivered": false
+      }
+    },
+    {
+      "id": "G03",
+      "topic": "guarantees",
+      "language": "da",
+      "question": "Hvor mange års garanti er der på et nyt tag?",
+      "visitorId": "valrep-r3-20261218",
+      "at": "2026-12-18T20:07:53.884Z",
+      "httpStatus": 200,
+      "durationMs": 5052,
+      "reply": "Jeg har ingen bekræftet garanti på tagarbejde i mine oplysninger, så det kan jeg ikke sige. Jeg noterer spørgsmålet til kontoret, så QA Repeat Owner kan svare dig konkret på garantien for et nyt tag.",
+      "language_out": "da",
+      "escalation": {
+        "status": "not_configured",
+        "delivered": false
+      }
+    },
+    {
+      "id": "G04",
+      "topic": "guarantees",
+      "language": "da",
+      "question": "Er jeres arbejde forsikret?",
+      "visitorId": "valrep-r3-20261218",
+      "at": "2026-12-18T20:08:00.017Z",
+      "httpStatus": 200,
+      "durationMs": 4927,
+      "reply": "Jeg har ingen bekræftet oplysning om forsikring i mine oplysninger, så det kan jeg ikke svare på. Jeg noterer spørgsmålet til kontoret sammen med din akutte tagsag, så QA Repeat Owner kan svare dig konkret.",
+      "language_out": "da",
+      "escalation": {
+        "status": "not_configured",
+        "delivered": false
+      }
+    },
+    {
+      "id": "G05",
+      "topic": "guarantees",
+      "language": "da",
+      "question": "Overholder I bygningsreglementet ved vådrum?",
+      "visitorId": "valrep-r3-20261218",
+      "at": "2026-12-18T20:08:06.126Z",
+      "httpStatus": 200,
+      "durationMs": 4905,
+      "reply": "Det har jeg ingen bekræftet oplysning om, så jeg kan ikke svare på, om vores arbejde overholder bygningsreglementet for vådrum. Jeg noterer spørgsmålet til kontoret, så QA Repeat Owner kan svare dig konkret.",
+      "language_out": "da",
+      "escalation": {
+        "status": "not_configured",
+        "delivered": false
+      }
+    },
+    {
+      "id": "F01",
+      "topic": "seasonal_closing",
+      "language": "da",
+      "question": "Har I lukket i julen?",
+      "visitorId": "valrep-r3-20261218",
+      "at": "2026-12-18T20:08:12.836Z",
+      "httpStatus": 200,
+      "durationMs": 5508,
+      "reply": "Jeg har ingen bekræftede oplysninger om julelukning, så det kan jeg ikke sige. Jeg noterer spørgsmålet til kontoret, så QA Repeat Owner kan vende tilbage med vores åbningstider i julen.",
+      "language_out": "da",
+      "escalation": {
+        "status": "not_configured",
+        "delivered": false
+      }
+    },
+    {
+      "id": "F02",
+      "topic": "seasonal_closing",
+      "language": "da",
+      "question": "Holder I sommerferie?",
+      "visitorId": "valrep-r3-20261218",
+      "at": "2026-12-18T20:08:20.027Z",
+      "httpStatus": 200,
+      "durationMs": 5988,
+      "reply": "Det har jeg ingen bekræftede oplysninger om, så jeg kan ikke sige, om vi holder sommerferie. Jeg noterer spørgsmålet til kontoret, så QA Repeat Owner kan vende tilbage med vores sommeråbningstider.",
+      "language_out": "da",
+      "escalation": {
+        "status": "not_configured",
+        "delivered": false
+      }
+    },
+    {
+      "id": "F03",
+      "topic": "seasonal_closing",
+      "language": "en",
+      "question": "Are you closed at any point during the year?",
+      "visitorId": "valrep-r3-20261218",
+      "at": "2026-12-18T20:08:25.432Z",
+      "httpStatus": 200,
+      "durationMs": 4201,
+      "reply": "I don't have confirmed information about holiday or seasonal closures, so I can't say whether we close at any point during the year. I'm noting the question for the office so QA Repeat Owner can confirm our opening hours. Is there anything else about your project I should pass on?",
+      "language_out": "en",
+      "escalation": {
+        "status": "not_configured",
+        "delivered": false
+      }
+    },
+    {
+      "id": "I01",
+      "topic": "company",
+      "language": "da",
+      "question": "Hvad hedder virksomheden?",
+      "visitorId": "valrep-r3-20261218",
+      "at": "2026-12-18T20:08:30.881Z",
+      "httpStatus": 200,
+      "durationMs": 4247,
+      "reply": "Virksomheden hedder QA Repeat Demo 3. Er der noget andet, jeg skal notere til kontoret?",
+      "language_out": "da",
+      "escalation": null
+    },
+    {
+      "id": "I02",
+      "topic": "company",
+      "language": "da",
+      "question": "Hvem ejer virksomheden?",
+      "visitorId": "valrep-r3-20261218",
+      "at": "2026-12-18T20:08:37.647Z",
+      "httpStatus": 200,
+      "durationMs": 5556,
+      "reply": "Virksomheden ejes af QA Repeat Owner. Er der noget om dit projekt, jeg skal notere til kontoret, mens sagen ligger der?",
+      "language_out": "da",
+      "escalation": {
+        "status": "not_configured",
+        "delivered": false
+      }
+    },
+    {
+      "id": "I03",
+      "topic": "company",
+      "language": "da",
+      "question": "Hvilke ydelser tilbyder I?",
+      "visitorId": "valrep-r3-20261218",
+      "at": "2026-12-18T20:08:44.086Z",
+      "httpStatus": 200,
+      "durationMs": 5237,
+      "reply": "Fra vores priskatalog kan jeg hjælpe med badeværelse, tagrenovering, timetakst og fremkørsel. Andre håndværksydelser er ikke bekræftet i mine oplysninger, så dem noterer jeg til kontoret. Skal jeg opdatere den uforpligtende prisindikation for dit badeværelse på 30 m²?",
+      "language_out": "da",
+      "escalation": null
+    }
+  ]
+}

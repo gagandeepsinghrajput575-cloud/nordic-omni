@@ -1,7 +1,7 @@
 import { retrieveProduct } from '@/lib/showcase/product-retrieval';
 import { routerEnabled, routerModel, routerOptions } from '@/lib/ai/openrouter';
 import { createHash } from 'node:crypto';
-import { prepareSalesReply, salesLanguage, confirmedRule, turnActions, testOfferChip } from '@/lib/showcase/sales-reply';
+import { prepareSalesReply, salesLanguage, confirmedRule, turnActions, testOfferChip, classifyBuyer, buyerGuidance, closeStage } from '@/lib/showcase/sales-reply';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
@@ -15,7 +15,13 @@ import {
   updateProspectSessionStateRecord,
 } from '@/lib/db/trusted-records';
 import { FixedWindowRateLimiter } from '@/lib/livekit/policy';
-import { describeProspectSetup, prospectSetupQuestions } from '@/lib/showcase/prospect-setup';
+import {
+  describeProspectSetup,
+  nextProspectSetupQuestion,
+  placeProspectSetupAnswer,
+  prospectSetupQuestions,
+  prospectSetupSlotKeys,
+} from '@/lib/showcase/prospect-setup';
 
 export const maxDuration = 120;
 
@@ -59,8 +65,6 @@ const replySchema = z.object({
   capabilityGapFlag: z.enum(['integration', 'headcount', 'liability', 'contract', 'feature']).nullable(),
 });
 
-const SETUP_SLOT_KEYS = ['jobs', 'area', 'preVisit'] as const;
-
 function readProspectToken(request: Request): string {
   const header = request.headers.get('x-prospect-token')?.trim() ?? '';
   if (header) return header;
@@ -102,7 +106,8 @@ export async function POST(request: Request) {
   if (!workspaceLimiter.allow(record.workspace.id)) return jsonError('Too many preview requests.', 429);
 
   let sessionId: string | null = null;
-  let sessionSetup: string[] = setupAnswers?.filter((v) => v.trim().length > 0) ?? [];
+  // Positional: an empty string marks a skipped slot, never a shift of later answers.
+  let sessionSetup: string[] = setupAnswers ?? [];
   let observedTestSummary: unknown = null;
   let sessionDeclined = Boolean(clientDeclined);
 
@@ -114,8 +119,16 @@ export async function POST(request: Request) {
     if (lookup.status === 'expired') return jsonError('This demo link has expired.', 410);
     if (lookup.status === 'not_found') return jsonError('Invalid demo session.', 403);
     sessionId = lookup.session.id;
-    if (lookup.session.setupAnswers.length > 0) {
-      sessionSetup = lookup.session.setupAnswers;
+    const storedSetup = lookup.session.setupAnswers;
+    if (storedSetup.length >= sessionSetup.length) {
+      sessionSetup = storedSetup;
+    } else {
+      const merged: string[] = [];
+      for (let index = 0; index < sessionSetup.length; index += 1) {
+        const stored = storedSetup[index] ?? '';
+        merged.push(stored.trim() ? stored : sessionSetup[index] ?? '');
+      }
+      sessionSetup = merged;
     }
     observedTestSummary = lookup.session.testCallSummary;
     if (lookup.session.lastAction === 'setup_declined' && clientDeclined !== false) {
@@ -125,35 +138,21 @@ export async function POST(request: Request) {
 
   const websiteFacts = await getProspectWebsiteFacts(record.workspace.id).catch(() => []);
 
+  const answeredSetup = sessionSetup.filter((answer) => answer.trim().length > 0);
   const confirmedSetup =
     sessionSetup.length === prospectSetupQuestions.length
-      ? describeProspectSetup(sessionSetup)
-      : sessionSetup.map((answer, index) => ({
-          topic: SETUP_SLOT_KEYS[index] ?? `Step ${index + 1}`,
-          answer,
-        }));
+      ? describeProspectSetup(sessionSetup).filter((entry) => entry.answer.trim().length > 0)
+      : sessionSetup.flatMap((answer, index) => answer.trim()
+        ? [{ topic: prospectSetupSlotKeys[index] ?? `Step ${index + 1}`, answer }]
+        : []);
 
-  const skippedSet = new Set(skippedSetupKeys ?? []);
-  let nextIndex = -1;
-  if (!sessionDeclined) {
-    for (let idx = sessionSetup.length; idx < prospectSetupQuestions.length; idx += 1) {
-      const key = SETUP_SLOT_KEYS[idx];
-      if (!key || !skippedSet.has(key)) {
-        nextIndex = idx;
-        break;
-      }
-    }
-  }
-
-  const nextSetupQuestion =
-    nextIndex >= 0 && nextIndex < prospectSetupQuestions.length
-      ? {
-          step: nextIndex + 1,
-          total: prospectSetupQuestions.length,
-          key: SETUP_SLOT_KEYS[nextIndex],
-          question: prospectSetupQuestions[nextIndex]?.[replyLanguage === 'da' ? 0 : 1] ?? '',
-        }
-      : null;
+  const stage = closeStage(turns, answeredSetup.length);
+  const ownerAsksForHuman = turnActions(turns.at(-1)!.text, '', null, turns.at(-2)?.text, 'answer', []).handoff;
+  const nextSetupQuestion = nextProspectSetupQuestion(sessionSetup, {
+    skippedKeys: skippedSetupKeys,
+    declined: sessionDeclined || stage === 'close' || ownerAsksForHuman,
+    language: replyLanguage,
+  });
 
   try {
     const [playbook, knowledgeBase] = await Promise.all([
@@ -170,13 +169,20 @@ export async function POST(request: Request) {
     ].join('\n\n');
     const accuracyInstruction = 'Take as much time as needed before answering. Prioritize correctness over speed. Check every question against the knowledge base and conversation, verify calculations and plan differences, and acknowledge uncertainty. Keep the customer reply concise.';
     revision = createHash('sha256').update(playbook).update('\n').update(knowledgeBase).digest('hex').slice(0, 12);
+    const buyer = classifyBuyer(turns);
     const context = {
       company: record.workspace.name,
       language: replyLanguage,
+      buyer,
+      buyerInstruction: buyerGuidance(buyer),
+      closeStage: stage,
       websiteFactsUnconfirmed: websiteFacts,
       confirmedSetup,
       setupDeclined: sessionDeclined,
       nextSetupQuestion,
+      setupCaptureInstruction: nextSetupQuestion
+        ? `Fill only capturedSetup.${nextSetupQuestion.key} (step ${nextSetupQuestion.step} of ${nextSetupQuestion.total}), and only if the owner's latest message answers it: copy their exact words. Leave every other capturedSetup field null. Never capture a slot out of order.`
+        : 'There is no pending setup question. Leave every capturedSetup field null.',
       observedTestSummary,
       turns,
       previousDraft: draft,
@@ -226,32 +232,42 @@ export async function POST(request: Request) {
       return Response.json({
         error: replyLanguage === 'da' ? 'Prøv at sende spørgsmålet igen.' : 'Please try sending the question again.',
         retryable: true,
+        ...(process.env.NODE_ENV !== 'production' ? { problems: prepared.problems } : {}),
       }, { status: 503, headers: { 'Retry-After': '5',
         ...diagnostics(), 'X-Sales-Response': 'rejected' } });
     }
     const cleanReply = prepared.reply;
-    const setupDeclined = sessionDeclined || (parsed.setupDeclined && /(?:skip|no thanks|not now|don't want|do not want|spring over|nej tak|ikke nu|ønsker ikke|vil ikke)/i.test(turns.at(-1)!.text));
+    const ownerText = turns.at(-1)!.text;
+    // One skipped question keeps the loop going; only a real "skip setup" declines it.
+    const skippedOneQuestion = (skippedSetupKeys?.length ?? 0) > 0 &&
+      /\b(?:spring (?:dette|det) spørgsmål over|skip (?:this|the) question)\b/i.test(ownerText) &&
+      !/\b(?:springe? opsætningen over|skip (?:the )?setup)\b/i.test(ownerText);
+    const setupDeclined = sessionDeclined || (!skippedOneQuestion && parsed.setupDeclined &&
+      /(?:skip|no thanks|not now|don't want|do not want|springe? (?:opsætningen )?over|nej tak|ikke nu|ønsker ikke|vil ikke)/i.test(ownerText));
     const dedupedOptions = setupDeclined ? [] : prepared.options;
 
-    const mergedSetup = [...sessionSetup];
+    let mergedSetup = [...sessionSetup];
     const actions = turnActions(latest, prepared.reply, parsed.capabilityGapFlag, turns.at(-2)?.text, parsed.action, dedupedOptions);
     const captured = parsed.capturedSetup;
     if (captured && !setupDeclined) {
       const slotValues = [captured.jobs, captured.area, captured.preVisit];
-      for (let idx = 0; idx < SETUP_SLOT_KEYS.length; idx += 1) {
+      const skipped = new Set(skippedSetupKeys ?? []);
+      const askedKey = nextSetupQuestion?.key;
+      const askedIndex = nextSetupQuestion ? nextSetupQuestion.step - 1 : mergedSetup.length;
+      for (let idx = 0; idx < prospectSetupSlotKeys.length; idx += 1) {
+        const key = prospectSetupSlotKeys[idx];
+        if (key !== askedKey && !skipped.has(key)) continue;
+        if (idx > mergedSetup.length && idx > askedIndex) continue;
         const val = confirmedRule(slotValues[idx], [latest]);
         if (!val) continue;
-        if (idx < mergedSetup.length) {
-          mergedSetup[idx] = val.slice(0, 400);
-        } else if (idx === mergedSetup.length) {
-          mergedSetup.push(val.slice(0, 400));
-        }
+        mergedSetup = placeProspectSetupAnswer(mergedSetup, idx, val.slice(0, 400));
       }
     }
     const setupChanged =
       mergedSetup.length !== sessionSetup.length ||
       mergedSetup.some((val, idx) => val !== sessionSetup[idx]);
-    const setupComplete = mergedSetup.length === prospectSetupQuestions.length;
+    const setupComplete = mergedSetup.length === prospectSetupQuestions.length &&
+      mergedSetup.every((answer) => answer.trim().length > 0);
     const finalOfferTailoredTest = !setupDeclined && !actions.handoff && !actions.testDeclined &&
       (actions.invite || (!prepared.suppressedDemo && setupChanged && setupComplete));
     const safeDraft = mergedSetup.filter(rule => rule.length <= 240 && confirmedRule(rule, mergedSetup));

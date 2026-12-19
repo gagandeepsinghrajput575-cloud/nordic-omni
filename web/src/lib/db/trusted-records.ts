@@ -4248,7 +4248,10 @@ function mapProspectSessionRow(row: Record<string, unknown>): ProspectSessionSta
     prospectName: (row.prospect_name as string | null) ?? null,
     language: row.language === 'en' ? 'en' : 'da',
     setupAnswers: Array.isArray(setupRaw)
-      ? setupRaw.filter((v): v is string => typeof v === 'string' && v.trim().length > 0).slice(0, 3)
+      ? setupRaw
+          .filter((v): v is string => typeof v === 'string')
+          .map((v) => v.trim().slice(0, 400))
+          .slice(0, 3)
       : [],
     draftRules: Array.isArray(draftRaw)
       ? draftRaw.filter((v): v is string => typeof v === 'string' && v.trim().length > 0).slice(0, 5)

@@ -1,0 +1,12 @@
+HTTP/2 307 
+alt-svc: h3=":443"; ma=2592000
+date: Fri, 18 Dec 2026 19:11:03 GMT
+location: https://34.53.211.94.sslip.io/c/this-slug-does-not-exist
+permissions-policy: camera=(self), geolocation=(), microphone=(self)
+referrer-policy: strict-origin-when-cross-origin
+strict-transport-security: max-age=31536000; includeSubDomains
+vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch
+via: 1.1 Caddy
+x-content-type-options: nosniff
+content-length: 0
+

@@ -162,5 +162,16 @@ class YouTubeLinkTest(unittest.TestCase):
         youtube_stage.check_link('https://scalixelite.com/showcase/firma-aps')
 
 
+class PublishDryRunTest(unittest.TestCase):
+    def test_missing_youtube_credentials_fall_back_to_a_dry_run(self):
+        self.assertEqual(
+            pipeline.youtube_credentials_missing({}),
+            ['YOUTUBE_CLIENT_ID', 'YOUTUBE_CLIENT_SECRET', 'YOUTUBE_REFRESH_TOKEN'],
+        )
+        self.assertEqual(pipeline.youtube_credentials_missing({
+            'YOUTUBE_CLIENT_ID': 'a', 'YOUTUBE_CLIENT_SECRET': 'b', 'YOUTUBE_REFRESH_TOKEN': 'c',
+        }), [])
+
+
 if __name__ == '__main__':
     unittest.main()

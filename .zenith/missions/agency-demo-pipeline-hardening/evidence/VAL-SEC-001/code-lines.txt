@@ -1,0 +1,51 @@
+# VAL-SEC-001 code lines (local checkout, feature/check-2)
+
+## TTL (web/src/lib/auth/demo-access.ts)
+15:export const DEMO_TTL_SECONDS = 60 * 60 * 4; // 4 hours
+21:  exp: number;
+33:export function signDemoTenantToken(tenantId: string, ttlSeconds = DEMO_TTL_SECONDS): string {
+35:  const ttl = Math.max(60, Math.min(ttlSeconds, 24 * 60 * 60));
+36:  const payload: DemoTokenPayload = { t: tenantId, exp: nowSeconds() + ttl };
+72:  if (typeof payload.exp !== 'number' || payload.exp <= now) return null;
+83:    maxAge: DEMO_TTL_SECONDS,
+
+## Workspace-type check (web/src/app/api/demo/\[slug\]/route.ts)
+9:import { getTenantBySlugRecord } from '@/lib/db/trusted-records';
+45:  const tenant = await getTenantBySlugRecord(cleanSlug).catch(() => null);
+46:  if (!tenant || String(tenant.workspace_type ?? '') !== 'demo') {
+48:    return NextResponse.redirect(appUrl(`/c/${encodeURIComponent(cleanSlug)}`));
+
+## Demo viewer requires active demo tenant (web/src/lib/auth/session.ts)
+7:import { DEMO_TENANT_COOKIE, verifyDemoTenantToken } from '@/lib/auth/demo-access';
+34:  isDemoViewer?: boolean;
+76:                   where tm.user_id = u.id and t.status = 'active'))
+100:  const tenantId = verifyDemoTenantToken(rawToken);
+105:    where id = ${tenantId}::uuid and workspace_type = 'demo' and status = 'active'
+131:    isDemoViewer: true,
+202:    where tm.user_id = ${row.user_id} and t.status = 'active'
+348:       and t.status = 'active'
+
+## Read-only rejection (web/src/lib/auth/guard.ts)
+61:export function isReadOnlySession(
+62:  session: Pick<SessionUser, 'isLocalViewerFallback' | 'isDemoViewer'> | null,
+64:  return Boolean(session?.isLocalViewerFallback || session?.isDemoViewer);
+71: * This deliberately does NOT loosen `isReadOnlySession`: every other mutation
+77:  session: Pick<SessionUser, 'isAgency' | 'isDemoViewer' | 'isLocalViewerFallback'> | null,
+81:  if (session.isDemoViewer) return context.isDemoView;
+85:export async function apiSession(): Promise<SessionUser | null> {
+87:  if (!session || session.mustChangePassword || isReadOnlySession(session)) return null;
+99:  if (!session || session.mustChangePassword || isReadOnlySession(session)) {
+122:  const session = await apiSession();
+128:  const session = await apiSession();
+144:export async function apiRequireTenant(tenantId: string): Promise<SessionUser | null> {
+145:  const session = await apiSession();
+
+## Server actions refuse demo writes (web/src/app/(client)/portal/*/actions.ts)
+web/src/app/(client)/portal/leads/actions.ts:72:  if (isReadOnlySession(session)) {
+web/src/app/(client)/portal/leads/actions.ts:151:  if (isReadOnlySession(session)) {
+web/src/app/(client)/portal/leads/actions.ts:210:  if (isReadOnlySession(session)) return;
+web/src/app/(client)/portal/leads/actions.ts:232:  if (isReadOnlySession(session)) {
+web/src/app/(client)/portal/settings/actions.ts:28:  if (isReadOnlySession(session)) {
+web/src/app/(client)/portal/settings/actions.ts:81:  if (isReadOnlySession(session)) {
+web/src/app/(client)/portal/settings/actions.ts:162:  if (isReadOnlySession(session)) {
+web/src/app/(client)/portal/escalation-actions.ts:12:  if (isReadOnlySession(session)) return;

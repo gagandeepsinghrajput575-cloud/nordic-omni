@@ -1,0 +1,19 @@
+{
+  "stage": "demo-link",
+  "slug": "qa-rep3-261218",
+  "viewport": "390x844",
+  "checks": {
+    "demoCookie": true,
+    "noPreviewCookie": true,
+    "titleLoads": true,
+    "noAgencyChrome": true,
+    "landedOnPortal": true
+  },
+  "finalUrl": "https://34.53.211.94.sslip.io/portal",
+  "httpStatus": 200,
+  "title": "Overblik · QA Repeat Demo 3",
+  "agencyChrome": [],
+  "bodyExcerpt": "Spring til indhold\nQR\nQA Repeat Demo 3\nEN\nDA\nGod aften, QA 🌇\n\nHer er det, der kræver din opmærksomhed i dag.\n\nFå QA Repeat Demo 3-appen\n\nFøj den til hjemmeskærmen for hurtig adgang.\n\nInstaller\n\nAI-receptionist\n\nSvarer på opkald og tager imod beskeder\n\nAI svarer på nye opkald\n\nBookede aftaler\n0\naftaler\nKunder i alt\n1\nkunder\nNotifikationer\n0 åbne\nSe alle\n\nIngen åbne notifikationer. God ro på.\n\nSene",
+  "ok": true,
+  "seconds": 4.1
+}

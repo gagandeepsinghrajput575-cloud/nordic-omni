@@ -54,6 +54,56 @@ const CHAT_STARTER_PROMPTS: readonly [readonly string[], readonly string[]] = [
   ['Show me the screening questions', 'How do I draft a quote?', 'What does it cost?'],
 ];
 
+export function isSetupComplete(answers: readonly string[]): boolean {
+  return (
+    answers.length === prospectSetupQuestions.length &&
+    answers.every((answer) => answer.trim().length > 0)
+  );
+}
+
+/** One boolean per setup slot: true only for an actually answered, non-empty slot. */
+export function answeredSetupSlots(answers: readonly string[]): boolean[] {
+  return prospectSetupQuestions.map((_, index) => Boolean(answers[index]?.trim()));
+}
+
+/** Answer rows for the manual panel, marking empty positional markers as skipped. */
+export function setupAnswerRows(
+  answers: readonly string[],
+): Array<{ index: number; answer: string; skipped: boolean }> {
+  return answers.map((answer, index) => ({ index, answer, skipped: answer.trim().length === 0 }));
+}
+
+export interface CachedProspectState {
+  token: string | null;
+  answers: string[];
+  setupDeclined: boolean;
+  skippedKeys: SetupSlotKey[];
+}
+
+/** Read the local session cache, including the skipped slots that must survive a reload. */
+export function parseCachedProspectState(raw: string | null): CachedProspectState | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as Record<string, unknown> | null;
+    if (!parsed || typeof parsed !== 'object') return null;
+    return {
+      token: typeof parsed.token === 'string' ? parsed.token : null,
+      answers: Array.isArray(parsed.answers)
+        ? parsed.answers.filter((answer): answer is string => typeof answer === 'string')
+        : [],
+      setupDeclined: parsed.setupDeclined === true,
+      skippedKeys: Array.isArray(parsed.skippedKeys)
+        ? parsed.skippedKeys.filter(
+            (key): key is SetupSlotKey =>
+              typeof key === 'string' && (SETUP_SLOT_KEYS as readonly string[]).includes(key),
+          )
+        : [],
+    };
+  } catch {
+    return null;
+  }
+}
+
 function hasObservedResult(summary: ObservedTestCallSummary | null): boolean {
   if (!summary || summary.status === 'unavailable') return false;
   const hasFacts = summary.observedFacts.length > 0;
@@ -125,11 +175,24 @@ export function ProspectJourneyAssistant({
   const micRef = useRef<SpeechRecognitionLike | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const prevTurnsCountRef = useRef(0);
+  const sendLockRef = useRef(false);
+  const setupSubmitLockRef = useRef(false);
 
-  const setupComplete = answers.length === prospectSetupQuestions.length;
-  const activeQuestion = prospectSetupQuestions[answers.length];
-  const activeChips = QUICK_SETUP_CHIPS[answers.length]?.[isDanish ? 0 : 1] ?? [];
-  const nextSetupKey = SETUP_SLOT_KEYS[answers.length] ?? null;
+  const nextSetupIndex = setupDeclined
+    ? -1
+    : prospectSetupQuestions.findIndex(
+        (_question, index) => index >= answers.length && !skippedKeys.includes(SETUP_SLOT_KEYS[index]),
+      );
+  const setupComplete = isSetupComplete(answers);
+  const answeredSlots = answeredSetupSlots(answers);
+  const answeredSetupCount = answeredSlots.filter(Boolean).length;
+  const setupInProgress = !setupComplete && !setupDeclined && answeredSetupCount > 0;
+  const hasConversation = turns.length > 0;
+  // Server options are deduped and capped again here so the loop row is always one row of max 3.
+  const loopOptions = Array.from(new Set(options.filter((option) => option.trim().length > 0))).slice(0, 3);
+  const activeQuestion = nextSetupIndex >= 0 ? prospectSetupQuestions[nextSetupIndex] : undefined;
+  const activeChips = nextSetupIndex >= 0 ? QUICK_SETUP_CHIPS[nextSetupIndex]?.[isDanish ? 0 : 1] ?? [] : [];
+  const nextSetupKey = nextSetupIndex >= 0 ? SETUP_SLOT_KEYS[nextSetupIndex] : null;
   const showObservedCard = hasObservedResult(testCallSummary);
   const fresh = !answers.length && !setupDeclined && !testCallSummary;
   const intro = t(`Hej! Jeg er din personlige AI-assistent hos ${companyName}.`,
@@ -152,7 +215,7 @@ export function ProspectJourneyAssistant({
     if (session.turns.length > 0) setTurns(session.turns);
     if (session.testCallSummary) setTestCallSummary(session.testCallSummary);
     if (session.lastAction === 'setup_declined') setSetupDeclined(true);
-    if (session.setupAnswers.length === prospectSetupQuestions.length) {
+    if (isSetupComplete(session.setupAnswers)) {
       setShowInlineTailoredTest(true);
     }
 
@@ -170,17 +233,16 @@ export function ProspectJourneyAssistant({
     async function init() {
       let activeToken = initialToken?.trim() || null;
       if (!activeToken) {
-        try {
-          const cached = JSON.parse(sessionStorage.getItem(storageKey) ?? 'null');
-          if (cached && typeof cached.token === 'string') activeToken = cached.token;
-          if (cached && Array.isArray(cached.answers) && cached.answers.length > 0) {
-            setAnswers(cached.answers.slice(0, prospectSetupQuestions.length));
-          }
-          if (cached && cached.setupDeclined === true) {
-            setSetupDeclined(true);
-          }
-        } catch {
-          // Optional fallback storage.
+        const cached = parseCachedProspectState(sessionStorage.getItem(storageKey));
+        if (cached?.token) activeToken = cached.token;
+        if (cached && cached.answers.length > 0) {
+          setAnswers(cached.answers.slice(0, prospectSetupQuestions.length));
+        }
+        if (cached?.setupDeclined) {
+          setSetupDeclined(true);
+        }
+        if (cached && cached.skippedKeys.length > 0) {
+          setSkippedKeys(cached.skippedKeys);
         }
       }
 
@@ -224,7 +286,12 @@ export function ProspectJourneyAssistant({
       try {
         sessionStorage.setItem(
           storageKey,
-          JSON.stringify({ token: payload.token, answers: payload.session.setupAnswers, setupDeclined: false }),
+          JSON.stringify({
+            token: payload.token,
+            answers: payload.session.setupAnswers,
+            setupDeclined: false,
+            skippedKeys: [],
+          }),
         );
       } catch {
         // Ignore storage restrictions.
@@ -288,9 +355,21 @@ export function ProspectJourneyAssistant({
     prevTurnsCountRef.current = turns.length;
   }, [activePanel, turns.length, reduceMotion]);
 
-  function persistLocalCache(nextAnswers: string[], nextDeclined: boolean) {
+  function persistLocalCache(
+    nextAnswers: string[],
+    nextDeclined: boolean,
+    nextSkippedKeys: SetupSlotKey[] = skippedKeys,
+  ) {
     try {
-      sessionStorage.setItem(storageKey, JSON.stringify({ token, answers: nextAnswers, setupDeclined: nextDeclined }));
+      sessionStorage.setItem(
+        storageKey,
+        JSON.stringify({
+          token,
+          answers: nextAnswers,
+          setupDeclined: nextDeclined,
+          skippedKeys: nextSkippedKeys,
+        }),
+      );
     } catch {
       // Optional storage.
     }
@@ -338,12 +417,17 @@ export function ProspectJourneyAssistant({
     }
   }
 
-  async function saveSetupAnswers(nextAnswers: string[]) {
+  async function saveSetupAnswers(
+    nextAnswers: string[],
+    overrides?: { skippedKeys?: SetupSlotKey[]; setupDeclined?: boolean },
+  ) {
+    const nextSkippedKeys = overrides?.skippedKeys ?? skippedKeys;
+    const nextDeclined = overrides?.setupDeclined ?? setupDeclined;
     setAnswers(nextAnswers);
-    if (nextAnswers.length === prospectSetupQuestions.length) {
+    if (isSetupComplete(nextAnswers)) {
       setShowInlineTailoredTest(true);
     }
-    persistLocalCache(nextAnswers, setupDeclined);
+    persistLocalCache(nextAnswers, nextDeclined, nextSkippedKeys);
     if (!token) return;
     await fetch('/api/showcases/prospect-session', {
       method: 'PATCH',
@@ -354,18 +438,29 @@ export function ProspectJourneyAssistant({
       body: JSON.stringify({
         slug,
         setupAnswers: nextAnswers,
-        lastAction: nextAnswers.length === prospectSetupQuestions.length ? 'setup_completed' : 'setup_in_progress',
+        lastAction: isSetupComplete(nextAnswers) ? 'setup_completed' : 'setup_in_progress',
       }),
     }).catch(() => null);
   }
 
+  function resetSetupAnswers() {
+    setSkippedKeys([]);
+    setSetupDeclined(false);
+    void saveSetupAnswers([], { skippedKeys: [], setupDeclined: false });
+  }
+
   function submitSetupStep(rawValue: string) {
     const cleaned = rawValue.trim();
-    if (!cleaned || !activeQuestion) return;
-    const nextAnswers = [...answers, cleaned.slice(0, 400)];
+    if (!cleaned || !activeQuestion || nextSetupIndex < 0 || setupSubmitLockRef.current) return;
+    setupSubmitLockRef.current = true;
+    const nextAnswers = [...answers];
+    while (nextAnswers.length < nextSetupIndex) nextAnswers.push('');
+    nextAnswers[nextSetupIndex] = cleaned.slice(0, 400);
     setSetupInput('');
     setSetupDeclined(false);
-    void saveSetupAnswers(nextAnswers);
+    void saveSetupAnswers(nextAnswers).finally(() => {
+      setupSubmitLockRef.current = false;
+    });
   }
 
   const refreshTestSummary = useCallback(
@@ -417,12 +512,15 @@ export function ProspectJourneyAssistant({
     overrides?: { declineSetup?: boolean; skipKey?: SetupSlotKey | null },
   ) {
     const message = rawValue.trim();
-    if (!message || chatBusy || listeningTarget !== null) return;
+    if (!message || chatBusy || listeningTarget !== null || sendLockRef.current) return;
     if (queuedQuestion !== null && sessionPending) return;
     if (sessionPending && !overrides) {
       setQueuedQuestion(message);
       return;
     }
+    // Synchronous lock: a fast double-tap on an option must not send the same owner turn twice
+    // before the disabled state has re-rendered.
+    sendLockRef.current = true;
     const nextDeclined = overrides?.declineSetup ? true : setupDeclined;
     const nextSkipped = overrides?.skipKey
       ? Array.from(new Set([...skippedKeys, overrides.skipKey]))
@@ -491,7 +589,7 @@ export function ProspectJourneyAssistant({
         syncedAnswers = result.setupAnswers.slice(0, prospectSetupQuestions.length);
         setAnswers(syncedAnswers);
       }
-      persistLocalCache(syncedAnswers, resolvedDeclined);
+      persistLocalCache(syncedAnswers, resolvedDeclined, nextSkipped);
 
       if (result.showEstimateCard) {
         setInlineEstimateMode(result.showEstimateCard);
@@ -512,6 +610,7 @@ export function ProspectJourneyAssistant({
         t('Assistenten kunne ikke svare lige nu. Prøv igen.', 'The assistant could not reply right now. Try again.'),
       );
     } finally {
+      sendLockRef.current = false;
       setChatBusy(false);
     }
   }
@@ -859,43 +958,45 @@ export function ProspectJourneyAssistant({
               <div ref={chatEndRef} />
             </div>
 
-            {turns.length === 0 && options.length === 0 ? (
-              <details className="phone-starters" open={!fresh}>
-                <summary className="min-h-11 cursor-pointer py-3 text-sm text-[var(--text-secondary)]">
-                  {t('Andre spørgsmål', 'Other questions')}
-                </summary>
-                <div role="group" aria-label={t('Hurtige spørgsmål', 'Quick starter questions')} className="flex flex-wrap gap-2">
-                  {starterPrompts.map((prompt) => (
-                    <button
-                      key={prompt}
-                      type="button"
-                      className={`${buttonClass('secondary', 'sm')} !min-h-[44px] max-w-full whitespace-normal rounded-lg text-left`}
-                      disabled={chatBusy || queuedQuestion !== null || listeningTarget !== null}
-                      onClick={() => void sendChatMessage(prompt)}
-                    >
-                      {prompt}
-                    </button>
-                  ))}
+            {/* One suggestion surface at a time: starters before the first turn, then the server's loop options. */}
+            {!hasConversation ? (
+              <div
+                role="group"
+                aria-label={t('Hurtige spørgsmål', 'Quick starter questions')}
+                className="-mx-1 flex snap-x gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none]"
+              >
+                {starterPrompts.map((prompt) => (
                   <button
+                    key={prompt}
                     type="button"
-                    className={`${buttonClass('ghost', 'sm')} !min-h-[44px] rounded-lg`}
-                    onClick={() => setActivePanel('prospect-call')}
+                    className={`${buttonClass('secondary', 'sm')} !min-h-[44px] max-w-[85%] shrink-0 snap-start whitespace-normal rounded-lg text-left`}
+                    disabled={chatBusy || queuedQuestion !== null || listeningTarget !== null}
+                    onClick={() => void sendChatMessage(prompt)}
                   >
-                    <PhoneCall size={14} strokeWidth={1.75} aria-hidden />
-                    {t('Test som din kunde', 'Test how it feels for customers')}
+                    {prompt}
                   </button>
-                </div>
-              </details>
-            ) : null}
-
-            {options.length > 0 ? (
-              <div role="group" aria-label={t('Forslag til svar', 'Suggested replies')} className="flex flex-wrap gap-2">
-                {options.map((option) => (
+                ))}
+                <button
+                  type="button"
+                  className={`${buttonClass('ghost', 'sm')} !min-h-[44px] shrink-0 snap-start rounded-lg`}
+                  onClick={() => setActivePanel('prospect-call')}
+                >
+                  <PhoneCall size={14} strokeWidth={1.75} aria-hidden />
+                  {t('Test som din kunde', 'Test how it feels for customers')}
+                </button>
+              </div>
+            ) : loopOptions.length > 0 ? (
+              <div
+                role="group"
+                aria-label={t('Næste skridt i samtalen', 'Next step in the conversation')}
+                className="-mx-1 flex snap-x gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none]"
+              >
+                {loopOptions.map((option) => (
                   <button
                     key={option}
                     type="button"
-                    className={`${buttonClass('secondary')} !min-h-[44px] max-w-full whitespace-normal rounded-lg text-left`}
-                    disabled={chatBusy || listeningTarget !== null || Boolean(chatInput.trim())}
+                    className={`${buttonClass('secondary')} !min-h-[44px] max-w-[85%] shrink-0 snap-start whitespace-normal rounded-lg text-left`}
+                    disabled={chatBusy || queuedQuestion !== null || listeningTarget !== null || Boolean(chatInput.trim())}
                     onClick={() => void sendChatMessage(option)}
                   >
                     {option}
@@ -1132,6 +1233,23 @@ export function ProspectJourneyAssistant({
             ) : null}
 
             {/* Quiet composer dock */}
+            {setupInProgress ? (
+              <div role="status" className="flex items-center gap-2 text-[12px] text-[var(--muted)]">
+                <span className="flex gap-1" aria-hidden>
+                  {prospectSetupQuestions.map((_, index) => (
+                    <span
+                      key={index}
+                      className={`h-1 w-5 rounded-full ${answeredSlots[index] ? 'bg-[var(--accent-primary)]' : 'bg-[var(--line)]'}`}
+                    />
+                  ))}
+                </span>
+                <span className="tabular-nums">
+                  {isDanish
+                    ? `${answeredSetupCount} af ${prospectSetupQuestions.length} spørgsmål besvaret`
+                    : `${answeredSetupCount} of ${prospectSetupQuestions.length} questions answered`}
+                </span>
+              </div>
+            ) : null}
             <form
               onSubmit={(event) => {
                 event.preventDefault();
@@ -1231,14 +1349,28 @@ export function ProspectJourneyAssistant({
 
                   {answers.length > 0 ? (
                     <div className="space-y-2">
-                      {answers.map((answer, index) => (
-                        <div key={index} className="rounded-lg bg-[var(--surface-raised)] p-3 text-[13px]">
-                          <p className="text-[12px] text-[var(--muted)]">
-                            {prospectSetupQuestions[index]?.[isDanish ? 0 : 1]}
-                          </p>
-                          <p className="mt-1 break-words text-[var(--text)]">{answer}</p>
-                        </div>
-                      ))}
+                      {setupAnswerRows(answers).map(({ index, answer, skipped }) => {
+                        const label = prospectSetupQuestions[index]?.[isDanish ? 0 : 1];
+                        if (skipped) {
+                          return (
+                            <div
+                              key={index}
+                              className="flex items-center justify-between gap-3 rounded-lg border border-dashed border-[var(--line)] px-3 py-2 text-[12px]"
+                            >
+                              <span className="min-w-0 break-words text-[var(--muted)]">{label}</span>
+                              <span className="shrink-0 font-medium text-[var(--muted)]">
+                                {t('Sprunget over', 'Skipped')}
+                              </span>
+                            </div>
+                          );
+                        }
+                        return (
+                          <div key={index} className="rounded-lg bg-[var(--surface-raised)] p-3 text-[13px]">
+                            <p className="text-[12px] text-[var(--muted)]">{label}</p>
+                            <p className="mt-1 break-words text-[var(--text)]">{answer}</p>
+                          </div>
+                        );
+                      })}
                     </div>
                   ) : null}
 
@@ -1253,6 +1385,15 @@ export function ProspectJourneyAssistant({
                     </div>
                   ) : null}
 
+                  {setupDeclined ? (
+                    <p className="text-[12px] text-[var(--text-secondary)]">
+                      {t(
+                        'Du har sprunget opsætningen over, så assistenten spørger ikke mere. Nulstil for at rette svar.',
+                        'You skipped setup, so the assistant will not ask again. Reset to edit your answers.',
+                      )}
+                    </p>
+                  ) : null}
+
                   {activeQuestion ? (
                     <form
                       className="space-y-3"
@@ -1263,8 +1404,8 @@ export function ProspectJourneyAssistant({
                     >
                       <label htmlFor="prospect-setup-answer" className="block text-[13px] font-medium text-[var(--text)]">
                         {t(
-                          `Spørgsmål ${answers.length + 1} af ${prospectSetupQuestions.length}: `,
-                          `Question ${answers.length + 1} of ${prospectSetupQuestions.length}: `,
+                          `Spørgsmål ${nextSetupIndex + 1} af ${prospectSetupQuestions.length}: `,
+                          `Question ${nextSetupIndex + 1} of ${prospectSetupQuestions.length}: `,
                         )}
                         {activeQuestion[isDanish ? 0 : 1]}
                       </label>
@@ -1313,7 +1454,7 @@ export function ProspectJourneyAssistant({
                     <button
                       type="button"
                       className={`${buttonClass('ghost', 'sm')} !min-h-[44px]`}
-                      onClick={() => void saveSetupAnswers([])}
+                      onClick={resetSetupAnswers}
                     >
                       {t('Nulstil og ret svar', 'Reset & edit answers')}
                     </button>

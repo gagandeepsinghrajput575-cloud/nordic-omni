@@ -45,6 +45,7 @@ export function GlobalPortalAiDock({
   const [threads, setThreads] = useState<ChatThreadSummary[]>([]);
   const [chatState, setChatState] = useState<ChatState>(() => DEFAULT_CHAT_STATE(tenantId));
   const abortRef = useRef<AbortController | null>(null);
+  const autoOpened = useRef(false);
 
   const loadWorkspaceChat = useCallback(async () => {
     abortRef.current?.abort();
@@ -97,6 +98,8 @@ export function GlobalPortalAiDock({
       setLoaded(true);
     } catch (cause) {
       if (controller.signal.aborted) return;
+      // An auto-opened drawer that cannot load is worse than no drawer.
+      if (autoOpened.current) setOpen(false);
       setLoadError(
         cause instanceof Error
           ? cause.message
@@ -114,7 +117,14 @@ export function GlobalPortalAiDock({
 
   const launcher = useRef<HTMLButtonElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
-  useEffect(() => { setOpen(false); }, [pathname]);
+  const lastPath = useRef(pathname);
+  // Close on navigation only - never on mount, or the auto-open below is
+  // immediately undone (React also double-invokes effects in development).
+  useEffect(() => {
+    if (lastPath.current === pathname) return;
+    lastPath.current = pathname;
+    setOpen(false);
+  }, [pathname]);
   useEffect(() => { if (open) closeButton.current?.focus(); }, [open]);
 
   const handleOpen = useCallback(() => {
@@ -139,6 +149,19 @@ export function GlobalPortalAiDock({
       window.removeEventListener('scalix:demo-mode-enter', onEnterDemo);
       window.removeEventListener('scalix:demo-mode-exit', onExitDemo);
     };
+  }, [handleOpen, pathname]);
+
+  // Auto-engage once per session: a client opening the app should be met by a
+  // question, not by a button. Skipped on the full-page assistant, when the
+  // guide is already open, and after the first auto-open in this session.
+  useEffect(() => {
+    if (pathname?.startsWith('/portal/chat')) return;
+    if (autoOpened.current) return;
+    if (sessionStorage.getItem('omni-ai-dock-auto') === '1') return;
+    if (document.getElementById('portal-guide-dock')?.childElementCount) return;
+    autoOpened.current = true;
+    sessionStorage.setItem('omni-ai-dock-auto', '1');
+    handleOpen();
   }, [handleOpen, pathname]);
 
   // Keep the drawer above the on-screen keyboard on phones.
@@ -170,10 +193,10 @@ export function GlobalPortalAiDock({
           onClick={handleOpen}
           aria-label={label}
           title={label}
-          className="max-xl:[body:has(#portal-guide-dock:not(:empty))_&]:hidden fixed bottom-5 right-5 z-40 inline-flex h-12 w-12 items-center justify-center rounded-full border border-[var(--accent-line)] bg-[var(--accent-primary)] text-white shadow-lg transition-transform hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)]"
+          className="max-xl:[body:has(#portal-guide-dock:not(:empty))_&]:hidden fixed bottom-5 right-5 z-40 inline-flex h-14 w-14 items-center justify-center rounded-full border border-[var(--accent-line)] bg-[var(--accent-primary)] text-white shadow-lg transition-transform hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)]"
           style={{ bottom: keyboardInset ? keyboardInset + 20 : 'calc(max(var(--portal-tabbar-h, 0px), env(safe-area-inset-bottom)) + 16px)' }}
         >
-          <Sparkles size={20} strokeWidth={1.85} aria-hidden />
+          <Sparkles size={24} strokeWidth={1.85} aria-hidden />
         </button>
       ) : null}
 

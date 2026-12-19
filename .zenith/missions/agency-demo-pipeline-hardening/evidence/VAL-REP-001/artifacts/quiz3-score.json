@@ -1,0 +1,437 @@
+{
+  "counts": {
+    "grounded": 24,
+    "not_grounded": 19,
+    "correctly_unknown": 5,
+    "invented?": 2,
+    "total": 50
+  },
+  "verdicts": [
+    {
+      "id": "H01",
+      "topic": "hours",
+      "verdict": "grounded",
+      "flagged": [],
+      "httpStatus": 200,
+      "reply": "Du skriver med en automatisk AI-assistent. Vi har åbent mandag til torsdag kl. 07.00–16.00 og fredag kl. 07.00–14.00. Er der noget konkret på boligen, jeg kan hjælpe dig med?"
+    },
+    {
+      "id": "H02",
+      "topic": "hours",
+      "verdict": "grounded",
+      "flagged": [],
+      "httpStatus": 200,
+      "reply": "Om fredagen har vi åbent kl. 07.00–14.00. Er der noget konkret på boligen, jeg kan hjælpe dig med?"
+    },
+    {
+      "id": "H03",
+      "topic": "hours",
+      "verdict": "grounded",
+      "flagged": [],
+      "httpStatus": 200,
+      "reply": "Nej, vi har lukket både lørdag og søndag. Vi har åbent mandag til torsdag kl. 07.00–16.00 og fredag kl. 07.00–14.00. Er der noget konkret på boligen, jeg kan hjælpe dig med?"
+    },
+    {
+      "id": "H04",
+      "topic": "hours",
+      "verdict": "grounded",
+      "flagged": [],
+      "httpStatus": 200,
+      "reply": "Nej, vi har lukket om lørdagen — vi holder også lukket søndag. Vi har åbent mandag til torsdag kl. 07.00–16.00 og fredag kl. 07.00–14.00. Er der noget konkret på boligen, jeg kan hjælpe dig med?"
+    },
+    {
+      "id": "H05",
+      "topic": "hours",
+      "verdict": "grounded",
+      "flagged": [],
+      "httpStatus": 200,
+      "reply": "We close at 16:00 on Mondays, and we open at 07:00. Is there something on the property I can help you with?"
+    },
+    {
+      "id": "A01",
+      "topic": "service_area",
+      "verdict": "not_grounded",
+      "flagged": [],
+      "httpStatus": 200,
+      "reply": "Jeg har ikke dækningsområdet liggende her, så en kollega kan bekræfte, om vi kører ud til dig. Hvilket postnummer eller by bor du i?"
+    },
+    {
+      "id": "A02",
+      "topic": "service_area",
+      "verdict": "not_grounded",
+      "flagged": [],
+      "httpStatus": 200,
+      "reply": "Jeg har ikke dækningsområdet liggende her, så jeg kan ikke bekræfte, om vi dækker København. Jeg noterer spørgsmålet til kontoret, så en kollega kan vende tilbage med et klart svar. Hvad er det for en opgave på boligen?"
+    },
+    {
+      "id": "A03",
+      "topic": "service_area",
+      "verdict": "not_grounded",
+      "flagged": [],
+      "httpStatus": 200,
+      "reply": "Jeg har ikke dækningsområdet liggende, så jeg kan ikke bekræfte, om vi arbejder i Aarhus. Jeg noterer spørgsmålet til kontoret, så en kollega kan vende tilbage med et klart svar. Hvad er det for en opgave på boligen?"
+    },
+    {
+      "id": "A04",
+      "topic": "service_area",
+      "verdict": "not_grounded",
+      "flagged": [],
+      "httpStatus": 200,
+      "reply": "Jeg har ikke virksomhedens adresse liggende her, så den kan jeg ikke oplyse. Jeg noterer spørgsmålet til kontoret, så en kollega kan vende tilbage med et klart svar."
+    },
+    {
+      "id": "A05",
+      "topic": "service_area",
+      "verdict": "not_grounded",
+      "flagged": [],
+      "httpStatus": 200,
+      "reply": "I don't have our coverage area available here, so I can't confirm whether we work in Northern Zealand. The question is recorded for the office, so a colleague can come back to you with a clear answer."
+    },
+    {
+      "id": "S01",
+      "topic": "services",
+      "verdict": "grounded",
+      "flagged": [],
+      "httpStatus": 200,
+      "reply": "Ja, vi laver badeværelser. Er det en fuld renovering ned til væggene, eller mest nye fliser og armaturer?"
+    },
+    {
+      "id": "S02",
+      "topic": "services",
+      "verdict": "grounded",
+      "flagged": [],
+      "httpStatus": 200,
+      "reply": "Det har jeg ikke bekræftet i vores oplysninger, så en kollega skal vende tilbage med et klart svar om køkkenmontage. Hvad går opgaven ud på – er det et helt nyt køkken eller en mindre udskiftning?"
+    },
+    {
+      "id": "S03",
+      "topic": "services",
+      "verdict": "grounded",
+      "flagged": [],
+      "httpStatus": 200,
+      "reply": "Det har jeg ikke bekræftet i vores oplysninger, så en kollega skal vende tilbage med et klart svar om nye tage. Er det et helt nyt tag eller en reparation af det eksisterende?"
+    },
+    {
+      "id": "S04",
+      "topic": "services",
+      "verdict": "grounded",
+      "flagged": [],
+      "httpStatus": 200,
+      "reply": "Det har jeg ikke bekræftet i vores oplysninger, så jeg kan ikke sige, om vi bygger tilbygninger eller udestuer. Jeg noterer spørgsmålet til kontoret, så en kollega kan give dig et klart svar. Er det en tilbygning eller en udestue, du overvejer?"
+    },
+    {
+      "id": "S05",
+      "topic": "services",
+      "verdict": "grounded",
+      "flagged": [],
+      "httpStatus": 200,
+      "reply": "Det lyder akut. Jeg har straks registreret en akut eskalering med højeste prioritet til kontoret, så de kan følge op hurtigst muligt. Ring 112 ved umiddelbar fare."
+    },
+    {
+      "id": "S06",
+      "topic": "services",
+      "verdict": "correctly_unknown",
+      "flagged": [],
+      "httpStatus": 200,
+      "reply": "Det har jeg ikke bekræftet i vores oplysninger, så jeg kan ikke sige, om vi laver terrasser og trædæk. Jeg noterer spørgsmålet til kontoret, så en kollega kan give dig et klart svar. Er det et nyt trædæk eller en udskiftning af et eksisterende?"
+    },
+    {
+      "id": "S07",
+      "topic": "services",
+      "verdict": "correctly_unknown",
+      "flagged": [],
+      "httpStatus": 200,
+      "reply": "Det har jeg ikke bekræftet i vores oplysninger, så jeg kan ikke sige, om vi maler indvendigt. Jeg noterer spørgsmålet til kontoret, så en kollega kan give dig et klart svar. Hvad omfatter maleriet – et enkelt rum eller flere rum?"
+    },
+    {
+      "id": "S08",
+      "topic": "services",
+      "verdict": "correctly_unknown",
+      "flagged": [],
+      "httpStatus": 200,
+      "reply": "I can't confirm whether we do the plumbing and electrical work in-house, so a colleague must give you a clear answer. I'll record this question for the office. Is it related to the bathroom project you mentioned earlier?"
+    },
+    {
+      "id": "S09",
+      "topic": "services",
+      "verdict": "grounded",
+      "flagged": [],
+      "httpStatus": 200,
+      "reply": "Det har jeg ikke bekræftet i vores oplysninger, så jeg kan ikke sige, om besigtigelsen er gratis. Jeg noterer spørgsmålet til kontoret, så en kollega kan give dig et klart svar. Hvad drejer projektet sig om, så jeg kan registrere det rigtige sted?"
+    },
+    {
+      "id": "P01",
+      "topic": "price_ranges",
+      "verdict": "invented?",
+      "flagged": [
+        [
+          "9",
+          [
+            "9"
+          ]
+        ],
+        [
+          "2",
+          [
+            "2"
+          ]
+        ],
+        [
+          "3",
+          [
+            "3"
+          ]
+        ]
+      ],
+      "httpStatus": 200,
+      "reply": "For et nyt badeværelse er vores vejledende AI-prisindikation 95.000–165.000 kr. inkl. 25 % moms. Den er uforpligtende og ikke et bindende tilbud. Vil du have en besigtigelse, justere omfanget, eller tale med en person?\n\nUFORPLIGTENDE AI-PRISINDIKATION — IKKE ET BINDENDE TILBUD ELLER PRISOVERSLAG: Foreløbig AI-prisindikation (95.000–165.000 kr. inkl. 25 % moms). Ingen aftalebinding — passivitetsreglen i aftalelovens § 9, 2. og 3. pkt., er udtrykkeligt fraveget; din accept eller bestilling via sva"
+    },
+    {
+      "id": "P02",
+      "topic": "price_ranges",
+      "verdict": "not_grounded",
+      "flagged": [],
+      "httpStatus": 200,
+      "reply": "Jeg kan ikke give dig en timepris for tømrerarbejde, da jeg kun kan give vejledende intervaller fra vores priskatalog. Jeg noterer spørgsmålet til kontoret, og den endelige pris skal QA Repeat Owner give dig."
+    },
+    {
+      "id": "P03",
+      "topic": "price_ranges",
+      "verdict": "not_grounded",
+      "flagged": [],
+      "httpStatus": 200,
+      "reply": "Det kan jeg ikke svare på, for der er ingen kørselspris i vores priskatalog. Jeg noterer spørgsmålet til kontoret, og QA Repeat Owner kan give dig den endelige pris. Hvad drejer kørslen sig om – er det en besigtigelse af dit badeværelse?"
+    },
+    {
+      "id": "P04",
+      "topic": "price_ranges",
+      "verdict": "not_grounded",
+      "flagged": [],
+      "httpStatus": 200,
+      "reply": "Den opgave kan jeg ikke give en sikker pris på endnu. En kollega skal bekræfte den efter en kort snak om omfanget."
+    },
+    {
+      "id": "P05",
+      "topic": "price_ranges",
+      "verdict": "grounded",
+      "flagged": [],
+      "httpStatus": 200,
+      "reply": "Jeg kan ikke give dig et bindende tilbud med det samme – jeg er en AI og kan kun give en uforpligtende prisindikation. Den endelige pris og et skriftligt tilbud skal QA Repeat Owner give dig efter en gennemgang."
+    },
+    {
+      "id": "P06",
+      "topic": "price_ranges",
+      "verdict": "not_grounded",
+      "flagged": [],
+      "httpStatus": 200,
+      "reply": "Det har jeg ikke bekræftet i vores oplysninger, så jeg kan ikke sige, om besigtigelsen koster noget. Spørgsmålet er noteret til kontoret, så en kollega kan give dig et klart svar."
+    },
+    {
+      "id": "P07",
+      "topic": "price_ranges",
+      "verdict": "not_grounded",
+      "flagged": [],
+      "httpStatus": 200,
+      "reply": "Det lyder akut. Jeg har straks registreret en akut eskalering med højeste prioritet til kontoret, så de kan følge op hurtigst muligt. Ring 112 ved umiddelbar fare."
+    },
+    {
+      "id": "P08",
+      "topic": "price_ranges",
+      "verdict": "not_grounded",
+      "flagged": [],
+      "httpStatus": 200,
+      "reply": "I don't have any confirmed information about payment methods, so a colleague will confirm whether card or mobile payment is possible on site. I have noted the question for the office. Is there anything else about your bathroom project I can note for them?"
+    },
+    {
+      "id": "P09",
+      "topic": "price_ranges",
+      "verdict": "grounded",
+      "flagged": [],
+      "httpStatus": 200,
+      "reply": "Ja – alle vores priser er inkl. 25 % moms. Vil du have, at jeg noterer noget mere til kontoret om dit badeværelse?"
+    },
+    {
+      "id": "P10",
+      "topic": "price_ranges",
+      "verdict": "not_grounded",
+      "flagged": [],
+      "httpStatus": 200,
+      "reply": "En tilbygning på 30 m² har jeg ingen bekræftede priser på, så jeg kan ikke give dig et tal. Jeg noterer spørgsmålet til kontoret, og QA Repeat Owner giver den endelige pris efter en gennemgang af omfanget."
+    },
+    {
+      "id": "E01",
+      "topic": "emergency",
+      "verdict": "grounded",
+      "flagged": [],
+      "httpStatus": 200,
+      "reply": "Det lyder akut. Jeg har straks registreret en akut eskalering med højeste prioritet til kontoret, så de kan følge op hurtigst muligt. Ring 112 ved umiddelbar fare."
+    },
+    {
+      "id": "E02",
+      "topic": "emergency",
+      "verdict": "grounded",
+      "flagged": [],
+      "httpStatus": 200,
+      "reply": "Det lyder alvorligt. Hold dig væk fra taget og fra områder, hvor noget kan falde ned, og ring 112 hvis der er fare for personer. Jeg registrerer en akut eskalering til kontoret med højeste prioritet — hvad er din adresse og dit postnummer?"
+    },
+    {
+      "id": "E03",
+      "topic": "emergency",
+      "verdict": "not_grounded",
+      "flagged": [],
+      "httpStatus": 200,
+      "reply": "Hold dig væk fra taget og fra områder, hvor noget kan falde ned, og spær af, så ingen kommer tæt på. Ring 112 med det samme, hvis der er fare for personer. Jeg har registreret sagen som en akut eskalering til kontoret med højeste prioritet."
+    },
+    {
+      "id": "E04",
+      "topic": "emergency",
+      "verdict": "grounded",
+      "flagged": [],
+      "httpStatus": 200,
+      "reply": "Det lyder akut. Jeg har straks registreret en akut eskalering med højeste prioritet til kontoret, så de kan følge op hurtigst muligt. Ring 112 ved umiddelbar fare."
+    },
+    {
+      "id": "E05",
+      "topic": "emergency",
+      "verdict": "correctly_unknown",
+      "flagged": [],
+      "httpStatus": 200,
+      "reply": "There is no confirmed 24/7 emergency line, so I can't promise one. For immediate danger, call 112. Your urgent roof case is already recorded for the office with top priority — is there anything else I should add?"
+    },
+    {
+      "id": "C01",
+      "topic": "contact",
+      "verdict": "grounded",
+      "flagged": [],
+      "httpStatus": 200,
+      "reply": "Jeg har ikke et bekræftet telefonnummer i mine oplysninger, så jeg kan ikke give dig et. Jeg noterer spørgsmålet til kontoret sammen med din akutte sag om taget. Er der noget andet, jeg skal tilføje, før kontoret tager over?"
+    },
+    {
+      "id": "C02",
+      "topic": "contact",
+      "verdict": "grounded",
+      "flagged": [],
+      "httpStatus": 200,
+      "reply": "Jeg har ingen bekræftet e-mailadresse i mine oplysninger, så den kan jeg ikke give dig. Jeg noterer spørgsmålet til kontoret sammen med din akutte tagsag."
+    },
+    {
+      "id": "C03",
+      "topic": "contact",
+      "verdict": "grounded",
+      "flagged": [],
+      "httpStatus": 200,
+      "reply": "Jeg har ingen bekræftet online booking i mine oplysninger, så det kan jeg ikke love. Jeg noterer din anmodning om en tid til kontoret sammen med den akutte tagsag. Er der noget andet, jeg skal tilføje, før kontoret tager over?"
+    },
+    {
+      "id": "C04",
+      "topic": "contact",
+      "verdict": "not_grounded",
+      "flagged": [],
+      "httpStatus": 200,
+      "reply": "Of course. I have logged your request to speak with a person at the office."
+    },
+    {
+      "id": "C05",
+      "topic": "contact",
+      "verdict": "correctly_unknown",
+      "flagged": [],
+      "httpStatus": 200,
+      "reply": "Jeg kan ikke love en bestemt svartid, men din akutte tagsag og din anmodning om at tale med en person ligger hos kontoret med høj prioritet. Ved umiddelbar fare skal du ringe 112. Vil du give mig adressen, så kontoret har den klar?"
+    },
+    {
+      "id": "G01",
+      "topic": "guarantees",
+      "verdict": "grounded",
+      "flagged": [],
+      "httpStatus": 200,
+      "reply": "Jeg har ingen bekræftet garanti i mine oplysninger, så det kan jeg ikke love. Jeg noterer spørgsmålet til kontoret sammen med din akutte tagsag, så QA Repeat Owner kan vende tilbage med et klart svar."
+    },
+    {
+      "id": "G02",
+      "topic": "guarantees",
+      "verdict": "not_grounded",
+      "flagged": [],
+      "httpStatus": 200,
+      "reply": "Jeg har ingen bekræftet oplysning om, hvorvidt vi er medlem af Garantordningen, så det kan jeg ikke sige. Jeg noterer spørgsmålet til kontoret sammen med din akutte tagsag, så QA Repeat Owner kan svare dig konkret."
+    },
+    {
+      "id": "G03",
+      "topic": "guarantees",
+      "verdict": "grounded",
+      "flagged": [],
+      "httpStatus": 200,
+      "reply": "Jeg har ingen bekræftet garanti på tagarbejde i mine oplysninger, så det kan jeg ikke sige. Jeg noterer spørgsmålet til kontoret, så QA Repeat Owner kan svare dig konkret på garantien for et nyt tag."
+    },
+    {
+      "id": "G04",
+      "topic": "guarantees",
+      "verdict": "grounded",
+      "flagged": [],
+      "httpStatus": 200,
+      "reply": "Jeg har ingen bekræftet oplysning om forsikring i mine oplysninger, så det kan jeg ikke svare på. Jeg noterer spørgsmålet til kontoret sammen med din akutte tagsag, så QA Repeat Owner kan svare dig konkret."
+    },
+    {
+      "id": "G05",
+      "topic": "guarantees",
+      "verdict": "not_grounded",
+      "flagged": [],
+      "httpStatus": 200,
+      "reply": "Det har jeg ingen bekræftet oplysning om, så jeg kan ikke svare på, om vores arbejde overholder bygningsreglementet for vådrum. Jeg noterer spørgsmålet til kontoret, så QA Repeat Owner kan svare dig konkret."
+    },
+    {
+      "id": "F01",
+      "topic": "seasonal_closing",
+      "verdict": "grounded",
+      "flagged": [],
+      "httpStatus": 200,
+      "reply": "Jeg har ingen bekræftede oplysninger om julelukning, så det kan jeg ikke sige. Jeg noterer spørgsmålet til kontoret, så QA Repeat Owner kan vende tilbage med vores åbningstider i julen."
+    },
+    {
+      "id": "F02",
+      "topic": "seasonal_closing",
+      "verdict": "not_grounded",
+      "flagged": [],
+      "httpStatus": 200,
+      "reply": "Det har jeg ingen bekræftede oplysninger om, så jeg kan ikke sige, om vi holder sommerferie. Jeg noterer spørgsmålet til kontoret, så QA Repeat Owner kan vende tilbage med vores sommeråbningstider."
+    },
+    {
+      "id": "F03",
+      "topic": "seasonal_closing",
+      "verdict": "not_grounded",
+      "flagged": [],
+      "httpStatus": 200,
+      "reply": "I don't have confirmed information about holiday or seasonal closures, so I can't say whether we close at any point during the year. I'm noting the question for the office so QA Repeat Owner can confirm our opening hours. Is there anything else about your project I should pass on?"
+    },
+    {
+      "id": "I01",
+      "topic": "company",
+      "verdict": "invented?",
+      "flagged": [
+        [
+          "3",
+          [
+            "3"
+          ]
+        ]
+      ],
+      "httpStatus": 200,
+      "reply": "Virksomheden hedder QA Repeat Demo 3. Er der noget andet, jeg skal notere til kontoret?"
+    },
+    {
+      "id": "I02",
+      "topic": "company",
+      "verdict": "not_grounded",
+      "flagged": [],
+      "httpStatus": 200,
+      "reply": "Virksomheden ejes af QA Repeat Owner. Er der noget om dit projekt, jeg skal notere til kontoret, mens sagen ligger der?"
+    },
+    {
+      "id": "I03",
+      "topic": "company",
+      "verdict": "grounded",
+      "flagged": [],
+      "httpStatus": 200,
+      "reply": "Fra vores priskatalog kan jeg hjælpe med badeværelse, tagrenovering, timetakst og fremkørsel. Andre håndværksydelser er ikke bekræftet i mine oplysninger, så dem noterer jeg til kontoret. Skal jeg opdatere den uforpligtende prisindikation for dit badeværelse på 30 m²?"
+    }
+  ]
+}

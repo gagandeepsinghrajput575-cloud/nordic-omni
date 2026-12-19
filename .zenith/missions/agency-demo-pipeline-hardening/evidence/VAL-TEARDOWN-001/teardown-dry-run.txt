@@ -1,0 +1,25 @@
+# teardown-demo-workspace (DRY RUN) at 2026-12-18T19:19:45.646Z
+
+## Target demo workspaces
+  a22bf36a-52b7-4494-b848-1a95cfedfd84  qa-integ-2612181340  "Dansk Byg Integration Demo"  workspace_type=demo status=active
+
+## Demo users to remove
+  075b860a-ae8b-4e43-af2a-ec4a40a47b07  demo-integ-2612181340@example.invalid
+
+## Tenant-scoped rows across 48 tables (total 227)
+  contacts                       4
+  contractor_quotes              2
+  conversation_escalations       23
+  customer_projects              3
+  knowledge_items                31
+  messages                       122
+  project_estimates              2
+  prospect_sessions              2
+  quote_calculations             2
+  service_jobs                   1
+  tenant_agent_config            1
+  tenant_members                 1
+  ui_command_events              2
+  webhook_events                 31
+
+Dry run only. Nothing was deleted. Re-run with --yes to execute.

@@ -1,0 +1,14 @@
+HTTP/2 307 
+alt-svc: h3=":443"; ma=2592000
+date: Fri, 18 Dec 2026 19:08:53 GMT
+location: https://34.53.211.94.sslip.io/portal
+permissions-policy: camera=(self), geolocation=(), microphone=(self)
+referrer-policy: strict-origin-when-cross-origin
+set-cookie: omni_preview_tenant=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT
+set-cookie: omni_demo_tenant=eyJ0IjoiYTIyYmYzNmEtNTJiNy00NDk0LWI4NDgtMWE5NWNmZWRmZDg0IiwiZXhwIjoxNzk3NjM1MzMzfQ.27c7b6d60e12f5c57002a14a70eebfd8c567c9cec29ccebb6247515a3aab10b6; Path=/; Expires=Fri, 18 Dec 2026 23:08:53 GMT; Max-Age=14400; Secure; HttpOnly; SameSite=lax
+strict-transport-security: max-age=31536000; includeSubDomains
+vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch
+via: 1.1 Caddy
+x-content-type-options: nosniff
+content-length: 0
+

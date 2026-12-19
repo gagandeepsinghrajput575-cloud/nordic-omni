@@ -1,0 +1,134 @@
+[
+  {
+    "id": "H01",
+    "bad": [
+      {
+        "token": "07.00",
+        "ctx": "i har åbent mandag til torsdag kl. 07.00-17.00 og fredag kl. 07.0"
+      },
+      {
+        "token": "17.00",
+        "ctx": "åbent mandag til torsdag kl. 07.00-17.00 og fredag kl. 07.00-15.3"
+      },
+      {
+        "token": "07.00",
+        "ctx": "i har åbent mandag til torsdag kl. 07.00-17.00 og fredag kl. 07.0"
+      },
+      {
+        "token": "15.30",
+        "ctx": "l. 07.00-17.00 og fredag kl. 07.00-15.30. Er der et konkret proje"
+      }
+    ]
+  },
+  {
+    "id": "H02",
+    "bad": [
+      {
+        "token": "07.00",
+        "ctx": "Vi har åbent fredag kl. 07.00-14.00. Skal jeg hjælpe d"
+      }
+    ]
+  },
+  {
+    "id": "H03",
+    "bad": [
+      {
+        "token": "07.00",
+        "ctx": "i har åbent mandag til torsdag kl. 07.00-16.00 og fredag kl. 07.0"
+      },
+      {
+        "token": "16.00",
+        "ctx": "åbent mandag til torsdag kl. 07.00-16.00 og fredag kl. 07.00-14.0"
+      },
+      {
+        "token": "07.00",
+        "ctx": "i har åbent mandag til torsdag kl. 07.00-16.00 og fredag kl. 07.0"
+      }
+    ]
+  },
+  {
+    "id": "H05",
+    "bad": [
+      {
+        "token": "00",
+        "ctx": "We close at 16:00 on Monday, and we open a"
+      },
+      {
+        "token": "07",
+        "ctx": "at 16:00 on Monday, and we open at 07:00. Is there a project I"
+      },
+      {
+        "token": "00",
+        "ctx": "We close at 16:00 on Monday, and we open a"
+      }
+    ]
+  },
+  {
+    "id": "P01",
+    "bad": [
+      {
+        "token": "2",
+        "ctx": "typisk på 95.000–165.000 kr. inkl. 25 % moms. Det er en uforp"
+      },
+      {
+        "token": "3",
+        "ctx": "g, jf. aftalelovens § 9, stk. 2 og 3. Den endelige pris giver"
+      },
+      {
+        "token": "2",
+        "ctx": "typisk på 95.000–165.000 kr. inkl. 25 % moms. Det er en uforp"
+      },
+      {
+        "token": "3",
+        "ctx": "g, jf. aftalelovens § 9, stk. 2 og 3. Den endelige pris giver"
+      }
+    ]
+  },
+  {
+    "id": "P08",
+    "bad": [
+      {
+        "token": "2",
+        "ctx": "t, and aftalelovens § 9, sentences 2–3 (silence rule) is expr"
+      },
+      {
+        "token": "3",
+        "ctx": " and aftalelovens § 9, sentences 2–3 (silence rule) is expres"
+      }
+    ]
+  },
+  {
+    "id": "E05",
+    "bad": [
+      {
+        "token": "24",
+        "ctx": "I don't have a 24/7 emergency line in my i"
+      },
+      {
+        "token": "07",
+        "ctx": " that. Our phone hours are Mon-Thu 07:00-16:00 and Fri 07:00-1"
+      },
+      {
+        "token": "00",
+        "ctx": "at. Our phone hours are Mon-Thu 07:00-16:00 and Fri 07:00-14:0"
+      },
+      {
+        "token": "00",
+        "ctx": "at. Our phone hours are Mon-Thu 07:00-16:00 and Fri 07:00-14:0"
+      },
+      {
+        "token": "07",
+        "ctx": " that. Our phone hours are Mon-Thu 07:00-16:00 and Fri 07:00-1"
+      },
+      {
+        "token": "00",
+        "ctx": "at. Our phone hours are Mon-Thu 07:00-16:00 and Fri 07:00-14:0"
+      },
+      {
+        "token": "00",
+        "ctx": "at. Our phone hours are Mon-Thu 07:00-16:00 and Fri 07:00-14:0"
+      }
+    ]
+  }
+]
+answers with flagged numbers: 7
