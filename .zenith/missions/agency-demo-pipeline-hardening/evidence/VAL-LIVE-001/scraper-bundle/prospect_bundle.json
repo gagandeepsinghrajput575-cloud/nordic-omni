@@ -1,0 +1,112 @@
+{
+  "meta": {
+    "schema_version": "2.0",
+    "slug": "toemrer-snedker-bjarne-kirkegaard",
+    "scraped_at": "2026-12-19T07:44:42.249315Z",
+    "source_mode": "direct_links"
+  },
+  "company": {
+    "name": "Tømrer & Snedker Bjarne Kirkegaard",
+    "domain": "bjarnekirkegaard.dk",
+    "website_url": "https://bjarnekirkegaard.dk/",
+    "website_status": "own_domain",
+    "ssl_valid": true,
+    "city": "Valby",
+    "trade": "Tømrer og snedker",
+    "phone": "61 71 77 55",
+    "email": "mail@bjarnekirkegaard.dk",
+    "address": null,
+    "cvr_if_found": null,
+    "services": [
+      "Terrasser",
+      "Ombygning",
+      "Snedkerarbejde",
+      "Reparation og bevaring",
+      "Udvalgte projekter",
+      "Terrasse med rækværk",
+      "Indbygningsskabe",
+      "Overdækning"
+    ],
+    "business_hours": {},
+    "knowledge_items": []
+  },
+  "brand": {
+    "accent_hex": "#106040",
+    "secondary_hex": "#111318",
+    "logo_file": null,
+    "heading_font": "Montserrat",
+    "body_font": "Arial",
+    "surface_tone": "editorial-light"
+  },
+  "gbp": {
+    "url": null,
+    "rating": null,
+    "review_count": null,
+    "unanswered_count": null,
+    "closing_time": null,
+    "hours_state": "missing",
+    "verified_maps_rank": null,
+    "captures": {},
+    "unanswered_samples": []
+  },
+  "assets": {
+    "site_hero": "site_hero.png",
+    "site_contact": "site_contact.png",
+    "sharpness_scores": {
+      "site_hero.png": 2436.5,
+      "site_contact.png": 3009.7
+    },
+    "photos": [
+      {
+        "source": "website",
+        "file": "photos/photo_01.webp",
+        "width": 820,
+        "height": 920,
+        "sharpness": 1085.0,
+        "has_face": false,
+        "crop_box": {
+          "x": 0.175,
+          "y": 0.0,
+          "width": 0.6685,
+          "height": 1.0
+        },
+        "muted_swatch": "#896D4D"
+      },
+      {
+        "source": "website",
+        "file": "photos/photo_02.webp",
+        "width": 820,
+        "height": 920,
+        "sharpness": 1185.5,
+        "has_face": false,
+        "crop_box": {
+          "x": 0.1807,
+          "y": 0.0,
+          "width": 0.6689,
+          "height": 1.0
+        },
+        "muted_swatch": "#6C5640"
+      },
+      {
+        "source": "website",
+        "file": "photos/photo_03.webp",
+        "width": 820,
+        "height": 920,
+        "sharpness": 235.3,
+        "has_face": false,
+        "crop_box": {
+          "x": 0.2607,
+          "y": 0.0,
+          "width": 0.6689,
+          "height": 1.0
+        },
+        "muted_swatch": "#786C5E"
+      }
+    ]
+  },
+  "loom_config": {
+    "recommended_angle": 1,
+    "include_maps_rank_line": false,
+    "part1_script_filled": "Hi there, we put this demo together for Tømrer & Snedker Bjarne Kirkegaard. Let's take a quick look."
+  }
+}

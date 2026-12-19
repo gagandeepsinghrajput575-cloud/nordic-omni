@@ -1,6 +1,7 @@
 import { legacyQuantity, explicitHours } from '../estimation';
 import { emergencyFee } from '../showcase/receptionist-guard';
 import { receptionistFacts } from '../showcase/receptionist-facts';
+import { parseRateCard } from '@/lib/pricing/rate-card';
 import {
   appendChatMessage,
   ensureChatEstimateCalculation,
@@ -421,6 +422,7 @@ export async function handleReceptionistTextTurn({
       ? { min: estimateView.minimum, max: estimateView.maximum }
       : null,
     customerAcceptanceIntent: acceptanceIntent,
+    rateCard: parseRateCard(context.tenant.pricing_catalog),
   });
 
   // The call-out fee is appended AFTER the compliance guard: the guard treats

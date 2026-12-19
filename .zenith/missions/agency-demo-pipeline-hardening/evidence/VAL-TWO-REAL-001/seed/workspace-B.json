@@ -1,0 +1,30 @@
+{
+  "stage": "create-demo-workspace",
+  "slug": "bjerregaard-toemrer-entreprise-aps",
+  "name": "Bjerregaard Tømrer Entreprise ApS",
+  "steps": [
+    {
+      "label": "open new-client page",
+      "atMs": 2123,
+      "status": 200
+    },
+    {
+      "label": "form filled",
+      "atMs": 2448,
+      "ownerEmail": "bjerregaard-toemrer-entreprise-aps-owner@example.invalid"
+    },
+    {
+      "label": "submitted",
+      "atMs": 5287,
+      "finalUrl": "https://34.53.211.94.sslip.io/agency/clients/88a66ffb-f84d-45c6-b8f8-2d06902bf7c8",
+      "tenantId": "88a66ffb-f84d-45c6-b8f8-2d06902bf7c8"
+    }
+  ],
+  "finalUrl": "https://34.53.211.94.sslip.io/agency/clients/88a66ffb-f84d-45c6-b8f8-2d06902bf7c8",
+  "tenantId": "88a66ffb-f84d-45c6-b8f8-2d06902bf7c8",
+  "alerts": [
+    ""
+  ],
+  "ok": true,
+  "seconds": 5.3
+}

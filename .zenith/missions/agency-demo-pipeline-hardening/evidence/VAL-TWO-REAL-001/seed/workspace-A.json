@@ -1,0 +1,30 @@
+{
+  "stage": "create-demo-workspace",
+  "slug": "boye-murerservice-aps",
+  "name": "Boye Murerservice ApS",
+  "steps": [
+    {
+      "label": "open new-client page",
+      "atMs": 2397,
+      "status": 200
+    },
+    {
+      "label": "form filled",
+      "atMs": 2795,
+      "ownerEmail": "boye-murerservice-aps-owner@example.invalid"
+    },
+    {
+      "label": "submitted",
+      "atMs": 5828,
+      "finalUrl": "https://34.53.211.94.sslip.io/agency/clients/b6673e85-cdcc-4a44-9d28-e32fd3db8ba0",
+      "tenantId": "b6673e85-cdcc-4a44-9d28-e32fd3db8ba0"
+    }
+  ],
+  "finalUrl": "https://34.53.211.94.sslip.io/agency/clients/b6673e85-cdcc-4a44-9d28-e32fd3db8ba0",
+  "tenantId": "b6673e85-cdcc-4a44-9d28-e32fd3db8ba0",
+  "alerts": [
+    ""
+  ],
+  "ok": true,
+  "seconds": 5.9
+}

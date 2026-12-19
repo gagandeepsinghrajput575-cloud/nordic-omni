@@ -139,6 +139,9 @@ export default async function ClientLayout({ children }: { children: React.React
         canSignOut={!session.isDemoViewer}
         toolbar={
           <div className="flex items-center gap-2">
+            {isDemoView ? (
+              <Badge tone="neutral">{isDanish ? 'Demodata' : 'Demo data'}</Badge>
+            ) : null}
             <PortalGuide
               tenantName={tenant.name}
               tenantSlug={tenant.slug}

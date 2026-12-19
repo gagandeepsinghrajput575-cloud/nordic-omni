@@ -32,7 +32,7 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import parse_qsl, urlencode, urljoin, urlparse, urlunparse
 
-from urllib.request import build_opener, HTTPRedirectHandler
+from urllib.request import Request, build_opener, HTTPRedirectHandler
 import idna
 from bs4 import BeautifulSoup
 from PIL import Image
@@ -170,9 +170,11 @@ EXTRACT_SITE_BRAND_JS = """
   });
   const rankedAccents = [...colorCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([h]) => h);
 
-  const contactLink = [...document.querySelectorAll('a[href]')]
+  const contactCandidates = [...document.querySelectorAll('a[href]')]
     .map(a => ({ href: a.href, text: (a.innerText || '').trim() }))
-    .find(l => l.href.startsWith(location.origin) && /(kontakt|contact|tilbud|ring|book)/i.test(l.href + ' ' + l.text));
+    .filter(l => l.href.startsWith(location.origin) && /(\\bkontakt\\b|\\bcontact\\b|\\btilbud\\b|\\bring\\b|\\bbook\\b)/i.test(l.href + ' ' + l.text));
+  // Prefer a real page over a same-page anchor ("Spring til indhold" used to win).
+  const contactLink = contactCandidates.find(l => new URL(l.href).pathname !== '/') || contactCandidates[0];
 
   const photos = [...document.querySelectorAll('img[src]')]
     .filter(img => img.naturalWidth >= 450 && img.naturalHeight >= 300)
@@ -553,8 +555,24 @@ class CheckedRedirect(HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, assert_safe_public_url(newurl))
 
 
+BROWSER_USER_AGENT = (
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+)
+
+
 def download_photo(url, raw):
-    with build_opener(CheckedRedirect).open(assert_safe_public_url(url), timeout=12) as response:
+    safe_url = assert_safe_public_url(url)
+    parsed = urlparse(safe_url)
+    request = Request(
+        safe_url,
+        headers={
+            "User-Agent": BROWSER_USER_AGENT,
+            "Accept": "image/avif,image/webp,image/png,image/jpeg,*/*;q=0.8",
+            "Referer": f"{parsed.scheme}://{parsed.netloc}/",
+        },
+    )
+    with build_opener(CheckedRedirect).open(request, timeout=12) as response:
         with raw.open("wb") as out:
             while chunk := response.read(65536):
                 if out.tell() + len(chunk) > 12_000_000:

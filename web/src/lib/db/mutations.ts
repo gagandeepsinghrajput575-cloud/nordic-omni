@@ -1,4 +1,5 @@
 import { withUser, jsonb } from '@/lib/db/client';
+import { withDemoWorkspaceLock } from '@/lib/db/demo-workspace-reset';
 import { hashPassword } from '@/lib/auth/password';
 import { appUrl } from '@/lib/app-url';
 import type { CatalogItem } from '@/lib/estimation';
@@ -371,13 +372,17 @@ export interface DemoSeedResult {
 
 /** Marker values make every seeded row findable again on a re-run. */
 const DEMO_CONTACT_EMAIL = 'mette.jensen@example.dk';
+const DEMO_CONTACT_NAME = 'Mette Jensen';
+const DEMO_CONTACT_SUMMARY =
+  'Ringede om vandskade i kælderen. Tilbud sendt og opgaven er udført. Kunden er tilfreds og vil gerne anmelde forløbet.';
 const DEMO_ESTIMATE_TITLE = 'Vandskade i kælder – overslag';
+const DEMO_ESTIMATE_SCOPE = 'Overslag på udbedring af vandskade i kælder inkl. tørring og nyt gulv.';
 const DEMO_OFFER_TITLE = 'Udbedring af vandskade i kælder';
+const DEMO_OFFER_SCOPE =
+  'Fast tilbud på udbedring af vandskade i kælder: nedrivning, tørring, nyt gulv og sokkel. Alle priser er inkl. 25 % moms.';
 const DEMO_JOB_TITLE = 'Udbedring af vandskade – afsluttet';
 const DEMO_ESTIMATE_IDEM_KEY = 'demo-seed:estimate:v1';
 const DEMO_OFFER_IDEM_KEY = 'demo-seed:offer:v1';
-const DEMO_OFFER_CONTACT =
-  'kontakt@example.dk · +4520304050 · Vesterbrogade 12, 1620 København V';
 
 const DEMO_BUSINESS_HOURS: Record<string, { open: string; close: string; closed: boolean }> = {
   mon: { open: '07:00', close: '16:00', closed: false },
@@ -425,6 +430,32 @@ const DEMO_OFFER_LINE_ITEMS = [
   { title: 'Udbedring af vandskade', quantity: 1, unit: 'opgave', unitPriceIncVatDkk: 6250, lineTotalIncVatDkk: 6250 },
   { title: 'Nyt gulv og sokkel', quantity: 1, unit: 'opgave', unitPriceIncVatDkk: 3750, lineTotalIncVatDkk: 3750 },
 ];
+
+const sumLineTotals = (lines: { lineTotalIncVatDkk: number }[]): number =>
+  Math.round(lines.reduce((sum, line) => sum + line.lineTotalIncVatDkk, 0) * 100) / 100;
+
+const DEMO_ESTIMATE_TOTAL_DKK = sumLineTotals(DEMO_ESTIMATE_LINE_ITEMS);
+const DEMO_OFFER_TOTAL_DKK = sumLineTotals(DEMO_OFFER_LINE_ITEMS);
+const DEMO_ESTIMATE_BASE_EX_VAT_DKK = Math.round((DEMO_ESTIMATE_TOTAL_DKK / 1.25) * 100) / 100;
+const DEMO_OFFER_BASE_EX_VAT_DKK = Math.round((DEMO_OFFER_TOTAL_DKK / 1.25) * 100) / 100;
+
+interface DemoTraderIdentity {
+  cvrNumber: string;
+  contractorContact: string;
+}
+
+function resolveDemoTraderIdentity(input: {
+  cvr?: string;
+  address?: string;
+  phone?: string;
+  email?: string;
+}): DemoTraderIdentity {
+  const cvrNumber = input.cvr?.trim() ?? '';
+  const contractorContact = [input.email?.trim(), input.phone?.trim(), input.address?.trim()]
+    .filter((part): part is string => Boolean(part))
+    .join(' · ');
+  return { cvrNumber, contractorContact };
+}
 
 interface DemoSeedTenantRow {
   id: string;
@@ -502,6 +533,152 @@ async function findPublishedDemoOffer(
 }
 
 /**
+ * Clears prior demo activity before a re-seed, but only when the workspace is
+ * still `workspace_type = 'demo'` under a row lock in this same transaction.
+ *
+ * Returns true when anything was reset. The canonical seeded rows are kept
+ * when the workspace is already clean so a re-run stays idempotent; any stale
+ * contact, message, quote, job, escalation, chat or review invitation (or a
+ * trader-identity drift) triggers a full reset of the demo rows.
+ */
+async function resetDemoWorkspaceForReseed(
+  userId: string,
+  tenantId: string,
+  identity: DemoTraderIdentity,
+): Promise<boolean> {
+  return withDemoWorkspaceLock({
+    userId,
+    tenantId,
+    refuse: (reason) => new DemoSeedError(
+      reason === 'not_found' ? 'Workspace not found'
+        : reason === 'not_demo' ? 'Only demo workspaces can be seeded' : 'Agency access required',
+      reason === 'not_found' ? 404 : reason === 'not_demo' ? 409 : 403,
+    ),
+    work: async (tx) => {
+
+    const [canonicalContact] = await tx`
+      select id, full_name, shared_memory_summary from public.contacts
+       where tenant_id = ${tenantId}::uuid
+         and lower(email) = lower(${DEMO_CONTACT_EMAIL})
+       order by created_at asc
+       limit 1
+    `;
+    const contactId = (canonicalContact?.id as string | undefined) ?? null;
+    const contactNameOk =
+      canonicalContact?.full_name === DEMO_CONTACT_NAME &&
+      canonicalContact?.shared_memory_summary === DEMO_CONTACT_SUMMARY;
+
+    const [counts] = await tx`
+      select
+        (select count(*)::int from public.contacts where tenant_id = ${tenantId}::uuid) as contacts,
+        (select count(*)::int from public.messages where tenant_id = ${tenantId}::uuid) as messages,
+        (select count(*)::int from public.conversation_escalations where tenant_id = ${tenantId}::uuid) as escalations,
+        (select count(*)::int from public.client_chat_messages where tenant_id = ${tenantId}::uuid) as client_chat,
+        (select count(*)::int from public.agency_client_messages where tenant_id = ${tenantId}::uuid) as agency_chat
+    `;
+    const contactCount = Number(counts?.contacts ?? 0);
+
+    const [reviewTable] = await tx`select to_regclass('public.review_invitations') as name`;
+    const hasReviewInvitations = Boolean(reviewTable?.name);
+    const reviewCount = hasReviewInvitations
+      ? Number(
+          (
+            await tx`select count(*)::int as n from public.review_invitations where tenant_id = ${tenantId}::uuid`
+          )[0]?.n ?? 0,
+        )
+      : 0;
+
+    const quotes = (await tx`
+      select id, quote_kind, status, idempotency_key, title, scope_summary,
+             total_inc_vat_dkk::float8 as total, cvr_number, contractor_contact
+        from public.contractor_quotes
+       where tenant_id = ${tenantId}::uuid
+    `) as unknown as Array<{
+      id: string;
+      quote_kind: string;
+      status: string;
+      idempotency_key: string | null;
+      title: string;
+      scope_summary: string;
+      total: number;
+      cvr_number: string;
+      contractor_contact: string;
+    }>;
+    const isCanonicalEstimate = (row: (typeof quotes)[number]) =>
+      row.quote_kind === 'reviewed_estimate' &&
+      row.idempotency_key === DEMO_ESTIMATE_IDEM_KEY &&
+      row.title === DEMO_ESTIMATE_TITLE &&
+      row.scope_summary === DEMO_ESTIMATE_SCOPE &&
+      Number(row.total) === DEMO_ESTIMATE_TOTAL_DKK;
+    const isCanonicalOffer = (row: (typeof quotes)[number]) =>
+      row.quote_kind === 'formal_offer' &&
+      row.idempotency_key === DEMO_OFFER_IDEM_KEY &&
+      row.title === DEMO_OFFER_TITLE &&
+      row.scope_summary === DEMO_OFFER_SCOPE &&
+      Number(row.total) === DEMO_OFFER_TOTAL_DKK &&
+      (row.status === 'published' || row.status === 'accepted') &&
+      String(row.cvr_number ?? '') === identity.cvrNumber &&
+      String(row.contractor_contact ?? '') === identity.contractorContact;
+    const hasEstimate = quotes.some(isCanonicalEstimate);
+    const hasOffer = quotes.some(isCanonicalOffer);
+    const extraQuotes = quotes.filter((row) => !isCanonicalEstimate(row) && !isCanonicalOffer(row));
+
+    const jobs = (await tx`
+      select id, contact_id, title, status from public.service_jobs where tenant_id = ${tenantId}::uuid
+    `) as unknown as Array<{ id: string; contact_id: string; title: string; status: string }>;
+    const isCanonicalJob = (row: (typeof jobs)[number]) =>
+      contactId !== null &&
+      String(row.contact_id) === contactId &&
+      row.title === DEMO_JOB_TITLE &&
+      row.status === 'completed';
+    const extraJobs = jobs.filter((row) => !isCanonicalJob(row));
+
+    const dirty =
+      Number(counts?.messages ?? 0) > 0 ||
+      Number(counts?.escalations ?? 0) > 0 ||
+      Number(counts?.client_chat ?? 0) > 0 ||
+      Number(counts?.agency_chat ?? 0) > 0 ||
+      reviewCount > 0 ||
+      extraQuotes.length > 0 ||
+      extraJobs.length > 0 ||
+      (contactId === null ? contactCount > 0 : contactCount > 1 || !contactNameOk) ||
+      (quotes.length > 0 && (!hasEstimate || !hasOffer)) ||
+      (jobs.length > 0 && (extraJobs.length > 0 || jobs.length > 1));
+
+    if (!dirty) return false;
+
+    if (hasReviewInvitations) {
+      await tx`delete from public.review_invitations where tenant_id = ${tenantId}::uuid`;
+    }
+
+    const [chatTable] = await tx`select to_regclass('public.agency_client_messages') as name`;
+    if (chatTable?.name) {
+      const [chatTrigger] = await tx`
+        select 1 from pg_trigger
+         where tgrelid = to_regclass('public.agency_client_messages')
+           and tgname = 'agency_client_messages_immutable'
+           and not tgisinternal
+      `;
+      // The chat audit trail is append-only by trigger. It is disabled only
+      // inside this demo-only reset transaction and re-enabled before commit;
+      // any failure rolls both the delete and the trigger change back.
+      if (chatTrigger) await tx`alter table public.agency_client_messages disable trigger agency_client_messages_immutable`;
+      await tx`delete from public.agency_client_messages where tenant_id = ${tenantId}::uuid`;
+      if (chatTrigger) await tx`alter table public.agency_client_messages enable trigger agency_client_messages_immutable`;
+    }
+
+    await tx`delete from public.client_chat_messages where tenant_id = ${tenantId}::uuid`;
+    await tx`delete from public.messages where tenant_id = ${tenantId}::uuid`;
+    await tx`delete from public.conversation_escalations where tenant_id = ${tenantId}::uuid`;
+    await tx`delete from public.service_jobs where tenant_id = ${tenantId}::uuid`;
+    await tx`delete from public.contractor_quotes where tenant_id = ${tenantId}::uuid`;
+    await tx`delete from public.contacts where tenant_id = ${tenantId}::uuid`;
+    return true;
+    },
+  });
+}
+
+/**
  * Turns a freshly provisioned demo workspace into a realistic one, idempotently.
  *
  * Agency-only (enforced by the route, re-checked here through RLS and
@@ -510,11 +687,19 @@ async function findPublishedDemoOffer(
  *
  * Every row is either keyed by a deterministic marker (contact e-mail, quote
  * idempotency key, seeded titles) or checked before insert, so a second call
- * returns the same ids and creates no duplicates.
+ * returns the same ids and creates no duplicates. A reused demo workspace is
+ * reset first so stale rows cannot leak into screenshots.
  */
 export async function seedDemoWorkspace(
   userId: string,
-  input: { tenantId?: string; slug?: string },
+  input: {
+    tenantId?: string;
+    slug?: string;
+    cvr?: string;
+    address?: string;
+    phone?: string;
+    email?: string;
+  },
 ): Promise<DemoSeedResult> {
   const tenantRows = await withUser(userId, async (tx) => {
     const [access] = await tx`select public.is_agency() as is_agency`;
@@ -538,6 +723,9 @@ export async function seedDemoWorkspace(
   }
   const tenantId = tenant.id;
   const slug = tenant.slug;
+  const identity = resolveDemoTraderIdentity(input);
+
+  await resetDemoWorkspaceForReseed(userId, tenantId, identity);
 
   const needsHours = Object.keys(tenant.business_hours ?? {}).length === 0;
   const needsCatalog = !Array.isArray(tenant.pricing_catalog) || tenant.pricing_catalog.length === 0;
@@ -551,30 +739,35 @@ export async function seedDemoWorkspace(
 
   const contactRows = await withUser(userId, async (tx) => {
     const found = await tx`
-      select id from public.contacts
+      select id, estimated_value_dkk::float8 as estimated_value_dkk from public.contacts
        where tenant_id = ${tenantId}::uuid
          and lower(email) = lower(${DEMO_CONTACT_EMAIL})
        limit 1
     `;
     return found;
   });
-  let leadId = String((contactRows[0] as { id?: string } | undefined)?.id ?? '');
+  const existingContact = contactRows[0] as
+    | { id?: string; estimated_value_dkk?: number }
+    | undefined;
+  let leadId = String(existingContact?.id ?? '');
   let contactCreated = false;
   if (!leadId) {
     const contact = await createContact(userId, tenantId, {
-      fullName: 'Mette Jensen',
+      fullName: DEMO_CONTACT_NAME,
       phoneNumber: '+4520304050',
       email: DEMO_CONTACT_EMAIL,
       preferredLanguage: 'da',
       preferredChannel: 'voice_inbound',
       pipelineStage: 'closed_won',
       leadScore: 82,
-      estimatedValueDkk: 12500,
-      sharedMemorySummary:
-        'Ringede om vandskade i kælderen. Tilbud sendt og opgaven er udført. Kunden er tilfreds og vil gerne anmelde forløbet.',
+      estimatedValueDkk: DEMO_OFFER_TOTAL_DKK,
+      sharedMemorySummary: DEMO_CONTACT_SUMMARY,
     });
     leadId = contact.id;
     contactCreated = true;
+  } else if (Number(existingContact?.estimated_value_dkk) !== DEMO_OFFER_TOTAL_DKK) {
+    // The lead value must agree with what the customer was actually offered.
+    await updateContact(userId, leadId, { estimatedValueDkk: DEMO_OFFER_TOTAL_DKK });
   }
 
   const estimateQuote = await ensureDemoQuote({
@@ -584,9 +777,10 @@ export async function seedDemoWorkspace(
     quoteKind: 'reviewed_estimate',
     idempotencyKey: DEMO_ESTIMATE_IDEM_KEY,
     title: DEMO_ESTIMATE_TITLE,
-    scopeSummary: 'Overslag på udbedring af vandskade i kælder inkl. tørring og nyt gulv.',
-    baseExVatDkk: 12000,
+    scopeSummary: DEMO_ESTIMATE_SCOPE,
+    baseExVatDkk: DEMO_ESTIMATE_BASE_EX_VAT_DKK,
     vatRate: 0.25,
+    totalIncVatDkk: DEMO_ESTIMATE_TOTAL_DKK,
     lineItems: DEMO_ESTIMATE_LINE_ITEMS,
     reviewedByUserId: userId,
   });
@@ -599,14 +793,14 @@ export async function seedDemoWorkspace(
     quoteKind: 'formal_offer',
     idempotencyKey: DEMO_OFFER_IDEM_KEY,
     title: DEMO_OFFER_TITLE,
-    scopeSummary:
-      'Fast tilbud på udbedring af vandskade i kælder: nedrivning, tørring, nyt gulv og sokkel. Alle priser er inkl. 25 % moms.',
+    scopeSummary: DEMO_OFFER_SCOPE,
     contractorName: tenant.name,
-    cvrNumber: '32109876',
-    contractorContact: DEMO_OFFER_CONTACT,
+    cvrNumber: identity.cvrNumber,
+    contractorContact: identity.contractorContact,
     paymentTerms: 'Netto 14 dage efter aflevering',
-    baseExVatDkk: 8000,
+    baseExVatDkk: DEMO_OFFER_BASE_EX_VAT_DKK,
     vatRate: 0.25,
+    totalIncVatDkk: DEMO_OFFER_TOTAL_DKK,
     lineItems: DEMO_OFFER_LINE_ITEMS,
   });
   const offerCreated = !offerDraft.idempotentReplay;
@@ -626,7 +820,7 @@ export async function seedDemoWorkspace(
         quoteId: offer.id,
         reviewedByUserId: userId,
         expectedUpdatedAt: new Date(reviewed.updated_at).toISOString(),
-        contractorContact: DEMO_OFFER_CONTACT,
+        contractorContact: identity.contractorContact,
       })) as unknown as SeedQuoteRow;
     } catch (err) {
       // A newer version may already be published; reuse it instead of failing.
@@ -639,6 +833,29 @@ export async function seedDemoWorkspace(
     if (!latest) throw new DemoSeedError('Formal offer could not be published', 409);
     offer = latest;
   }
+
+  // The trusted-record helpers fall back to the tenant owner's contact details
+  // when no trader identity is supplied. Overwrite with exactly what was given
+  // (empty when absent) so the offer never presents invented identity data.
+  // Runs through the demo-locked boundary: it re-checks demo + agency under a
+  // row lock instead of touching the owner pool directly.
+  await withDemoWorkspaceLock({
+    userId,
+    tenantId,
+    refuse: () => new DemoSeedError('Only demo workspaces can be seeded', 409),
+    work: (tx) => tx`
+      update public.contractor_quotes
+         set cvr_number = ${identity.cvrNumber},
+             contractor_contact = ${identity.contractorContact},
+             updated_at = now()
+       where tenant_id = ${tenantId}::uuid
+         and id in (${estimateQuote.id}::uuid, ${offer.id}::uuid)
+         and (
+           cvr_number is distinct from ${identity.cvrNumber}
+           or contractor_contact is distinct from ${identity.contractorContact}
+         )
+    `,
+  });
 
   const jobRows = await withUser(userId, async (tx) => {
     const found = await tx`

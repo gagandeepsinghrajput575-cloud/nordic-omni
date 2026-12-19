@@ -4,6 +4,8 @@ Optional --gbp verified.png. Requires ffmpeg, ffprobe, numpy, opencv-python and 
 Use website_home.png or site_hero.png, and pass --gbp explicitly for folders without render_props.json.
 """
 import argparse
+import shutil
+import os
 from functools import lru_cache
 from pathlib import Path
 import subprocess
@@ -28,6 +30,28 @@ CAPTIONS = [
     (9.00, 'Let’s take a quick look.'),
     (10.04, ''),
 ]
+
+
+# The caller changes. Both takes feature Tanishka on camera.
+TAKES = {
+    'gagan': (START, 124, 4.3, CAPTIONS),
+    'tanishka': (1.6, 204, 2.7, [
+        (.18, 'Hi, Tanishka here.'), (1.84, 'So this is the video'),
+        (2.82, 'I was talking about earlier.'), (4.65, 'We have looked into your current setup'),
+        (6.22, 'and put something together'), (7.51, 'especially for you.'),
+        (8.69, 'So let’s take a quick look.'), (9.98, ''),
+    ]),
+}
+
+
+def check_take(path, caller):
+    info=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_streams','-of','json',path]))
+    video=next(v for v in info['streams'] if v['codec_type']=='video')
+    duration=float(video['duration'])
+    if not TAKES[caller][0]+DURATION <= duration < 60 or video['height'] != 1080 or video['width'] < 1080+TAKES[caller][1]:
+        raise ValueError('Expected the original short camera recording, not a finished movie or cropped opening.')
+    if not any(v['codec_type']=='audio' for v in info['streams']):
+        raise ValueError('Opening requires camera audio')
 
 
 def ffmpeg(*args):
@@ -58,7 +82,7 @@ def caption(text):
     return pixels[:, :, 2::-1], pixels[:, :, 3:] / 255.0
 
 
-def render_frames(site, profile, faces, first):
+def render_frames(site, profile, faces, first, captions=CAPTIONS):
     mask = np.zeros((300, 300), np.uint8)
     cv.circle(mask, (150, 150), 150, 255, -1, cv.LINE_AA)
     if profile is not None:
@@ -85,7 +109,7 @@ def render_frames(site, profile, faces, first):
             frame = cv.addWeighted(frame, 1-reveal, dim, reveal, 0)
         cv.circle(frame, (198, 871), 155, (235, 245, 248), -1, cv.LINE_AA)
         cv.copyTo(face, mask, frame[721:1021, 48:348])
-        line = next((txt for at, txt in reversed(CAPTIONS) if t >= at), '')
+        line = next((txt for at, txt in reversed(captions) if t >= at), '')
         if line:
             letters, alpha = caption(line)
             width = letters.shape[1]
@@ -133,7 +157,11 @@ def main():
         parser.add_argument('--'+field, type=Path, required=True)
     parser.add_argument('--gbp', type=Path)
     parser.add_argument('--manifest', type=Path)
+    parser.add_argument('--caller', choices=TAKES, default='gagan')
+    parser.add_argument('--cache-video', type=Path)
     args = parser.parse_args()
+    check_take(args.clip, args.caller)
+    start, crop, gain, captions = TAKES[args.caller]
     if args.out.resolve() in {args.master.resolve(), args.clip.resolve()}:
         parser.error('Choose a separate output path.')
     manifest = args.manifest or args.prospect / 'render_props.json'
@@ -164,33 +192,45 @@ def main():
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=args.out.parent) as folder:
         tmp = Path(folder).resolve()
-        ffmpeg('-ss', START, '-i', args.clip, '-vf', 'fps=30,crop=1080:1080:124:0,scale=300:300',
-               '-frames:v', FRAMES, '-pix_fmt', 'bgr24', '-f', 'rawvideo', tmp/'face.raw')
-        faces = np.memmap(tmp/'face.raw', mode='r', dtype=np.uint8, shape=(FRAMES,300,300,3))
-        ffmpeg('-i', args.master, '-frames:v', 1, tmp/'start.png')
-        first = load_image(tmp/'start.png')
-        cv.setNumThreads(2)
-        with subprocess.Popen(['ffmpeg','-v','error','-f','rawvideo','-pix_fmt','bgr24',
-                '-s','1920x1080','-r','30','-i','-','-an','-c:v','libx264','-threads','2','-preset','veryfast',
-                '-crf','14','-pix_fmt','yuvj420p','-colorspace','bt470bg','-video_track_timescale',
-                video['time_base'].split('/')[1],tmp/'intro.mp4'],stdin=subprocess.PIPE) as encoder:
-            for frame in render_frames(site, profile, faces, first):
-                encoder.stdin.write(frame.tobytes())
-            encoder.stdin.close()
-            if encoder.wait():
-                raise RuntimeError('Intro encode failed')
-        (tmp/'body.mp4').symlink_to(args.master.resolve())
+        if args.cache_video and args.cache_video.is_file():
+            shutil.copyfile(args.cache_video, tmp/'intro.mp4')
+        else:
+            ffmpeg('-ss', start, '-i', args.clip, '-vf', f'fps=30,crop=1080:1080:{crop}:0,scale=300:300',
+                   '-frames:v', FRAMES, '-pix_fmt', 'bgr24', '-f', 'rawvideo', tmp/'face.raw')
+            faces = np.memmap(tmp/'face.raw', mode='r', dtype=np.uint8, shape=(FRAMES,300,300,3))
+            ffmpeg('-i', args.master, '-frames:v', 1, tmp/'start.png')
+            first = load_image(tmp/'start.png')
+            cv.setNumThreads(2)
+            with subprocess.Popen(['ffmpeg','-v','error','-f','rawvideo','-pix_fmt','bgr24',
+                    '-s','1920x1080','-r','30','-i','-','-an','-c:v','libx264','-threads','2','-preset','veryfast',
+                    '-crf','14','-pix_fmt','yuvj420p','-colorspace','bt470bg','-video_track_timescale',
+                    video['time_base'].split('/')[1],tmp/'intro.mp4'],stdin=subprocess.PIPE) as encoder:
+                for frame in render_frames(site, profile, faces, first, captions):
+                    encoder.stdin.write(frame.tobytes())
+                encoder.stdin.close()
+                if encoder.wait():
+                    raise RuntimeError('Intro encode failed')
+            if args.cache_video:
+                args.cache_video.parent.mkdir(parents=True, exist_ok=True)
+                with tempfile.NamedTemporaryFile(dir=args.cache_video.parent, delete=False) as stage:
+                    with (tmp/'intro.mp4').open('rb') as source:
+                        shutil.copyfileobj(source, stage)
+                Path(stage.name).replace(args.cache_video)
+        try:
+            os.link(args.master.resolve(), tmp/'body.mp4')
+        except OSError:
+            shutil.copyfile(args.master, tmp/'body.mp4')
         (tmp/'clips.txt').write_text("file 'intro.mp4'\nduration 10.2\nfile 'body.mp4'\n")
         bed = Path(__file__).resolve().parents[1]/'public/audio/calm_documentary_bed.wav'
         mix = (
             '[1:a]aresample=48000:first_pts=0,highpass=f=65,pan=stereo|c0=c0|c1=c0,'
-            'acompressor=threshold=0.1:ratio=2:attack=8:release=130,volume=4.3dB,'
+            f'acompressor=threshold=0.1:ratio=2:attack=8:release=130,volume={gain}dB,'
             'afade=t=in:d=0.06,afade=t=out:st=10.05:d=0.15[voice];'
             '[2:a]volume=0.5,afade=t=in:d=0.4,afade=t=out:st=9.4:d=0.8[bed];'
             '[voice][bed]amix=inputs=2:normalize=0,apad,atrim=end_sample=489600,asetpts=N/SR/TB[intro];'
             '[intro][3:a]concat=n=2:v=0:a=1[a]'
         )
-        ffmpeg('-f','concat','-safe','0','-i',tmp/'clips.txt','-ss',START,'-t',DURATION,'-i',args.clip,
+        ffmpeg('-f','concat','-safe','0','-i',tmp/'clips.txt','-ss',start,'-t',DURATION,'-i',args.clip,
                '-t',DURATION,'-i',bed,'-i',args.master,'-filter_complex',mix,'-map','0:v','-map','[a]',
                '-c:v','copy','-c:a','aac','-b:a','256k','-movflags','+faststart',tmp/'full.mp4')
         (tmp/'full.mp4').replace(args.out)

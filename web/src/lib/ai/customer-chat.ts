@@ -1,5 +1,5 @@
 import { relevantCatalog, selectCustomerFacts } from './retrieval';
-import { formatRateCardForAi, findRateCardConflicts, parseRateCard } from '@/lib/pricing/rate-card';
+import { formatRateCardForAi, findRateCardConflicts, parseRateCard, type RateCard } from '@/lib/pricing/rate-card';
 import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
@@ -117,6 +117,11 @@ TRUTH AND SAFETY
 - Use only the supplied business knowledge and price catalog. Never invent a fact,
   price, guarantee, response time, certification, opening hour or availability.
 - If something is not known, say a colleague must confirm it.
+- NEVER describe a service, visit, inspection or call-out as free ("gratis",
+  "koster ingenting", "no charge", "0 kr.") unless the RATE CARD or PRICE CATALOG
+  explicitly prices it at 0. If a call-out fee is listed, state it for any visit
+  or inspection. If no call-out price is known, say the price is not known and
+  that a colleague must confirm it - never call it free.
 - For legal, safety, structural or liability questions, do not guess. Escalate.
 - LIFE-SAFETY (GAS LEAK / FIRE): If the customer reports a gas smell or fire, immediately instruct them to leave the building, avoid lights/sparks, and call 112. Never quote or book.
 - Never claim to transfer the customer to a human and never claim that a human is
@@ -445,6 +450,72 @@ export function stripOutOfRangeEstimateProse(
     : 'I cannot share a verified price range without an approved catalog calculation. Please share a little more about the scope, or ask for the owner to review the job.';
 }
 
+const FREE_CLAIM_RE =
+  /\b(?:gratis|koster\s+(?:ingenting|ikke\s+noget)|ingen\s+udgift|uden\s+(?:udgift|beregning)|no\s+charge|free\s+of\s+charge|for\s+free|at\s+no\s+cost)\b|\b0\s*(?:kr|dkk|kroner)\b/i;
+
+const NEGATED_FREE_RE = /\b(?:ikke|aldrig|not|never)\s+(?:helt\s+)?(?:gratis|free)\b/gi;
+
+// A free claim only matters for the things the customer is invited to: a visit,
+// an inspection or the drive to them. "Gratis" about something else (e.g. free
+// advice on the phone) is not this guard's business.
+const VISIT_CONTEXT_RE =
+  /besigtig|bes[øo]g|fremk[øo]rs|udk[øo]rs|\bk[øo]rs|udrykning|hjem\s+til\s+dig|hos\s+dig|inspection|visit|call[\s-]?out|driving|on[\s-]?site|come\s+out/i;
+
+function hasFreeClaim(reply: string): boolean {
+  // "ikke gratis" ("not free") is a denial, not a claim, and must stay stable
+  // when the corrected reply is checked again.
+  return FREE_CLAIM_RE.test(reply.replace(NEGATED_FREE_RE, ' '));
+}
+
+/**
+ * Grounds a "free" claim in the workspace rate card.
+ *
+ * The catalog is the only authority: a visit may be called free only when the
+ * catalog explicitly prices the call-out at 0 (and no inspection is priced).
+ * A positive call-out fee is stated instead, and an unknown call-out price is
+ * never turned into "free" - it becomes "price not known, a colleague confirms".
+ */
+export function correctFreeClaimReply(
+  reply: string,
+  isDanish: boolean,
+  rateCard: RateCard | null | undefined,
+): string {
+  if (!hasFreeClaim(reply) || !VISIT_CONTEXT_RE.test(reply)) return reply;
+  const callout = rateCard?.calloutFeeDkk ?? null;
+  if (callout === null) {
+    return isDanish
+      ? 'Jeg kender ikke prisen for fremkørsel eller besøg endnu. En kollega kan bekræfte, hvad det koster.'
+      : 'I do not know the call-out or visit price yet. A colleague can confirm what it costs.';
+  }
+  if (callout === 0) {
+    const inspection = rateCard?.services.find((service) =>
+      /besigtig|eftersyn|inspection/i.test(service.name),
+    );
+    const inspectionPrice = inspection ? inspection.priceDkk ?? inspection.minDkk ?? null : null;
+    if (inspectionPrice === null || inspectionPrice === 0) return reply;
+    return freeFeeStatement(inspectionPrice, inspection!.name, isDanish, rateCard);
+  }
+  return freeFeeStatement(callout, isDanish ? 'Fremkørsel' : 'call-out', isDanish, rateCard);
+}
+
+function freeFeeStatement(
+  fee: number,
+  label: string,
+  isDanish: boolean,
+  rateCard: RateCard | null | undefined,
+): string {
+  const vat =
+    rateCard?.vatIncluded === true
+      ? isDanish ? ' inkl. moms' : ' incl. VAT'
+      : rateCard?.vatIncluded === false
+        ? isDanish ? ' ekskl. moms' : ' excl. VAT'
+        : '';
+  const amount = `${fee.toLocaleString('da-DK')} ${isDanish ? 'kr.' : 'DKK'}${vat}`;
+  return isDanish
+    ? `${label} koster ${amount} pr. besøg, så besigtigelsen er ikke gratis. En kollega kan bekræfte den samlede pris.`
+    : `The ${label.toLowerCase()} costs ${amount} per visit, so the inspection is not free. A colleague can confirm the total price.`;
+}
+
 /**
  * Language in the assistant's own reply that sounds like a binding commitment
  * (an order placed, a booking confirmed, a deal agreed). Negated disclaimers
@@ -474,11 +545,24 @@ export function ensureChatComplianceReply(params: {
   /** Numeric server-verified range behind `templateA`, when known. */
   templateARange?: { min: number; max: number } | null;
   customerAcceptanceIntent?: boolean;
+  /**
+   * Workspace rate card. When provided, a "free" claim about a visit or
+   * inspection is grounded in it (fee stated, or "price not known").
+   */
+  rateCard?: RateCard | null;
 }): string {
   let reply = params.reply.trim();
   const lang = params.isDanish ? 'da' : 'en';
 
-  if (params.templateA && params.templateARange) {
+  const freeCorrected =
+    params.rateCard !== undefined
+      ? correctFreeClaimReply(reply, params.isDanish, params.rateCard)
+      : reply;
+  if (freeCorrected !== reply) {
+    // The correction states a catalog-backed fee, so it must not be re-stripped
+    // as unbacked prose by the price guard below.
+    reply = freeCorrected;
+  } else if (params.templateA && params.templateARange) {
     // A card exists, so only strip prose prices that fall outside its range.
     reply = stripOutOfRangeEstimateProse(reply, params.isDanish, params.templateARange);
   } else {

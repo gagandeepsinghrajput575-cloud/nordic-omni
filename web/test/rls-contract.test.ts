@@ -61,6 +61,15 @@ test('owner-pool imports are limited to explicit infrastructure/trusted-write bo
   // - lib/db/review-invitations.ts: server-owned queue for owner-approved review
   //   invites. Every statement is tenant-scoped with explicit UUID validation,
   //   the send is claimed atomically, and only a provider receipt marks it sent.
+  // Added 2026-12-19 (public showcase portfolio):
+  // - lib/showcase/showcase-portfolio.ts: read-only portfolio for a demo
+  //   workspace reached through a trusted slug. Every query is scoped to the
+  //   workspace id resolved from that slug; nothing is written.
+  // Added 2026-12-19 (demo workspace reset):
+  // - lib/db/demo-workspace-reset.ts: the single owner-pool boundary for demo
+  //   seeding. It re-checks workspace_type='demo' under a row lock and agency
+  //   membership before running one caller-provided transaction; callers keep
+  //   their own logic and error mapping.
   assert.deepEqual(files.sort(), [
     'app/api/auth/login/route.ts',
     'app/api/health/route.ts',
@@ -75,8 +84,10 @@ test('owner-pool imports are limited to explicit infrastructure/trusted-write bo
     'lib/calendar/feed.ts',
     'lib/db/chat.ts',
     'lib/db/client.ts',
+    'lib/db/demo-workspace-reset.ts',
     'lib/db/review-invitations.ts',
     'lib/db/trusted-records.ts',
+    'lib/showcase/showcase-portfolio.ts',
     'lib/showcase/tester-leads.ts',
     'lib/webhooks/dispatcher.ts',
     'lib/webhooks/inbound-dispatch.ts',

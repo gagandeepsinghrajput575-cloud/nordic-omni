@@ -60,6 +60,11 @@ DEFAULTS = {
     'fastCaptures': False,
     'intro': 'takes/intro.mov',
     'outro': 'takes/outro.mov',
+    'presenter': 'tanishka',
+    'presenterTakes': {
+        'tanishka': 'takes/intro-tanishka.mov',
+        'gagan': 'takes/intro-gagan.mov',
+    },
     'scrapeTimeoutSeconds': 900,
     'demoTimeoutSeconds': 900,
     'captureTimeoutSeconds': 900,
@@ -139,6 +144,11 @@ def load_config():
     for key in ('intro', 'outro'):
         path = Path(str(config[key])).expanduser()
         config[key] = path if path.is_absolute() else KIT / path
+    config['presenter'] = str(config.get('presenter') or 'tanishka').strip().lower()
+    config['presenterTakes'] = {
+        str(name).strip().lower(): (path if (path := Path(str(value)).expanduser()).is_absolute() else KIT / path)
+        for name, value in (config.get('presenterTakes') or {}).items()
+    }
     shared = str(config.get('sharedDir') or '').strip()
     config['sharedDir'] = (Path(shared).expanduser() if shared else None)
     config['webBaseUrl'] = str(config['webBaseUrl']).rstrip('/')
@@ -294,6 +304,18 @@ def new_lead(company, **fields):
     return lead
 
 
+def presenter_take(config, presenter=None):
+    """The chosen presenter's camera take, with a readable error when absent."""
+    name = str(presenter or config.get('presenter') or 'tanishka').strip().lower()
+    takes = config.get('presenterTakes') or {}
+    if name not in takes:
+        raise ValueError('Unknown presenter "' + name + '". Choose ' + ' or '.join(sorted(takes) or ['tanishka']) + '.')
+    take = Path(takes[name])
+    if not take.is_file():
+        raise StageError('Missing camera take for the ' + name + ' version: ' + str(take))
+    return take
+
+
 class Store:
     def __init__(self, path):
         self.path = Path(path)
@@ -399,10 +421,11 @@ class Runner:
         if not self.thread.is_alive():
             self.thread.start()
 
-    def submit(self, slug, stages=None, force=False, preview=False, approve=False):
+    def submit(self, slug, stages=None, force=False, preview=False, approve=False, presenter=None):
         wanted = [stage for stage in STAGES if stage in (stages or STAGES)]
         if not wanted:
             raise ValueError('Choose at least one stage.')
+        chosen = str(presenter or '').strip().lower() or None
         with self.lock:
             if self.job and self.job['slug'] == slug:
                 raise ValueError('This lead is already running.')
@@ -412,10 +435,12 @@ class Runner:
                     queued['force'] = queued['force'] or force
                     queued['preview'] = queued['preview'] or preview
                     queued['approve'] = queued['approve'] or approve
+                    queued['presenter'] = queued.get('presenter') or chosen
                     self.lock.notify()
                     return {'queued': True, 'merged': True}
             self.queue.append({'slug': slug, 'stages': wanted, 'force': bool(force),
-                               'preview': bool(preview), 'approve': bool(approve)})
+                               'preview': bool(preview), 'approve': bool(approve),
+                               'presenter': chosen})
             self.lock.notify()
         return {'queued': True}
 
@@ -635,7 +660,8 @@ class Runner:
         extra = {'LOOM_TENANT': lead['tenant'], 'LOOM_LEAD': lead['lead_id'],
                  'LOOM_OFFER_PATH': lead['offer_path'], 'LOOM_REVIEW_PATH': lead['review_path']}
         command = [self._python(), self.config['scriptsDir'] / 'customize_prospect_ui.py',
-                   '--bundle', bundle, '--base-url', base]
+                   '--bundle', bundle, '--base-url', base,
+                   '--source-slug', lead['slug'], '--source-name', lead['company']]
         if self.config.get('allowPhotoFallback'):
             command.append('--allow-photo-fallback')
         if self.config.get('fastCaptures'):
@@ -656,9 +682,10 @@ class Runner:
         if not props.is_file():
             raise StageError('Run App capture first.')
         preview = bool(self.job and self.job.get('preview'))
-        intro = Path(self.config['intro'])
+        intro = presenter_take(self.config, (self.job or {}).get('presenter'))
         outro = Path(self.config['outro'])
-        for take in (intro, outro):
+        takes = (intro,) if preview else (intro, outro)
+        for take in takes:
             if not take.is_file():
                 raise StageError('Missing camera take: ' + str(take))
         output = self.config['videoDir'] / 'out' / (slug + ('-preview.mp4' if preview else '.mp4'))
@@ -668,6 +695,7 @@ class Runner:
         self._log(slug, f'Render settings: {concurrency} tabs, gl={gl or "default"}, image={image_format}')
         command = [self._python(), self.config['scriptsDir'] / 'render_prospect.py',
                    '--props', props, '--output', output, '--intro', intro, '--outro', outro,
+                   '--caller', str((self.job or {}).get('presenter') or self.config['presenter']).lower().strip(),
                    '--concurrency', concurrency, '--image-format', image_format]
         if gl:
             command += ['--gl', gl]

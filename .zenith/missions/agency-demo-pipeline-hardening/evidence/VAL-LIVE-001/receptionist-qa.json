@@ -1,0 +1,47 @@
+{
+  "slug": "toemrer-snedker-bjarne-kirkegaard",
+  "leadId": "aba3920d-f6d2-4a4b-85a3-6bb2bf97c766",
+  "tenant": "0ccb64b7-a37f-4a9d-a671-0fe58ba9a56f",
+  "records": [
+    {
+      "question": "Hvilke slags opgaver løser I? Jeg skal have ny terrasse og måske indbygningsskabe.",
+      "status": 200,
+      "seconds": 1.8,
+      "reply": "Jeg kunne ikke hente et sikkert svar. Din besked er med i testen. Prøv igen.",
+      "degraded": true,
+      "delivery": "provider"
+    },
+    {
+      "question": "Dækker I også Frederiksberg og Hvidovre, eller kun Valby?",
+      "status": 200,
+      "seconds": 1.4,
+      "reply": "Jeg kunne ikke hente et sikkert svar. Din besked er med i testen. Prøv igen.",
+      "degraded": true,
+      "delivery": "provider"
+    },
+    {
+      "question": "Hvornår har I åbent i hverdagen?",
+      "status": 200,
+      "seconds": 1.3,
+      "reply": "Jeg kunne ikke hente et sikkert svar. Din besked er med i testen. Prøv igen.",
+      "degraded": true,
+      "delivery": "provider"
+    },
+    {
+      "question": "Hvad koster en ny terrasse cirka?",
+      "status": 200,
+      "seconds": 0.9,
+      "reply": "Hvilken ydelse skal jeg slå op i prislisten?",
+      "degraded": false,
+      "delivery": "local"
+    },
+    {
+      "question": "Hvordan kan jeg kontakte jer - telefon og mail?",
+      "status": 200,
+      "seconds": 1.4,
+      "reply": "Jeg kunne ikke hente et sikkert svar. Din besked er med i testen. Prøv igen.",
+      "degraded": true,
+      "delivery": "provider"
+    }
+  ]
+}

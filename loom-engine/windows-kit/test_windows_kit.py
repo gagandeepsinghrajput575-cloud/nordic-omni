@@ -1,6 +1,7 @@
 """Offline tests for the Windows board's demo seed and client-link choice."""
 import json
 import sys
+import tempfile
 import unittest
 import urllib.error
 from pathlib import Path
@@ -160,6 +161,25 @@ class YouTubeLinkTest(unittest.TestCase):
 
     def test_client_link_is_accepted(self):
         youtube_stage.check_link('https://scalixelite.com/showcase/firma-aps')
+
+
+class PresenterTakeTest(unittest.TestCase):
+    def test_the_board_uses_the_chosen_presenter_version(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tanishka = Path(tmp) / 'tanishka.mp4'
+            gagan = Path(tmp) / 'gagan.mp4'
+            tanishka.write_bytes(b'x')
+            gagan.write_bytes(b'x')
+            config = {'presenter': 'tanishka',
+                      'presenterTakes': {'tanishka': tanishka, 'gagan': gagan},
+                      'intro': Path(tmp) / 'legacy.mov'}
+            self.assertEqual(pipeline.presenter_take(config), tanishka)
+            self.assertEqual(pipeline.presenter_take(config, 'Gagan'), gagan)
+            with self.assertRaises(ValueError):
+                pipeline.presenter_take(config, 'nobody')
+            gagan.unlink()
+            with self.assertRaises(pipeline.StageError):
+                pipeline.presenter_take(config, 'gagan')
 
 
 class PublishDryRunTest(unittest.TestCase):

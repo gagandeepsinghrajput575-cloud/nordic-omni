@@ -1,0 +1,65 @@
+{
+  "meta": {
+    "schema_version": "2.0",
+    "slug": "boye-murerservice-aps",
+    "scraped_at": "2026-12-19T13:49:09.650169Z",
+    "source_mode": "direct_links"
+  },
+  "company": {
+    "name": "Boye Murerservice ApS",
+    "domain": "boyemurerservice.dk",
+    "website_url": "https://boyemurerservice.dk/",
+    "website_status": "own_domain",
+    "ssl_valid": true,
+    "city": "København Ø",
+    "trade": "Murer og flisemurer",
+    "phone": "27 11 77 01",
+    "email": "emilboye11@gmail.com",
+    "address": null,
+    "cvr_if_found": "46821475",
+    "services": [
+      "Fra flisearbejde til facade",
+      "Badeværelser & vådrum",
+      "Fliser til køkken & gulv",
+      "Facade & fugearbejde",
+      "Mindre murerreparationer",
+      "Nybyg & tilbygning",
+      "Ærligt håndværk –uden omveje",
+      "Ordentligt arbejde"
+    ],
+    "business_hours": {},
+    "knowledge_items": []
+  },
+  "brand": {
+    "accent_hex": "#6B1E23",
+    "secondary_hex": "#111318",
+    "logo_file": "logo.svg",
+    "heading_font": "Playfair Display",
+    "body_font": "Inter",
+    "surface_tone": "editorial-light"
+  },
+  "gbp": {
+    "url": null,
+    "rating": null,
+    "review_count": null,
+    "unanswered_count": null,
+    "closing_time": null,
+    "hours_state": "missing",
+    "verified_maps_rank": null,
+    "captures": {},
+    "unanswered_samples": []
+  },
+  "assets": {
+    "site_hero": "site_hero.png",
+    "site_contact": null,
+    "sharpness_scores": {
+      "site_hero.png": 1950.2
+    },
+    "photos": []
+  },
+  "loom_config": {
+    "recommended_angle": 1,
+    "include_maps_rank_line": false,
+    "part1_script_filled": "Hi Emil, we put this demo together for Boye Murerservice ApS. Let's take a quick look."
+  }
+}

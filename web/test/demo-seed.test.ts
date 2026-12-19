@@ -28,8 +28,25 @@ test('demo seed route is agency-gated and reuses the trusted offer/review helper
   // The route never talks to the database directly.
   assert.doesNotMatch(route, /adminSql|withUser\(/);
 
+  assert.match(route, /cvr:/);
+  assert.match(route, /address:/);
+  assert.match(route, /phone:/);
+  assert.match(route, /email:/);
+
   const mutations = read('src/lib/db/mutations.ts');
   assert.match(mutations, /workspace_type !== 'demo'/);
+  assert.match(mutations, /to_regclass\('public\.review_invitations'\)/);
+  for (const table of [
+    'contacts',
+    'messages',
+    'contractor_quotes',
+    'service_jobs',
+    'conversation_escalations',
+    'client_chat_messages',
+    'agency_client_messages',
+  ]) {
+    assert.match(mutations, new RegExp(`delete from public\\.${table} where tenant_id`));
+  }
   assert.match(mutations, /demo-seed:estimate:v1/);
   assert.match(mutations, /demo-seed:offer:v1/);
   assert.match(mutations, /createContractorQuoteRecord/);
@@ -136,6 +153,18 @@ test('demo seed fills a fresh demo workspace once and refuses a real client work
     `;
     assert.equal(Number(estimateRow?.vat_rate), 0.25);
     assert.equal(Number(estimateRow?.total), 15000);
+    assert.ok(Number(estimateRow?.total) >= Number(offerRow?.total));
+
+    const [leadValueRow] = await adminSql`
+      select estimated_value_dkk::float8 as value from public.contacts where id = ${first.leadId}::uuid
+    `;
+    assert.equal(Number(leadValueRow?.value), Number(offerRow?.total));
+
+    const [anonymousIdentity] = await adminSql`
+      select cvr_number, contractor_contact from public.contractor_quotes where id = ${first.offerQuoteId}::uuid
+    `;
+    assert.equal(anonymousIdentity?.cvr_number, '');
+    assert.equal(anonymousIdentity?.contractor_contact, '');
 
     const second = await seedDemoWorkspace(userId, { tenantId: demoTenantId });
     assert.equal(second.leadId, first.leadId);
@@ -153,6 +182,107 @@ test('demo seed fills a fresh demo workspace once and refuses a real client work
     });
     assert.deepEqual(await counts(), firstCounts);
 
+    // Reused demo workspace: stale rows from earlier demo activity must be
+    // cleared before the next seed, while a real client workspace stays untouched.
+    await adminSql`
+      insert into public.contacts (tenant_id, full_name, email)
+      values (${demoTenantId}::uuid, 'Stale Lead', 'stale@example.test')
+    `;
+    await adminSql`
+      insert into public.messages (tenant_id, contact_id, channel, direction, sender, content)
+      values (${demoTenantId}::uuid, ${first.leadId}::uuid, 'web_chat'::channel_type, 'inbound', 'customer', 'HOSTILE TEST TEXT')
+    `;
+    await adminSql`
+      insert into public.conversation_escalations (tenant_id, contact_id, channel, reason, urgency, briefing)
+      values (${demoTenantId}::uuid, ${first.leadId}::uuid, 'web_chat', 'human_requested', 5, 'HOSTILE ESCALATION')
+    `;
+    await adminSql`
+      insert into public.client_chat_messages (tenant_id, contact_id, sender_role, body)
+      values (${demoTenantId}::uuid, ${first.leadId}::uuid, 'client', 'HOSTILE CLIENT CHAT')
+    `;
+    await adminSql`
+      insert into public.agency_client_messages (tenant_id, contact_id, sender_role, body)
+      values (${demoTenantId}::uuid, ${first.leadId}::uuid, 'client', 'HOSTILE AGENCY CHAT')
+    `;
+    const [reviewTable] = await adminSql`select to_regclass('public.review_invitations') as name`;
+    if (reviewTable?.name) {
+      await adminSql`
+        insert into public.review_invitations (tenant_id, contact_id, job_id, due_at)
+        values (${demoTenantId}::uuid, ${first.leadId}::uuid, ${first.jobId}::uuid, now())
+      `;
+    }
+    await adminSql`
+      insert into public.contractor_quotes (
+        tenant_id, contact_id, version_number, quote_kind, title, scope_summary,
+        contractor_name, base_ex_vat_dkk, total_inc_vat_dkk
+      ) values (
+        ${demoTenantId}::uuid, ${first.leadId}::uuid, 99, 'reviewed_estimate', 'HOSTILE QUOTE',
+        'stale', 'Stale Mester', 100, 125
+      )
+    `;
+    await adminSql`
+      insert into public.service_jobs (tenant_id, contact_id, title, status)
+      values (${demoTenantId}::uuid, ${first.leadId}::uuid, 'HOSTILE JOB', 'scheduled')
+    `;
+
+    const identityInput = {
+      tenantId: demoTenantId,
+      cvr: '12345678',
+      address: 'Testvej 1, 2100 København Ø',
+      phone: '+4512345678',
+      email: 'trader@example.test',
+    };
+    const third = await seedDemoWorkspace(userId, identityInput);
+    assert.equal(third.idempotent, false);
+    assert.deepEqual(await counts(), firstCounts);
+
+    const [thirdOffer] = await adminSql`
+      select cvr_number, contractor_contact, total_inc_vat_dkk::float8 as total
+        from public.contractor_quotes where id = ${third.offerQuoteId}::uuid
+    `;
+    assert.equal(thirdOffer?.cvr_number, identityInput.cvr);
+    assert.equal(
+      thirdOffer?.contractor_contact,
+      `${identityInput.email} · ${identityInput.phone} · ${identityInput.address}`,
+    );
+    const [thirdLead] = await adminSql`
+      select estimated_value_dkk::float8 as value from public.contacts where id = ${third.leadId}::uuid
+    `;
+    assert.equal(Number(thirdLead?.value), Number(thirdOffer?.total));
+
+    const [residue] = await adminSql`
+      select
+        (select count(*)::int from public.contacts where tenant_id = ${demoTenantId}::uuid) as contacts,
+        (select count(*)::int from public.messages where tenant_id = ${demoTenantId}::uuid) as messages,
+        (select count(*)::int from public.conversation_escalations where tenant_id = ${demoTenantId}::uuid) as escalations,
+        (select count(*)::int from public.client_chat_messages where tenant_id = ${demoTenantId}::uuid) as client_chat,
+        (select count(*)::int from public.agency_client_messages where tenant_id = ${demoTenantId}::uuid) as agency_chat
+    `;
+    assert.deepEqual(
+      {
+        contacts: Number(residue?.contacts),
+        messages: Number(residue?.messages),
+        escalations: Number(residue?.escalations),
+        clientChat: Number(residue?.client_chat),
+        agencyChat: Number(residue?.agency_chat),
+      },
+      { contacts: 1, messages: 0, escalations: 0, clientChat: 0, agencyChat: 0 },
+    );
+    if (reviewTable?.name) {
+      const [reviews] = await adminSql`
+        select count(*)::int as n from public.review_invitations where tenant_id = ${demoTenantId}::uuid
+      `;
+      assert.equal(Number(reviews?.n), 0);
+    }
+
+    const fourth = await seedDemoWorkspace(userId, identityInput);
+    assert.equal(fourth.leadId, third.leadId);
+    assert.equal(fourth.jobId, third.jobId);
+    assert.equal(fourth.offerQuoteId, third.offerQuoteId);
+    assert.equal(fourth.estimateQuoteId, third.estimateQuoteId);
+    assert.equal(fourth.idempotent, true);
+    assert.deepEqual(await counts(), firstCounts);
+
     await assert.rejects(
       () => seedDemoWorkspace(userId, { tenantId: clientTenantId }),
       (err: unknown) => err instanceof Error && /Only demo workspaces can be seeded/.test(err.message),
@@ -168,6 +298,27 @@ test('demo seed fills a fresh demo workspace once and refuses a real client work
       { contacts: 0, quotes: 0, jobs: 0 },
     );
   } finally {
+    // The chat audit trail is append-only by trigger, so a failed assertion
+    // before the seed reset must not leave rows that block the tenant delete.
+    await adminSql
+      .begin(async (tx) => {
+        const [chatTable] = await tx`select to_regclass('public.agency_client_messages') as name`;
+        if (!chatTable?.name) return;
+        const [chatTrigger] = await tx`
+          select 1 from pg_trigger
+           where tgrelid = to_regclass('public.agency_client_messages')
+             and tgname = 'agency_client_messages_immutable'
+             and not tgisinternal
+        `;
+        if (chatTrigger) {
+          await tx`alter table public.agency_client_messages disable trigger agency_client_messages_immutable`;
+        }
+        await tx`delete from public.agency_client_messages where tenant_id in (${demoTenantId}::uuid, ${clientTenantId}::uuid)`;
+        if (chatTrigger) {
+          await tx`alter table public.agency_client_messages enable trigger agency_client_messages_immutable`;
+        }
+      })
+      .catch(() => undefined);
     await adminSql`delete from public.tenants where id in (${demoTenantId}::uuid, ${clientTenantId}::uuid)`.catch(() => undefined);
     await adminSql`delete from public.agency_members where user_id = ${userId}::uuid`.catch(() => undefined);
     await adminSql`delete from public.users where id = ${userId}::uuid`.catch(() => undefined);

@@ -9,5 +9,10 @@
   "renderImageFormat": "jpeg",
   "allowPhotoFallback": true,
   "fastCaptures": false,
+  "presenter": "tanishka",
+  "presenterTakes": {
+    "tanishka": "takes/intro-tanishka.mov",
+    "gagan": "takes/intro-gagan.mov"
+  },
   "renderTimeoutSeconds": 3600
 }

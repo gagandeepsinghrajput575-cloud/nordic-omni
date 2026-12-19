@@ -62,7 +62,7 @@ def render(slug, concurrency, image_format, gl, preview, suffix):
     output = VIDEO / 'out' / f'{slug}-bench-{suffix}.mp4'
     command = [sys.executable, str(SCRIPTS / 'render_prospect.py'),
                '--props', str(props), '--output', str(output),
-               '--intro', str(KIT / 'takes/intro.mov'), '--outro', str(KIT / 'takes/outro.mov'),
+               '--intro', str(KIT / 'takes/intro-gagan.mov'), '--outro', str(KIT / 'takes/outro.mov'),
                '--concurrency', str(concurrency), '--image-format', image_format]
     if gl:
         command += ['--gl', gl]
@@ -91,7 +91,7 @@ def main():
     parser.add_argument('--report', type=Path, help='Report base path (default out/benchmark-<time>)')
     args = parser.parse_args()
     warm_slug = args.warm_slug or args.slug
-    takes = (KIT / 'takes/intro.mov', KIT / 'takes/outro.mov')
+    takes = (KIT / 'takes/intro-gagan.mov', KIT / 'takes/outro.mov')
     problems, notes = check_inputs([args.slug, warm_slug], takes)
     plan = {
         'cold': args.slug,

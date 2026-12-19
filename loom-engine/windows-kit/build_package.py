@@ -24,25 +24,43 @@ def put(archive, file, name):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--intro", type=Path, required=True)
-    parser.add_argument("--outro", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     args.output.parent.mkdir(parents=True, exist_ok=True)
     staging = args.output.with_suffix(".partial")
     with ZipFile(staging, "w") as archive:
         for name in ("START-HERE.md", "Setup.cmd", "Scrape.cmd", "Render.cmd", "Worker.cmd", "Status.cmd", "Leads.cmd", "worker.py", "status_page.py", "leads_ui.py", "lead_pipeline.py", "demo_stage.py", "youtube_stage.py", "youtube_auth.py", "Benchmark.cmd", "benchmark_render.py", "BENCHMARK.md", "DEMO-APP-SETUP.md", "leads.env.example", "leads.config.example.json", "knowledge_rules.example.json", "CHATGPT-HANDOFF.md"):
-            put(archive, KIT / name, name)
-        put(archive, args.intro, "takes/intro.mov")
-        put(archive, args.outro, "takes/outro.mov")
+            if (KIT / name).is_file():
+                put(archive, KIT / name, name)
+        handoff = ENGINE.parent / "docs" / "handoffs" / "WINDOWS-OUTREACH-HANDOFF.md"
+        if handoff.is_file():
+            put(archive, handoff, "HANDOFF.md")
+        guide = ENGINE.parent / "docs" / "handoffs" / "WINDOWS-AI-OPERATOR-GUIDE.md"
+        if guide.is_file():
+            put(archive, guide, "OPERATOR-GUIDE.md")
+        takes = KIT / "takes"
+        if takes.is_dir():
+            put_tree(archive, takes, Path("takes"))
+        masters = KIT / "masters"
+        if masters.is_dir():
+            put_tree(archive, masters, Path("masters"))
+        if not (takes.is_dir() and any(takes.glob("outro*"))):
+            print("WARNING: no outro take - only preview renders until the owner provides it.")
         for name in ("package.json", "package-lock.json", "remotion.config.ts", "tsconfig.json"):
-            put(archive, VIDEO / name, f"loom-engine/video/{name}")
+            if (VIDEO / name).is_file():
+                put(archive, VIDEO / name, f"loom-engine/video/{name}")
         put_tree(archive, VIDEO / "src", Path("loom-engine/video/src"))
-        public = Path("loom-engine/video/public")
-        for name in ("app-ui", "audio", "master", "opening", "stories", "video", "prospect/heide-aps"):
-            put_tree(archive, VIDEO / "public" / name, public / name)
+        public = VIDEO / "public"
+        for name in ("app-ui", "audio", "master", "opening", "stories", "video"):
+            if (public / name).is_dir():
+                put_tree(archive, public / name, Path("loom-engine/video/public") / name)
+        prospect = public / "prospect"
+        if prospect.is_dir():
+            for company in sorted(path for path in prospect.iterdir() if path.is_dir()):
+                put_tree(archive, company, Path("loom-engine/video/public/prospect") / company.name)
         for name in ("english.json", "english.srt", "timeline_words.json"):
-            put(archive, VIDEO / "public" / name, public / name)
+            if (public / name).is_file():
+                put(archive, public / name, public / name)
         for name in ("render_prospect.py", "customize_prospect_ui.py", "render_fonts.py", "loom_intro.py", "loom_outro.py", "outreach_checks.py"):
             put(archive, VIDEO / "scripts" / name, f"loom-engine/video/scripts/{name}")
         for name in ("README.md", "requirements.txt", "scrape_prospect.py", "media_pipeline.py", "schemas.py", "prospects.sample.csv", "test_scraper.py"):

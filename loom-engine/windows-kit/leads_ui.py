@@ -158,7 +158,8 @@ class Handler(BaseHTTPRequestHandler):
                                            or any(s not in pipeline.STAGES for s in stages)):
                     raise ValueError('Unknown stage.')
                 return self._json(RUNNER.submit(slug, stages, bool(payload.get('force')),
-                                               bool(payload.get('preview')), bool(payload.get('approve'))))
+                                               bool(payload.get('preview')), bool(payload.get('approve')),
+                                               payload.get('presenter')))
             if action == 'fields':
                 values = clean_fields(payload)
 
@@ -291,7 +292,7 @@ h1{font-size:15px;margin:0;letter-spacing:.2px}
 .shell{position:relative;z-index:1;display:grid;grid-template-columns:320px minmax(0,1fr);min-height:calc(100vh - 65px)}
 .rail{border-right:1px solid var(--border);padding:16px 14px 24px;min-height:0}
 .rail-tools{display:flex;gap:8px;margin-bottom:10px}
-input,textarea{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:9px 10px;width:100%}
+input,textarea,select{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:9px 10px;width:100%}
 input:focus-visible,textarea:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 #search{flex:1}
 button{font:inherit;cursor:pointer;border-radius:8px;border:1px solid transparent;padding:9px 13px;background:var(--surface-2);color:var(--text);transition:background .15s ease,border-color .15s ease}
@@ -373,6 +374,12 @@ button:disabled{opacity:.45;cursor:not-allowed}
       <input id="search" type="search" placeholder="Search leads" aria-label="Search leads">
       <button id="import-toggle" class="ghost" type="button">Import</button>
     </div>
+    <label class="hint" for="presenter" style="display:block;margin:0 0 10px">Presenter version
+      <select id="presenter" aria-label="Presenter version" style="margin-top:4px">
+        <option value="tanishka">Tanishka version</option>
+        <option value="gagan">Gagan version</option>
+      </select>
+    </label>
     <form id="import-form" class="import" hidden>
       <label for="csv">Paste CSV</label>
       <textarea id="csv" rows="5" placeholder="company_name,prospect_name,city,trade,website_url,gbp_url"></textarea>
@@ -465,7 +472,7 @@ function ensureDetailShell(lead) {
 async function runLead(stages, preview) {
   const force = Boolean(preview) || state.force;
   try {
-    await post(`/api/leads/${encodeURIComponent(state.slug)}/run`, {stages, force, preview:Boolean(preview), approve:state.approve});
+    await post(`/api/leads/${encodeURIComponent(state.slug)}/run`, {stages, force, preview:Boolean(preview), approve:state.approve, presenter:$('presenter').value});
   } catch (error) {
     appendLog('Run failed: ' + error.message + '\n');
   }
@@ -647,6 +654,9 @@ $('import-form').addEventListener('submit', async (event) => {
     $('import-note').textContent = 'Import failed: ' + error.message;
   }
 });
+
+$('presenter').value = localStorage.getItem('scalix.presenter') || 'tanishka';
+$('presenter').addEventListener('change', () => localStorage.setItem('scalix.presenter', $('presenter').value));
 
 (async function loop() { await refresh(); setTimeout(loop, 1500); })();
 </script>

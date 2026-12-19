@@ -1,0 +1,8 @@
+table_name|n
+contacts|1
+contractor_quotes|2
+service_jobs|1
+tenant_agent_config|1
+tenant_members|1
+webhook_events|1
+(6 rows)

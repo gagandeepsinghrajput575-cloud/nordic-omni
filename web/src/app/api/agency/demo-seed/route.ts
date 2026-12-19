@@ -19,6 +19,10 @@ const BodySchema = z
       .max(100)
       .regex(/^[a-z0-9-]+$/i)
       .optional(),
+    cvr: z.string().trim().max(32).optional(),
+    address: z.string().trim().max(200).optional(),
+    phone: z.string().trim().max(40).optional(),
+    email: z.union([z.literal(''), z.string().trim().max(200).email()]).optional(),
   })
   .strict()
   .refine((value) => Boolean(value.tenantId) !== Boolean(value.slug), {
@@ -27,12 +31,14 @@ const BodySchema = z
 
 /**
  * POST /api/agency/demo-seed  { tenantId } | { slug }
+ *   + optional { cvr, address, phone, email } trader identity
  *
  * Agency-only, idempotent fixture for a freshly created demo workspace. It
  * fills realistic Danish business hours, a small price catalogue, one lead,
  * one reviewed estimate, one published formal offer, one completed service job
  * and one review invitation link. A second call returns the same ids and
- * creates no duplicate rows.
+ * creates no duplicate rows. Trader identity is only stored when supplied:
+ * nothing is invented.
  *
  * It refuses workspaces whose `workspace_type` is not `demo`, so the fixture
  * can never write into a real client's data.

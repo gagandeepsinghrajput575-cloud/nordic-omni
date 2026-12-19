@@ -18,7 +18,7 @@ SCRAPER = VIDEO.parent / 'scraper'
 PUBLIC = VIDEO / 'public'
 sys.path.insert(0, str(SCRAPER))
 from scrape_prospect import slugify_danish
-from loom_intro import ffmpeg, intro_assets
+from loom_intro import TAKES, check_take, CAPTIONS, DURATION, FPS, FRAMES, START, ffmpeg, intro_assets
 
 # Exclusive end frame and exact dependencies, in body time (intro adds 306 frames).
 # Overlapping transitions deliberately include both inputs.
@@ -71,6 +71,37 @@ def link_or_copy(source, dest):
         os.link(source, dest)
     except OSError:
         shutil.copyfile(source, dest)
+
+
+def intro_signature(inputs):
+    """Stable hash over every input that can change the rendered intro."""
+    return hashlib.sha256(json.dumps(inputs, sort_keys=True, default=str).encode()).hexdigest()
+
+
+def intro_cache_hit(cache_dir, signature):
+    """Return the cached intro for this signature, or None."""
+    path = Path(cache_dir)/f'intro-{signature}.mp4'
+    return path if path.is_file() else None
+
+
+def intro_inputs(clip, site, card, master, caller='gagan'):
+    """Every input loom_intro.py reads: the take, overlays, captions, timing,
+    its own code, the caption font, the bed and the body it extends."""
+    return {
+        'clip': fingerprint(clip),
+        'site': fingerprint(site) if site else None,
+        'card': fingerprint(card) if card else None,
+        'caller': caller, 'take': TAKES[caller],
+        'opening': {'start': START, 'frames': FRAMES, 'fps': FPS, 'duration': DURATION},
+        'script': fingerprint(SCRIPTS/'loom_intro.py'),
+        'fonts': fingerprint(SCRIPTS/'render_fonts.py'),
+        'font_override': os.environ.get('LOOM_CAPTION_FONT'),
+        'bed': fingerprint(PUBLIC/'audio/calm_documentary_bed.wav'),
+        'first_frame': hashlib.sha256(subprocess.check_output(['ffmpeg','-v','error','-i',master,
+            '-frames:v','1','-f','image2pipe','-c:v','png','-'])).hexdigest(),
+        'timebase': subprocess.check_output(['ffprobe','-v','error','-select_streams','v:0',
+            '-show_entries','stream=time_base','-of','csv=p=0',master],text=True).strip(),
+    }
 
 
 def save_shot(scene, target, count):
@@ -144,6 +175,23 @@ def browser_for_render(work):
     return str(binary) if binary.exists() else None
 
 
+def encode_options(settings=None):
+    """Encoder flags for a Remotion render.
+
+    Hardware (NVENC) encoding moves the h264 encode off the CPU, but it is
+    incompatible with crf: Remotion falls back to software whenever a crf is
+    set. 'if-possible' therefore keeps working on machines without an NVIDIA
+    encoder, and quality is controlled with the bitrate instead.
+    """
+    settings = settings or {}
+    hardware = str(settings.get('hardware_acceleration')
+                   or os.environ.get('LOOM_HW_ACCEL') or 'if-possible').strip().lower()
+    if hardware in ('if-possible', 'required'):
+        bitrate = str(settings.get('video_bitrate') or os.environ.get('LOOM_VIDEO_BITRATE') or '8M')
+        return ['--hardware-acceleration=' + hardware, '--video-bitrate=' + bitrate]
+    return ['--x264-preset=veryfast', '--crf=16']
+
+
 def render_scene(props, start, end, dest, settings=None):
     composition = 'Opening' if start < 1143 else 'Continuation'
     browser = browser_for_render(dest.parent)
@@ -156,7 +204,7 @@ def render_scene(props, start, end, dest, settings=None):
         options.append('--image-format=' + str(settings['image_format']))
     run('node', REMOTION_CLI, 'render', 'src/'+composition+'.tsx', composition,
         dest, f'--props={props}', f'--frames={start}-{end-1}', '--offthreadvideo-cache-size-in-bytes=134217728',
-        '--muted', '--x264-preset=veryfast', '--crf=16', '--jpeg-quality=96', '--overwrite', *options)
+        '--muted', *encode_options(settings), '--jpeg-quality=96', '--overwrite', *options)
 
 
 def make_outro(work, setup, take, last_scene, field_y):
@@ -257,6 +305,7 @@ def main():
         parser.add_argument('--'+option)
     parser.add_argument('--no-gbp', action='store_true', help='Website-only render from a website or source bundle')
     parser.add_argument('--intro', type=Path)
+    parser.add_argument('--caller', choices=TAKES, default='gagan')
     parser.add_argument('--outro', type=Path)
     parser.add_argument('--output', type=Path, help='Optional destination MP4')
     parser.add_argument('--preview', action='store_true', help='Render the intro and first two photo scenes')
@@ -272,7 +321,8 @@ def main():
     for tool in ('ffmpeg', 'ffprobe', 'node'):
         if not shutil.which(tool):
             parser.error(f'{tool} must be available on PATH')
-    intro = recording(args.intro, 'Movie*15-12-26*5.53*3.mov')
+    intro = recording(args.intro, 'TANISHKA.mov' if args.caller == 'tanishka' else 'Movie*15-12-26*5.53*3.mov')
+    check_take(intro, args.caller)
     outro = None if args.preview else recording(args.outro, 'Movie*15-12-26*1.56*2.mov')
     master = VIDEO/'out/master/intro/body.mp4'
     for dep in (master, PUBLIC/'audio/calm_documentary_bed.wav', REMOTION_CLI):
@@ -296,7 +346,7 @@ def main():
     if missing:
         parser.error(f'Missing demo captures: {missing}. Configure local demo access or use --preview.')
     try:
-        mode, _, _ = intro_assets(props.parent, data['prospect'])
+        mode, site_file, card = intro_assets(props.parent, data['prospect'])
     except ValueError as error:
         parser.error(str(error))
     print('Personalization:', mode, flush=True)
@@ -321,8 +371,10 @@ def main():
             render_props = props if args.preview else stage_legacy_ui(props, data, Path(stage))
             frames = assemble(work, render_props, master, outro, data.get('chatFieldY',313), args.preview,
                               {'concurrency':args.concurrency,'gl':args.gl,'image_format':args.image_format})
+        signature = intro_signature(intro_inputs(intro, site_file, card, work/'body.mp4',args.caller))
         run(sys.executable, SCRIPTS/'loom_intro.py', '--clip', intro, '--prospect', props.parent, '--manifest', props,
-            '--master', work/'body.mp4', '--out', work/'final.mp4')
+            '--master', work/'body.mp4', '--out', work/'final.mp4', '--caller',args.caller,
+            '--cache-video',CACHE/f'opening-{signature}.mp4')
         info = json.loads(subprocess.check_output(['ffprobe','-v','error','-show_streams',
                           '-of','json',work/'final.mp4']))['streams']
         video = next(s for s in info if s['codec_type']=='video')

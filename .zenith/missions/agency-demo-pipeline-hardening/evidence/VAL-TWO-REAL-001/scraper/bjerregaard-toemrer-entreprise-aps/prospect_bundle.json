@@ -1,0 +1,111 @@
+{
+  "meta": {
+    "schema_version": "2.0",
+    "slug": "bjerregaard-toemrer-entreprise-aps",
+    "scraped_at": "2026-12-19T13:50:35.839215Z",
+    "source_mode": "direct_links"
+  },
+  "company": {
+    "name": "Bjerregaard Tømrer Entreprise ApS",
+    "domain": "bjerregaard-tomrer.dk",
+    "website_url": "https://bjerregaard-tomrer.dk/",
+    "website_status": "own_domain",
+    "ssl_valid": true,
+    "city": "Nordhavn",
+    "trade": "Tømrer",
+    "phone": "28124202",
+    "email": "info@bjerregaard-tomrer.dk",
+    "address": null,
+    "cvr_if_found": "41272295",
+    "services": [
+      "Erfarent tømrerfirma på Sjælland",
+      "Det kan vi hjælpe dig med",
+      "Ingen opgave er for lille",
+      "Mange års erfaring og solidt håndværk",
+      "Sådan foregår et forløb",
+      "Derfor vælger kunderne os",
+      "Har du en tømreropgave, du gerne vil have løst?"
+    ],
+    "business_hours": {},
+    "knowledge_items": []
+  },
+  "brand": {
+    "accent_hex": "#B8C039",
+    "secondary_hex": "#111318",
+    "logo_file": "logo.svg",
+    "heading_font": "Montserrat",
+    "body_font": "Montserrat",
+    "surface_tone": "editorial-light"
+  },
+  "gbp": {
+    "url": null,
+    "rating": null,
+    "review_count": null,
+    "unanswered_count": null,
+    "closing_time": null,
+    "hours_state": "missing",
+    "verified_maps_rank": null,
+    "captures": {},
+    "unanswered_samples": []
+  },
+  "assets": {
+    "site_hero": "site_hero.png",
+    "site_contact": "site_contact.png",
+    "sharpness_scores": {
+      "site_hero.png": 2653.3,
+      "site_contact.png": 252.2
+    },
+    "photos": [
+      {
+        "source": "website",
+        "file": "photos/photo_01.webp",
+        "width": 820,
+        "height": 920,
+        "sharpness": 800.4,
+        "has_face": false,
+        "crop_box": {
+          "x": 0.1687,
+          "y": 0.0,
+          "width": 0.6687,
+          "height": 1.0
+        },
+        "muted_swatch": "#3E3732"
+      },
+      {
+        "source": "website",
+        "file": "photos/photo_02.webp",
+        "width": 820,
+        "height": 920,
+        "sharpness": 959.4,
+        "has_face": false,
+        "crop_box": {
+          "x": 0.0,
+          "y": 0.148,
+          "width": 1.0,
+          "height": 0.8415
+        },
+        "muted_swatch": "#89624D"
+      },
+      {
+        "source": "website",
+        "file": "photos/photo_03.webp",
+        "width": 820,
+        "height": 920,
+        "sharpness": 293.9,
+        "has_face": false,
+        "crop_box": {
+          "x": 0.0,
+          "y": 0.1583,
+          "width": 1.0,
+          "height": 0.8417
+        },
+        "muted_swatch": "#836854"
+      }
+    ]
+  },
+  "loom_config": {
+    "recommended_angle": 1,
+    "include_maps_rank_line": false,
+    "part1_script_filled": "Hi Lars, we put this demo together for Bjerregaard Tømrer Entreprise ApS. Let's take a quick look."
+  }
+}

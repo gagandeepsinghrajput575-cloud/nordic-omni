@@ -82,7 +82,8 @@ def main():
     if not all((a.company, a.slug, a.city, a.trade)):
         parser.error('Provide --bundle or --company, --slug, --city and --trade')
     base=a.base_url.rstrip('/')
-    if not re.fullmatch(r'https?://[^/\s]+', base) or not all(re.fullmatch('[a-z0-9-]+',s) for s in (a.slug,a.source_slug)):
+    demo_slug=(os.getenv('LOOM_DEMO_SLUG') or a.source_slug or '').strip().lower()
+    if not re.fullmatch(r'https?://[^/\s]+', base) or not all(re.fullmatch('[a-z0-9-]+',s) for s in (a.slug,demo_slug)):
         parser.error('Use an http(s) app URL and lowercase slugs')
     public=a.video_dir/'public'; prefix=('prospect-preview/' if a.preview else 'prospect/')+a.slug; dest=public/prefix
     dest.mkdir(parents=True,exist_ok=True)
@@ -93,7 +94,7 @@ def main():
             if previous_name and previous_name not in a.company.casefold():
                 other_names.add(previous_name)
     initials=''.join(w[0] for w in a.company.split() if w!='&')[:2].upper()
-    swaps={a.source_name:a.company,'Dansk Byg & Renovering ApS':a.company,'Dansk Byg & Renovering':a.company,'Dansk Byg':a.company,'København':a.city,'Virksomhedsapp':a.city+' · '+a.trade.split(' · ')[0]}
+    swaps={a.source_name:a.company,'Dansk Byg & Renovering ApS':a.company,'Dansk Byg & Renovering':a.company,'Dansk Byg':a.company,'Virksomhedsapp':a.city+' · '+a.trade.split(' · ')[0]}
     assets={'site_hero':None,'photos':[]}
     screens={}
     layout = {}
@@ -155,14 +156,15 @@ def main():
             omni_demo_tenant cookie and clears omni_preview_tenant, so
             isAgencyPreview is false and no agency chrome can render.
             """
-            slug = (os.getenv('LOOM_DEMO_SLUG') or a.source_slug).strip().lower()
+            slug = demo_slug
             ctx.clear_cookies()
             res = page.goto(base + '/api/demo/' + quote(slug) + '?next=/portal',
                             wait_until='domcontentloaded')
             if not res or res.status >= 400 or not urlsplit(page.url).path.startswith('/portal'):
                 raise RuntimeError(
-                    'Demo entry failed for "' + slug + '" (landed on ' + page.url + '). '
-                    'Use an active demo workspace slug via LOOM_DEMO_SLUG.')
+                    'Demo workspace "' + slug + '" does not exist or is not an active demo '
+                    'workspace (landed on ' + page.url + '). Pass the lead demo slug with '
+                    '--source-slug or LOOM_DEMO_SLUG.')
             names = {cookie['name'] for cookie in ctx.cookies()}
             if 'omni_demo_tenant' not in names:
                 raise RuntimeError('Demo entry did not set omni_demo_tenant for "' + slug + '"')
@@ -202,7 +204,11 @@ def main():
             if step:
                 if step=='detail':
                     # Open the first qualified demo enquiry shown in the walkthrough.
-                    page.get_by_text('Mette Lindholm',exact=False).first.click(force=True)
+                    cards=page.locator('section[data-stage="qualified"] article')
+                    if cards.count():
+                        cards.first.click(force=True)
+                    else:
+                        page.get_by_text('Mette Lindholm',exact=False).first.click(force=True)
                     el=page.get_by_text(re.compile('Opsummering fra opkald', re.I)).first
                 else:
                     page.get_by_text('Videre til assistent',exact=False).first.click(force=True)
@@ -230,7 +236,7 @@ def main():
                 raise RuntimeError('Agency chrome visible in '+name+': '+'; '.join(chrome))
             page.screenshot(path=ui/(name+'.png'),animations='disabled')
             screens[key]=prefix+'/app-ui/'+name+'.png';print(name,flush=True)
-        demo='/showcase/'+a.source_slug
+        demo='/showcase/'+demo_slug
         if not a.preview:
             enter_demo()
         # Bare /showcase/<slug> redirects to the demo portal on the client, so
@@ -238,7 +244,7 @@ def main():
         capture('today','today','/portal' if not a.preview else demo+'?view=dashboard','[data-guide="portal-overview"]')
         capture('inbox','inbox',demo+'?view=leads','button:has-text("Ring op"):visible, a:has-text("Ring op"):visible')
         capture('aiAssistant','ai_assistant',demo+'?view=assistant&panel=call','button:has-text("Test stemmen")')
-        capture('detail','detail',demo+'?view=leads','text=Mette Lindholm',step='detail')
+        capture('detail','detail',demo+'?view=leads','section[data-stage="qualified"] article',step='detail',fallback='text=Mette Lindholm')
         for step in ('setup','typed'):
             capture(step,step,demo+'?view=assistant&panel=call','button:has-text("Test stemmen")',step=step)
         if not a.preview:

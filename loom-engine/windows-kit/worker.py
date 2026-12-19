@@ -88,6 +88,12 @@ def run_one(shared, kit, render=subprocess.run):
         try:
             request = json.loads(job.read_text(encoding='utf-8'))
             slug = request['slug']
+            caller = request.get('presenter','gagan')
+            if caller not in ('gagan','tanishka'):
+                raise ValueError('Unknown presenter')
+            take = kit/f'takes/intro-{caller}.mov'
+            if caller == 'gagan' and not take.exists():
+                take = kit/'takes/intro.mov'
             expected = request['files']
             if not SLUG.fullmatch(slug) or request['id'] != job.parent.name:
                 raise ValueError('Invalid job identity')
@@ -113,7 +119,7 @@ def run_one(shared, kit, render=subprocess.run):
                         with log_path.open('w', encoding='utf-8') as log:
                             render([sys.executable, str(video/'scripts/render_prospect.py'),
                                     '--props', str(stage/'render_props.json'), '--output', str(output),
-                                    '--intro', str(kit/'takes/intro.mov'), '--outro', str(kit/'takes/outro.mov')],
+                                    '--caller', caller, '--intro', str(take), '--outro', str(kit/'takes/outro.mov')],
                                    cwd=video, check=True, stdout=log, stderr=subprocess.STDOUT, timeout=3600)
                         if not output.is_file() or not output.stat().st_size:
                             raise ValueError('Render exited without a new video')

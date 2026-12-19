@@ -11,6 +11,7 @@ import { ShowcaseIntroVideo } from '@/components/showcase/ShowcaseIntroVideo';
 import { ShowcaseSettingsPreview } from '@/components/showcase/ShowcaseSettingsPreview';
 import { ShowcaseExperience } from '@/components/showcase/ShowcaseExperience';
 import { getHours, getKnowledge, getOpenState, getShowcaseBySlug } from '@/lib/data';
+import { loadShowcasePortfolio } from '@/lib/showcase/showcase-portfolio';
 import { getProspectWebsiteFacts } from '@/lib/showcase/public-website-facts';
 import { getServerLocale } from '@/lib/i18n/server';
 import { LocaleProvider } from '@/lib/i18n/LocaleContext';
@@ -45,6 +46,8 @@ async function WebsiteFacts({ workspaceId, isDanish }: { workspaceId: string; is
     </div>
   );
 }
+
+const SAMPLE_DATE = '2026-01-15T10:00:00Z';
 
 export default async function ShowcasePage({ params, searchParams }: ShowcasePageProps) {
   const record = await getShowcaseBySlug((await params).slug);
@@ -100,61 +103,36 @@ export default async function ShowcasePage({ params, searchParams }: ShowcasePag
         : view === 'settings'
           ? settingsHref
           : overviewHref;
-  const date = '2026-01-15T10:00:00Z';
-  const contacts: ContactRow[] = [
-    {
-      id: 'sample-1',
-      full_name: t('Mette Lindholm · Badeværelse', 'Mette Lindholm · Bathroom renovation'),
-      phone_number: '+45 24 81 33 10',
-      email: 'mette.lindholm@example.dk',
-      pipeline_stage: 'qualified',
-      estimated_value_dkk: 65000,
-      lead_score: 84,
-      shared_memory_summary: t(
-        'Ringede om renovering af 7 m² badeværelse i 2800 Lyngby. Ønsker nye fliser, gulvvarme og vådrumssikring. Fleksibel opstart i næste måned — afventer besigtigelse.',
-        'Called about renovating a 7 m² bathroom in 2800 Lyngby. Wants new tiles, underfloor heating, and wet-room membrane. Flexible start next month — ready for site visit.',
-      ),
-    },
-    {
-      id: 'sample-2',
-      full_name: t('Søren Kjeldsen · Køkkenbesigtigelse', 'Søren Kjeldsen · Kitchen site visit'),
-      phone_number: '+45 31 44 90 12',
-      email: 'sk@example.dk',
-      pipeline_stage: 'booked',
-      estimated_value_dkk: 28000,
-      lead_score: 91,
-      shared_memory_summary: t(
-        'Besigtigelse booket torsdag kl. 09:30 i 2720 Vanløse. Nedtagning af eksisterende køkken og klargøring af vægge samt el før montering.',
-        'Site visit booked Thursday at 09:30 in 2720 Vanløse. Removal of existing kitchen and wall/electrical prep before installation.',
-      ),
-    },
-    {
-      id: 'sample-3',
-      full_name: t('Henrik Dalgaard · Akut vandlækage', 'Henrik Dalgaard · Urgent water leak'),
-      phone_number: '+45 40 19 62 05',
-      email: null,
-      pipeline_stage: 'dire_escalated',
-      estimated_value_dkk: 4500,
-      lead_score: 95,
-      shared_memory_summary: t(
-        'Akut opkald: utæt rør under bryggersvask i 2600 Glostrup. Kunden har lukket for hovedhanen og ønsker hurtigt opkald tilbage.',
-        'Urgent call: leaking pipe under utility sink in 2600 Glostrup. Caller shut off the main valve and requested an immediate callback.',
-      ),
-    },
-  ].map((contact) => ({
-    ...contact,
+  const showsPortfolio = view === 'leads' || (view !== 'assistant' && view !== 'settings' && view !== 'classic');
+  const portfolio = showsPortfolio
+    ? await loadShowcasePortfolio(workspace.id).catch(() => ({
+        contacts: [] as ContactRow[],
+        escalations: [] as OpenEscalation[],
+        calls: 0,
+        messages: 0,
+      }))
+    : { contacts: [] as ContactRow[], escalations: [] as OpenEscalation[], calls: 0, messages: 0 };
+  // One coherent fallback, used only when the demo workspace has no contacts.
+  const sampleContact: ContactRow = {
+    id: 'sample-1',
+    full_name: t('Mette Lindholm · Badeværelse', 'Mette Lindholm · Bathroom renovation'),
+    phone_number: '+45 24 81 33 10',
+    email: 'mette.lindholm@example.dk',
+    pipeline_stage: 'qualified',
+    estimated_value_dkk: 65000,
+    lead_score: 84,
+    shared_memory_summary: t(
+      'Ringede om renovering af 7 m² badeværelse i 2800 Lyngby. Ønsker nye fliser, gulvvarme og vådrumssikring. Fleksibel opstart i næste måned — afventer besigtigelse.',
+      'Called about renovating a 7 m² bathroom in 2800 Lyngby. Wants new tiles, underfloor heating, and wet-room membrane. Flexible start next month — ready for site visit.',
+    ),
     sentiment_score: 0,
     ai_auto_reply_enabled: true,
     preferred_language: locale,
-    created_at: date,
-    updated_at: date,
-  }));
-  const escalations: OpenEscalation[] = [{
-    id: 'sample-follow-up', contact_id: null, contact_name: contacts[2].full_name,
-    channel: 'phone', reason: 'high_value_emergency', urgency: 3,
-    briefing: t('Kunden har lukket for vandet og afventer et opkald.', 'The caller shut off the water and is waiting for a call back.'),
-    n8n_status: 'pending', created_at: date,
-  }];
+    created_at: SAMPLE_DATE,
+    updated_at: SAMPLE_DATE,
+  };
+  const contacts: ContactRow[] = portfolio.contacts.length ? portfolio.contacts : [sampleContact];
+  const escalations = portfolio.escalations;
   const asset = (value?: string) => (value ?? '').replaceAll('{slug}', slug);
   const websiteFacts = view === 'settings'
     ? await getProspectWebsiteFacts(workspace.id).catch(() => [])
@@ -268,7 +246,14 @@ export default async function ShowcasePage({ params, searchParams }: ShowcasePag
         ) : (
           <PortalOverview tenant={{ id: workspace.id, name: workspace.name, slug: workspace.slug }} locale={locale}
             previewHref={loginHref} previewLeadsHref={leadsHref} previewChatHref={editHref}
-            overview={{ contacts: contacts.length, pipeline_dkk: contacts.reduce((sum, contact) => sum + contact.estimated_value_dkk, 0), booked: 1, dire: 1, calls: 3, messages: 0 }}
+            overview={{
+              contacts: contacts.length,
+              pipeline_dkk: contacts.reduce((sum, contact) => sum + contact.estimated_value_dkk, 0),
+              booked: contacts.filter((contact) => contact.pipeline_stage === 'booked').length,
+              dire: escalations.filter((escalation) => escalation.urgency >= 4).length,
+              calls: portfolio.calls,
+              messages: portfolio.messages,
+            }}
             recent={contacts} escalations={escalations} />
         )}
         <div className="mt-8 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--line)] bg-[var(--panel)] px-4 py-3 text-[12.5px]">

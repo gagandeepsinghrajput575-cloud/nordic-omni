@@ -28,6 +28,47 @@ class ScraperTests(TestCase):
         self.assertEqual(facts['cvr'], '12345678')
         self.assertEqual(facts['services'], ['Tagarbejde'])
 
+    def test_download_photo_sends_browser_headers(self):
+        captured = {}
+
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self, size=-1):
+                return b''
+
+        class FakeOpener:
+            def open(self, request, timeout=0):
+                captured['headers'] = dict(request.headers)
+                captured['url'] = request.full_url
+                return FakeResponse()
+
+        with TemporaryDirectory() as tmp, patch.object(scraper, 'build_opener', lambda *a, **k: FakeOpener()):
+            scraper.download_photo('https://example.org/img/photo.jpg', Path(tmp) / 'image')
+
+        self.assertEqual(captured['url'], 'https://example.org/img/photo.jpg')
+        self.assertIn('Mozilla/5.0', captured['headers']['User-agent'])
+        self.assertEqual(captured['headers']['Referer'], 'https://example.org/')
+
+    def test_contact_link_prefers_page_over_skip_anchor(self):
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            page = browser.new_page(viewport={'width': 1440, 'height': 900})
+            page.route('**/*', lambda route: route.fulfill(
+                status=200,
+                content_type='text/html',
+                body='<html><body><a href="#main">Spring til indhold</a>'
+                     '<a href="/kontakt/">Kontakt</a></body></html>',
+            ))
+            page.goto('https://example.org/')
+            brand = page.evaluate(scraper.EXTRACT_SITE_BRAND_JS)
+            self.assertEqual(brand['contactUrl'], 'https://example.org/kontakt/')
+            browser.close()
+
     def test_only_listing_photos(self):
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(args=['--single-process', '--disable-gpu'])

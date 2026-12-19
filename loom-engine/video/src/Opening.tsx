@@ -121,7 +121,7 @@ function Phone({ t, name }: { t: number; name: string }) {
             />
           </svg>
           {reveal < 0.5 ? 'Search Google' : name.slice(0, Math.ceil(name.length * typing))}
-          {reveal > 0.5 && typing < 1 && <b style={{ background: '#ccc', width: 2, height: 30 }} />}
+          {name.length > 0 && reveal > 0.5 && typing < 1 && <b style={{ background: '#ccc', width: 2, height: 30 }} />}
         </div>
         <div
           style={{
