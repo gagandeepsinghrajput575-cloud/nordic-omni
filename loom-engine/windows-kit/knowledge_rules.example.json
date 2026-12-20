@@ -1,8 +1,0 @@
-{
-  "minimums": {"Services": 1, "FAQs": 1, "Rules": 1, "Questions": 1},
-  "require_sections": ["Services", "Guardrails", "Qualification"],
-  "forbidden": ["lorem ipsum", "placeholder", "todo", "dansk byg", "undefined", "null"],
-  "require_terms": [],
-  "max_warnings": 0,
-  "forbid_fallback": true
-}
