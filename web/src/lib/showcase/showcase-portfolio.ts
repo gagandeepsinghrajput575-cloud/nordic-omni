@@ -14,6 +14,14 @@ export async function loadShowcasePortfolio(workspaceId: string): Promise<{
   calls: number;
   messages: number;
 }> {
+  // This reader runs on the owner connection: refuse anything that is not a
+  // demo workspace here, not only in the caller.
+  const [tenant] = await adminSql`
+    select workspace_type from public.tenants where id = ${workspaceId}::uuid limit 1
+  `;
+  if (tenant?.workspace_type !== 'demo') {
+    return { contacts: [], escalations: [], calls: 0, messages: 0 };
+  }
   const [contactRows, escalationRows, countRows] = await Promise.all([
     adminSql`
       select id, full_name, phone_number, email, pipeline_stage::text as pipeline_stage,

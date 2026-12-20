@@ -4,6 +4,8 @@
   "sharedDir": "",
   "approveKnowledge": false,
   "youtubePrivacy": "unlisted",
+  "renderMode": "fast",
+  "fastFallback": true,
   "renderConcurrency": 4,
   "renderGl": "",
   "renderImageFormat": "jpeg",

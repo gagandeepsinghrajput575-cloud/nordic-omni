@@ -228,7 +228,7 @@ export interface DeterministicEscalationDecision {
 }
 
 const LIFE_SAFETY_EMERGENCY_RE =
-  /(gaslæk|lugter\s+af\s+gas|gas\s*leak|smell\s+(?:of\s+)?gas|gas\s+smell|\bbrand\b|\bfire\b|strømstød|electric\s*shock|kollaps|collapse)/i;
+  /(gaslæk|lugter\s+af\s+gas|gas\s*leak|smell\s+(?:of\s+)?gas|gas\s+smell|\bbrand\b(?!\s+new)|\bild\b|\brøg\b|eksplosion|explosion|\bon\s+fire\b|\bfire\s+(?:alarm|department|in\s+the)\b|strømstød|electric\s*shock|kollaps|collapse)/i;
 
 /**
  * Gas, fire, electric shock or collapse: safety instructions outrank pricing.

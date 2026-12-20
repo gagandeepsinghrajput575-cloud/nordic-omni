@@ -218,3 +218,7 @@ npx tsx --env-file=web/.env.local web/scripts/seed-demo-rate-card.ts   (x3)
 
 - `CODEX_GEMINI_LOG.md` was not updated: `AGENTS.md` normally asks for a handoff entry, but this lane explicitly forbids editing existing files. This report is the handoff record.
 - The demo catalog had been written as a double-encoded JSONB string by an earlier write. The seed now writes a genuine JSONB array with `tx.json(...)`; the first run repaired the stored value.
+
+## 8. Correction (2026-12-19, later)
+
+The "could not be executed" note above was written before `web/src/lib/pricing/rate-card.ts` existed. After it landed, the seed script was re-run: the conflict check executes and reports **3 distinct contradictions** (deduplicated): the knowledge text's 725 kr. hourly rate against the card's 795 kr., and two service ranges on the same stale knowledge line. No other number is flagged.

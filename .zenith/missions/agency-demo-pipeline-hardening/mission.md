@@ -26,7 +26,7 @@ Finish and prove the agency demo-preview pipeline against the deployed VM demo w
 - VM: GCE `nordic-omni`, europe-west1-b, live at https://34.53.211.94.sslip.io
 - gcloud with CLOUDSDK_PYTHON=$HOME/.local/bin/python3.12; node $HOME/.nvm/versions/node/v24.16.0/bin
 - Playwright 1.66 in /tmp/pw
-- Local Postgres 127.0.0.1:54330; migration 0052 applied locally only
+- Local Postgres 127.0.0.1:54330; migration 0052 applied locally AND to production on 19 Dec 2026
 - Agency login gaganscalix@gmail.com (password never written down or logged)
 
 ## Strategy
@@ -36,4 +36,4 @@ Finish and prove the agency demo-preview pipeline against the deployed VM demo w
 
 ## Accepted non-goals
 - Fixing the call/telephony path (forbidden by the brief).
-- Applying migration 0052 to production (not part of this mission; separate approval).
+- ~~Applying migration 0052 to production~~ - done on 19 Dec with the deploy (see mission.md:29).

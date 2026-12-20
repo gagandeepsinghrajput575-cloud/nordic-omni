@@ -13,7 +13,7 @@
 
 export const OFFER_FULL_MONTHLY_EUR = 450 as const;
 export const OFFER_PREPAID_3M_EUR = 1300 as const;
-export const OFFER_RECEPTIONIST_ONLY_EUR = 250 as const;
+export const OFFER_RECEPTIONIST_ONLY_EUR = 325 as const;
 
 /** Fixed display rate; Danish copy says "ca." because this is not a quote. */
 export const EUR_TO_DKK = 7.46;
@@ -39,6 +39,7 @@ export const APPROVED_EUR_AMOUNTS: ReadonlySet<number> = new Set([
   0,
   OFFER_FULL_MONTHLY_EUR,
   OFFER_PREPAID_3M_EUR,
+  OFFER_PREPAID_MONTHLY_EUR,
   OFFER_RECEPTIONIST_ONLY_EUR,
 ]);
 

@@ -57,3 +57,5 @@ Refusal paths (`teardown-refusals.txt`):
 - `dansk-byg` whose member is `morten@danskbyg.dk` -> refuses to delete the user.
 
 The destructive path (`--yes`) was deliberately not run.
+
+Correction (2026-12-19, later): migration 0052 was applied to production during the deploy, so `review_invitations` now exists on the VM. The teardown enumerates tenant-scoped tables dynamically, so it covers the table without a code change.

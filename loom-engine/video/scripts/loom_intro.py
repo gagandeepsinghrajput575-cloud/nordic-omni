@@ -210,6 +210,9 @@ def main():
                 encoder.stdin.close()
                 if encoder.wait():
                     raise RuntimeError('Intro encode failed')
+            # Windows cannot remove the temp dir while this mapping is open.
+            faces._mmap.close()
+            del faces
             if args.cache_video:
                 args.cache_video.parent.mkdir(parents=True, exist_ok=True)
                 with tempfile.NamedTemporaryFile(dir=args.cache_video.parent, delete=False) as stage:

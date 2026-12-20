@@ -101,7 +101,18 @@ export async function decideReviewInvitationAction(
   if (smsToken && smsSender && phone) {
     try {
       const providerMessageId = await submitGatewaySms(smsToken, smsSender, phone, message);
-      await completeReviewInvitationSendRecord({ tenantId, invitationId, providerMessageId });
+      try {
+        await completeReviewInvitationSendRecord({ tenantId, invitationId, providerMessageId });
+      } catch {
+        // The SMS is already out: never release the claim, or a retry sends twice.
+        revalidatePath('/portal');
+        return {
+          ok: true,
+          message: isDanish
+            ? `Anmeldelses-SMS sendt til ${claim.contact_name ?? 'kunden'} (kvitteringen kunne ikke gemmes).`
+            : `Review SMS sent to ${claim.contact_name ?? 'the customer'} (the receipt could not be saved).`,
+        };
+      }
       revalidatePath('/portal');
       return {
         ok: true,

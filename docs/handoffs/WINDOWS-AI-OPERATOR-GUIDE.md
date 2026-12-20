@@ -85,6 +85,15 @@ barely matters; CPU, RAM, SSD and cooling do.
 4. Before the owner sends anything: open the demo link, look at it, check the
    SMS draft.
 
+## 7b. Render modes
+
+`leads.config.json` has `renderMode` (`fast` by default) and `fastFallback`
+(true). Fast mode composites only what the manifest covers and REFUSES to ship a
+partially personalized video; when it cannot cover everything it logs the reason
+and falls back to the proven Remotion render. `renderMode: "remotion"` forces the
+old path. Each lead records which path it used (`renderPath`). Never set
+`--allow-partial` for a real prospect.
+
 ## 8. Known gaps and fragile spots (be honest about them)
 
 - SMS: the board only DRAFTS it. Sending is a separate action in the app and

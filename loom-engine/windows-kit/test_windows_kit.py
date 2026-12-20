@@ -5,6 +5,7 @@ import tempfile
 import unittest
 import urllib.error
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -180,6 +181,159 @@ class PresenterTakeTest(unittest.TestCase):
             gagan.unlink()
             with self.assertRaises(pipeline.StageError):
                 pipeline.presenter_take(config, 'gagan')
+
+
+class ChooseRenderPathTest(unittest.TestCase):
+    def test_decision_table(self):
+        cases = [
+            ('fast', True, True, 'fast'),
+            ('fast', True, False, 'fast'),
+            ('fast', False, True, 'remotion'),
+            ('fast', False, False, 'error'),
+            ('remotion', True, True, 'remotion'),
+            ('remotion', False, False, 'remotion'),
+            ('unknown', True, False, 'fast'),
+        ]
+        for mode, fast_ok, fallback, expected in cases:
+            with self.subTest(mode=mode, fast_ok=fast_ok, fallback=fallback):
+                path, reason = pipeline.choose_render_path(mode, fast_ok, fallback)
+                self.assertEqual(path, expected)
+                self.assertTrue(reason)
+
+    def test_fallback_reason_is_readable(self):
+        path, reason = pipeline.choose_render_path('fast', False, True)
+        self.assertEqual(path, 'remotion')
+        self.assertIn('fastFallback', reason)
+        path, reason = pipeline.choose_render_path('fast', False, False)
+        self.assertEqual(path, 'error')
+        self.assertIn('fastFallback', reason)
+
+
+class RenderModeConfigTest(unittest.TestCase):
+    def test_defaults(self):
+        self.assertEqual(pipeline.DEFAULTS['renderMode'], 'fast')
+        self.assertIs(pipeline.DEFAULTS['fastFallback'], True)
+
+    def test_normalize_render_mode(self):
+        self.assertEqual(pipeline.normalize_render_mode(' FAST '), 'fast')
+        self.assertEqual(pipeline.normalize_render_mode('Remotion'), 'remotion')
+        self.assertEqual(pipeline.normalize_render_mode('turbo'), 'fast')
+        self.assertEqual(pipeline.normalize_render_mode(None), 'fast')
+
+    def test_load_config_reads_and_validates(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'leads.config.json'
+            path.write_text(json.dumps({'renderMode': 'REMOTION', 'fastFallback': False}), encoding='utf-8')
+            with mock.patch.object(pipeline, 'CONFIG_FILE', path):
+                config = pipeline.load_config()
+            self.assertEqual(config['renderMode'], 'remotion')
+            self.assertFalse(config['fastFallback'])
+            path.write_text(json.dumps({'renderMode': 'turbo', 'fastFallback': 'false'}), encoding='utf-8')
+            with mock.patch.object(pipeline, 'CONFIG_FILE', path):
+                config = pipeline.load_config()
+            self.assertEqual(config['renderMode'], 'fast')
+            self.assertFalse(config['fastFallback'])
+            path.write_text(json.dumps({'renderMode': 'fast'}), encoding='utf-8')
+            with mock.patch.object(pipeline, 'CONFIG_FILE', path):
+                config = pipeline.load_config()
+            self.assertTrue(config['fastFallback'])
+
+
+class FakeStore:
+    def __init__(self, slug):
+        self.leads = {slug: {}}
+
+    def update(self, slug, change):
+        change(self.leads[slug])
+        return dict(self.leads[slug])
+
+
+class FilmRunner(pipeline.Runner):
+    def __init__(self, store, config):
+        super().__init__(store, config, {})
+        self.lines = []
+        self.commands = []
+
+    def _log(self, slug, line):
+        self.lines.append(line)
+
+    def _command(self, slug, command, cwd, timeout, extra_env=None):
+        self.commands.append([str(part) for part in command])
+
+
+class FilmRenderPathTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        self.video = root / 'video'
+        self.scripts = root / 'scripts'
+        self.scripts.mkdir(parents=True)
+        (self.video / 'public/prospect/firma-aps').mkdir(parents=True)
+        (self.video / 'public/prospect/firma-aps/render_props.json').write_text('{}', encoding='utf-8')
+        (self.video / 'out').mkdir()
+        self.intro = root / 'intro.mov'
+        self.outro = root / 'outro.mov'
+        self.intro.write_bytes(b'x')
+        self.outro.write_bytes(b'x')
+        self.config = {
+            'videoDir': self.video, 'scriptsDir': self.scripts, 'outro': self.outro,
+            'presenter': 'tanishka', 'presenterTakes': {'tanishka': self.intro},
+            'renderMode': 'fast', 'fastFallback': True, 'renderConcurrency': 1,
+            'renderGl': '', 'renderImageFormat': 'jpeg', 'renderTimeoutSeconds': 10,
+        }
+        self.lead = {'slug': 'firma-aps', 'company': 'Firma ApS'}
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def runner(self):
+        self.store = FakeStore('firma-aps')
+        return FilmRunner(self.store, self.config)
+
+    def test_missing_fast_composite_falls_back_even_without_fallback(self):
+        self.config['fastFallback'] = False
+        runner = self.runner()
+        original = runner._command
+
+        def command(slug, parts, cwd, timeout, extra_env=None):
+            original(slug, parts, cwd, timeout, extra_env)
+            (self.video / 'out/firma-aps.mp4').write_bytes(b'video')
+
+        runner._command = command
+        runner._stage_film(self.lead, False)
+        self.assertEqual(self.store.leads['firma-aps']['renderPath'], 'remotion')
+        self.assertTrue(any('Fast render unavailable' in line for line in runner.lines))
+        self.assertIn('render_prospect.py', runner.commands[-1][1])
+
+    def test_successful_fast_render_is_recorded(self):
+        (self.scripts / 'fast_composite.py').write_text('', encoding='utf-8')
+        runner = self.runner()
+        original = runner._command
+
+        def command(slug, parts, cwd, timeout, extra_env=None):
+            original(slug, parts, cwd, timeout, extra_env)
+            (self.video / 'out/firma-aps.mp4').write_bytes(b'video')
+
+        runner._command = command
+        runner._stage_film(self.lead, False)
+        self.assertEqual(self.store.leads['firma-aps']['renderPath'], 'fast')
+        self.assertEqual(len(runner.commands), 1)
+        self.assertIn('fast_composite.py', runner.commands[0][1])
+
+    def test_failed_fast_render_without_fallback_raises(self):
+        self.config['fastFallback'] = False
+        (self.scripts / 'fast_composite.py').write_text('', encoding='utf-8')
+        runner = self.runner()
+
+        def command(slug, parts, cwd, timeout, extra_env=None):
+            runner.last_line = 'boom: plate missing'
+            raise pipeline.StageError('Command exited with code 1.')
+
+        runner._command = command
+        with self.assertRaises(pipeline.StageError) as caught:
+            runner._stage_film(self.lead, False)
+        self.assertIn('boom: plate missing', str(caught.exception))
+        self.assertNotIn('renderPath', self.store.leads['firma-aps'])
 
 
 class PublishDryRunTest(unittest.TestCase):

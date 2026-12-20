@@ -80,12 +80,11 @@ class CacheHitTests(TestCase):
             (cache / 'intro-abc123.mp4').write_bytes(b'video')
             self.assertIsNone(render.intro_cache_hit(cache, 'def456'))
 
-    def test_empty_cache_entry_still_counts_as_present(self):
+    def test_empty_cache_entry_is_a_miss(self):
         with TemporaryDirectory() as tmp:
             cache = Path(tmp)
-            target = cache / 'intro-abc123.mp4'
-            target.write_bytes(b'')
-            self.assertEqual(render.intro_cache_hit(cache, 'abc123'), target)
+            (cache / 'intro-abc123.mp4').write_bytes(b'')
+            self.assertIsNone(render.intro_cache_hit(cache, 'abc123'))
 
     def test_directory_is_not_a_hit(self):
         with TemporaryDirectory() as tmp:

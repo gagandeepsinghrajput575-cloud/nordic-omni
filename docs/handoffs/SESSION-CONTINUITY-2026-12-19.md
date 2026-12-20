@@ -22,7 +22,7 @@ unless the commit line says so.
 | VAL-REP-001 three consecutive runs, zero manual steps | PASS 3/3 (484s / 478s / 483s per run) |
 | VAL-SEC-001 demo capability bounded, scoped, read-only | PASS 4/4 |
 | VAL-TEARDOWN-001 seeded data identifiable + disposable | PASS (`web/scripts/teardown-demo-workspace.ts`, dry-run only) |
-| VAL-FAIL-001 failure modes readable, no half demos | 14/14 after fixing the publish dry-run |
+| VAL-FAIL-001 failure modes readable, no half demos | 13/14 in the lane evidence; #14 (publish dry-run) fixed afterwards (board tests pass), evidence not re-run |
 | VAL-MIG-001 migration 0051 in production | Applied 18 Dec 14:32 UTC; demo toggle verified live, owner path verified locally |
 | VAL-QUIZ-001 frozen quiz, zero invented facts | FAIL at first (1 invented driving price), then the grounding fix landed - needs a re-run to close |
 | VAL-BOARD-001 one lead through the Windows board | BLOCKED: needs a Windows host + `leads.env` |
@@ -31,7 +31,7 @@ unless the commit line says so.
 ## 3. What changed today (short, verifiable list)
 
 - Offer moved to EUR and reconciled: 450 €/month full plan, 1.300 €/3 months
-  with GBP, 250 € receptionist-only, 2.400 kr. negotiation floor. Single source
+  with GBP, 325 € receptionist-only, 2.400 kr. negotiation floor. Single source
   of truth `web/src/lib/showcase/offer-pricing.ts`. (commit b4e1c1e)
 - Review-invitation queue on Today (owner-approved send, atomic claim, receipt
   only marks "sent"); migration 0052 applied to production. (commit 018fa52)

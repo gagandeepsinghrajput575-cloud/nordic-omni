@@ -11,7 +11,7 @@ test('sales retrieval includes all relevant evidence, without unrelated sections
   const { keys, facts } = retrieveProduct(guide, 'Vi er 9 mand. Hvad koster det og er der binding?');
   assert.deepEqual(keys,['plans']);
   const evidence = JSON.stringify(facts);
-  for (const n of ['450','250','1.300','unconfirmed']) assert.ok(evidence.includes(n));
+  for (const n of ['450','325','1.300','unconfirmed']) assert.ok(evidence.includes(n));
   assert.doesNotMatch(evidence,/portal|LONS20/);
   const multi = retrieveProduct(guide, 'Do you record calls, draft quotes and manage Google reviews?');
   for (const key of ['plans','google','calls','screening','quotes','consent']) assert.ok(multi.keys.some(k => k === key), key);

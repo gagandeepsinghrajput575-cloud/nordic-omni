@@ -79,9 +79,13 @@ def intro_signature(inputs):
 
 
 def intro_cache_hit(cache_dir, signature):
-    """Return the cached intro for this signature, or None."""
+    """Return the cached intro for this signature, or None.
+
+    An empty or truncated file is a miss: a cache that accepts one would ship
+    a broken opening.
+    """
     path = Path(cache_dir)/f'intro-{signature}.mp4'
-    return path if path.is_file() else None
+    return path if path.is_file() and path.stat().st_size > 0 else None
 
 
 def intro_inputs(clip, site, card, master, caller='gagan'):

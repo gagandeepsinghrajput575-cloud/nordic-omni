@@ -33,7 +33,13 @@ interface AssistantReply {
   faqAnswered?: string;
 }
 
-import { OFFER_FULL_MONTHLY_DKK, OFFER_FULL_MONTHLY_EUR } from './offer-pricing';
+import {
+  EUR_TO_DKK,
+  OFFER_FULL_MONTHLY_DKK,
+  OFFER_FULL_MONTHLY_EUR,
+  OFFER_PREPAID_3M_DKK,
+  OFFER_RECEPTIONIST_ONLY_DKK,
+} from './offer-pricing';
 
 export const STANDARD_PRICE_DKK = OFFER_FULL_MONTHLY_DKK;
 export const HARD_FLOOR_PRICE_DKK = 2400;
@@ -344,10 +350,17 @@ export function advanceOwnerAssistant(
       if (/\b(call|speak|talk|ring|phone|opkald|ringe)\b/i.test(lower)) {
         return { nextTurn: 'pricing_offer', text: "Of course. If you'd like Gagan to contact you, select the option below and leave your details. Nothing is approved until you decide.", chips: ['Request a call', 'Not now'], dossier };
       }
-      const mentionedAmounts = [...lower.matchAll(/\b(\d{1,3}(?:[.,]\d{3})+|\d{3,5})\b/g)].map((m) =>
-        Number(m[1].replace(/[.,]/g, '')),
-      );
-      const asksBelowFloor = mentionedAmounts.some((n) => n > 0 && n < HARD_FLOOR_PRICE_DKK);
+      // Only numbers with a currency are money. Bare counts ("3-4 timer",
+      // "140 m²") are not lowballs, and the canonical offer amounts never are.
+      const dkkAmounts = [...lower.matchAll(/(\d{1,3}(?:[.,]\d{3})+|\d+)\s*(?:kr\b|kroner\b|dkk\b)/g)]
+        .map((match) => Number(match[1].replace(/[.,]/g, '')));
+      const eurAmounts = [...lower.matchAll(/(?:€|eur\b)\s*(\d{1,3}(?:[.,]\d{3})*|\d+)|(\d{1,3}(?:[.,]\d{3})*|\d+)\s*(?:€|eur\b)/g)]
+        .map((match) => Number(String(match[1] ?? match[2]).replace(/[.,]/g, '')));
+      const approvedAmounts = [OFFER_FULL_MONTHLY_DKK, OFFER_PREPAID_3M_DKK, OFFER_RECEPTIONIST_ONLY_DKK];
+      const isBelowFloor = (dkk: number) =>
+        dkk > 0 && dkk < HARD_FLOOR_PRICE_DKK && !approvedAmounts.includes(dkk);
+      const asksBelowFloor = dkkAmounts.some(isBelowFloor)
+        || eurAmounts.some((eur) => isBelowFloor(Math.round(eur * EUR_TO_DKK)));
       const wantsLowerPrice =
         /tight|expensive|too much|discount|cheaper|lower|negotiate|smaller|budget/i.test(lower);
       const isAcceptance =

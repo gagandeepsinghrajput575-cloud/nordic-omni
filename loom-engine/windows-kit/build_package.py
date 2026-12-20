@@ -35,6 +35,8 @@ def main():
         handoff = ENGINE.parent / "docs" / "handoffs" / "WINDOWS-OUTREACH-HANDOFF.md"
         if handoff.is_file():
             put(archive, handoff, "HANDOFF.md")
+        if (KIT / "pilot-manifest.json").is_file():
+            put(archive, KIT / "pilot-manifest.json", "pilot-manifest.json")
         guide = ENGINE.parent / "docs" / "handoffs" / "WINDOWS-AI-OPERATOR-GUIDE.md"
         if guide.is_file():
             put(archive, guide, "OPERATOR-GUIDE.md")
@@ -60,8 +62,8 @@ def main():
                 put_tree(archive, company, Path("loom-engine/video/public/prospect") / company.name)
         for name in ("english.json", "english.srt", "timeline_words.json"):
             if (public / name).is_file():
-                put(archive, public / name, public / name)
-        for name in ("render_prospect.py", "customize_prospect_ui.py", "render_fonts.py", "loom_intro.py", "loom_outro.py", "outreach_checks.py"):
+                put(archive, public / name, Path("loom-engine/video/public") / name)
+        for name in ("render_prospect.py", "customize_prospect_ui.py", "render_fonts.py", "loom_intro.py", "loom_outro.py", "outreach_checks.py", "fast_composite.py", "fast_handlers.py", "build_pilot_plates.py", "prepare_presenter_takes.py"):
             put(archive, VIDEO / "scripts" / name, f"loom-engine/video/scripts/{name}")
         for name in ("README.md", "requirements.txt", "scrape_prospect.py", "media_pipeline.py", "schemas.py", "prospects.sample.csv", "test_scraper.py"):
             put(archive, ENGINE / "scraper" / name, f"loom-engine/scraper/{name}")

@@ -53,6 +53,8 @@ DEFAULTS = {
     'knowledgeRules': 'knowledge_rules.json',
     'approveKnowledge': False,
     'youtubePrivacy': 'unlisted',
+    'renderMode': 'fast',
+    'fastFallback': True,
     'renderConcurrency': 4,
     'renderGl': '',
     'renderImageFormat': 'jpeg',
@@ -119,6 +121,44 @@ def read_env():
 
 
 GL_BACKENDS = ('angle', 'egl', 'swiftshader', 'swangle', 'vulkan', 'angle-egl')
+RENDER_MODES = ('fast', 'remotion')
+FAST_MANIFEST = KIT / 'pilot-manifest.json'
+
+
+def normalize_render_mode(value):
+    """Return a supported render mode, defaulting to fast."""
+    mode = str(value or '').strip().lower()
+    return mode if mode in RENDER_MODES else 'fast'
+
+
+def flag(value, default):
+    """Read a boolean config value that may be a JSON bool or a text flag."""
+    if value is None:
+        return default
+    if isinstance(value, bool):
+        return value
+    text = str(value).strip().lower()
+    if text in ('1', 'true', 'yes', 'on'):
+        return True
+    if text in ('0', 'false', 'no', 'off', ''):
+        return False
+    return default
+
+
+def choose_render_path(render_mode, fast_ok, fallback):
+    """Decide the film render path.
+
+    Returns ``(path, reason)`` where path is ``'fast'``, ``'remotion'`` or
+    ``'error'``. Fast failures fall back to Remotion only when allowed.
+    """
+    mode = normalize_render_mode(render_mode)
+    if mode != 'fast':
+        return 'remotion', 'renderMode is remotion'
+    if fast_ok:
+        return 'fast', 'fast renderer succeeded'
+    if fallback:
+        return 'remotion', 'fast renderer failed; fastFallback is on'
+    return 'error', 'fast renderer failed; fastFallback is off'
 
 
 def safe_concurrency(value):
@@ -155,6 +195,8 @@ def load_config():
     config['publicBaseUrl'] = str(config.get('publicBaseUrl') or '').rstrip('/')
     rules = Path(str(config.get('knowledgeRules') or '')).expanduser()
     config['knowledgeRules'] = rules if rules.is_absolute() else KIT / rules
+    config['renderMode'] = normalize_render_mode(config.get('renderMode'))
+    config['fastFallback'] = flag(config.get('fastFallback'), True)
     config['renderConcurrency'] = safe_concurrency(config.get('renderConcurrency'))
     gl = str(config.get('renderGl') or '').strip().lower()
     config['renderGl'] = gl if gl in GL_BACKENDS else ''
@@ -415,6 +457,7 @@ class Runner:
         self.job = None
         self.proc = None
         self.cancel = False
+        self.last_line = ''
         self.thread = threading.Thread(target=self._loop, name='lead-runner', daemon=True)
 
     def start(self):
@@ -547,13 +590,18 @@ class Runner:
 
         timer = threading.Timer(timeout, stop)
         timer.start()
+        last = ''
         try:
             if proc.stdout:
                 for line in proc.stdout:
-                    self._log(slug, line.rstrip())
+                    text = line.rstrip()
+                    if text.strip():
+                        last = text
+                    self._log(slug, text)
             code = proc.wait()
         finally:
             timer.cancel()
+            self.last_line = last
             with self.lock:
                 self.proc = None
         if self.cancel:
@@ -689,21 +737,56 @@ class Runner:
             if not take.is_file():
                 raise StageError('Missing camera take: ' + str(take))
         output = self.config['videoDir'] / 'out' / (slug + ('-preview.mp4' if preview else '.mp4'))
-        concurrency = safe_concurrency(self.config.get('renderConcurrency'))
-        gl = self.config.get('renderGl') or ''
-        image_format = self.config.get('renderImageFormat') or 'png'
-        self._log(slug, f'Render settings: {concurrency} tabs, gl={gl or "default"}, image={image_format}')
-        command = [self._python(), self.config['scriptsDir'] / 'render_prospect.py',
-                   '--props', props, '--output', output, '--intro', intro, '--outro', outro,
-                   '--caller', str((self.job or {}).get('presenter') or self.config['presenter']).lower().strip(),
-                   '--concurrency', concurrency, '--image-format', image_format]
-        if gl:
-            command += ['--gl', gl]
-        if preview:
-            command.append('--preview')
-        self._command(slug, command, self.config['videoDir'], self.config['renderTimeoutSeconds'])
+        render_mode = normalize_render_mode(self.config.get('renderMode'))
+        fallback = flag(self.config.get('fastFallback'), True)
+        render_path = 'remotion'
+        if render_mode == 'fast':
+            script = Path(self.config['scriptsDir']) / 'fast_composite.py'
+            if not script.is_file():
+                self._log(slug, 'Fast render unavailable: fast_composite.py was not found at '
+                          + str(script) + '; using the Remotion render.')
+            else:
+                fast_ok, fast_error = self._fast_render(slug, script, props, output)
+                render_path, _reason = choose_render_path(render_mode, fast_ok, fallback)
+                if render_path == 'error':
+                    raise StageError('Fast render failed: ' + fast_error)
+                if render_path == 'remotion' and not fast_ok:
+                    self._log(slug, 'Fast render failed: ' + fast_error
+                              + '; falling back to the Remotion render')
+        if render_path == 'remotion':
+            concurrency = safe_concurrency(self.config.get('renderConcurrency'))
+            gl = self.config.get('renderGl') or ''
+            image_format = self.config.get('renderImageFormat') or 'png'
+            self._log(slug, f'Render settings: {concurrency} tabs, gl={gl or "default"}, image={image_format}')
+            command = [self._python(), self.config['scriptsDir'] / 'render_prospect.py',
+                       '--props', props, '--output', output, '--intro', intro, '--outro', outro,
+                       '--caller', str((self.job or {}).get('presenter') or self.config['presenter']).lower().strip(),
+                       '--concurrency', concurrency, '--image-format', image_format]
+            if gl:
+                command += ['--gl', gl]
+            if preview:
+                command.append('--preview')
+            self._command(slug, command, self.config['videoDir'], self.config['renderTimeoutSeconds'])
+            if not output.is_file() or not output.stat().st_size:
+                raise StageError('The renderer produced no video.')
+        self._log(slug, 'Render path used: ' + render_path)
+        self.store.update(slug, lambda item: item.__setitem__('renderPath', render_path))
+
+    def _fast_render(self, slug, script, props, output):
+        """Run the fast composite; return (ok, last error line)."""
+        master = self.config['videoDir'] / 'out/master/intro/body.mp4'
+        plates = self.config['videoDir'] / 'out/plate-lab'
+        command = [self._python(), script, '--manifest', FAST_MANIFEST, '--props', props,
+                   '--out', output, '--master', master, '--mode', 'fast']
+        if plates.is_dir():
+            command += ['--plates', plates]
+        try:
+            self._command(slug, command, self.config['videoDir'], self.config['renderTimeoutSeconds'])
+        except StageError as error:
+            return False, (self.last_line or str(error)).strip()
         if not output.is_file() or not output.stat().st_size:
-            raise StageError('The renderer produced no video.')
+            return False, 'fast_composite.py exited without writing ' + output.name
+        return True, ''
 
     def _stage_publish(self, lead, force):
         slug = lead['slug']
